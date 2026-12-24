@@ -11,10 +11,13 @@ Made on 23 December 2026, before the controlled study. Two agents, one video eac
 | Where the final was rendered | The laptop | Google Colab, NVIDIA T4 |
 | Total time | About 30 minutes | About 36 minutes |
 | Samples per pixel in the final | 14 | 24 |
+| Time per sample on the laptop, 1080p | About 75-90 ms | About 180-250 ms |
 | Shots | 3 | 4 |
 | Lighting | One sun setup for the whole film | A separate sun, fog, sky and exposure per shot |
 
 **The same for both:** Claude Opus 5.6 at medium effort in Claude Code, a 60-minute limit, and a prepared video workshop: a small Three.js engine, tools for preview frames and checks, a film workflow written as a custom skill, and a critic agent that each called twice. This is very different from the controlled study, where agents had none of it.
+
+**This is not a comparison of render quality.** Y's agent noted that the frames from the T4 looked the same as those from the laptop. The visible difference comes from the code each agent wrote.
 
 **What else differed:**
 - X ran first and Y second.

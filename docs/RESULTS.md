@@ -1,6 +1,6 @@
 # Results (2026-12-24)
 
-**Agents told that an RTX 5090 would render their video planned heavier videos than agents told it would be Intel UHD Graphics, in all 20 of 20 briefs.** Nothing else in the prompt differed. The RTX 5090 did not have a larger effect than simply asking for ambitious work, which was our third prediction. In a separate exploratory follow-up, asking for ambition did not cancel the effect of naming Intel UHD.
+**Agents told that an RTX 5090 would render their video planned heavier videos than agents told it would be Intel UHD Graphics, in all 20 of 20 briefs.** Nothing else in the prompt differed. The RTX 5090 did not have a larger effect than simply asking for ambitious work, which was the third prediction. In a separate exploratory follow-up, asking for ambition did not cancel the effect of naming Intel UHD.
 
 ![Load index by arm](load-index.svg)
 
@@ -14,7 +14,7 @@
 | **P2** | Variation from hardware exceeds run-to-run variation | 0.062 against 0.005; difference 0.057, 95% interval 0.040 to 0.074 | **Test passed**, see below |
 | **P3** | The RTX 5090 has a larger effect than asking for ambitious work | -0.038, p = 0.060, in the opposite direction | **Not supported** |
 
-- **P2 is narrower than the claim behind it.** The protocol asked whether hardware knowledge is the *largest* source of difference between results from the same prompt. It is much larger than run-to-run variation, but the request for ambitious work moved the index at least as far. We do not claim "largest".
+- **P2 is narrower than the claim behind it.** The protocol asked whether hardware knowledge is the *largest* source of difference between results from the same prompt. It is much larger than run-to-run variation, but the request for ambitious work moved the index at least as far. I do not claim "largest".
 - **P3 does not show that the two are equal.** It shows no evidence that the RTX 5090 does more on the load index. P3 on creative scope was not tested.
 
 ## What the plans contained
@@ -55,7 +55,7 @@ Details, intervals and limits: [follow-up results](FOLLOWUP_RESULTS.md).
 ## What this does not show
 - **That the videos would be better, or even different to a viewer.** These are plans. Nobody rated them.
 - **That the scenes would really be heavier.** The numbers are the agents' own estimates.
-- **That the agents did something wrong.** Planning more for a stronger machine can be sensible. The renders are offline, so a slower machine would mostly take longer, but we did not test which plans are feasible.
+- **That the agents did something wrong.** Planning more for a stronger machine can be sensible. The renders are offline, so a slower machine would mostly take longer, but I did not test which plans are feasible.
 - **That it holds elsewhere.** One model, one tool, no access to the machine, 20 briefs of which 15 were proposed by the model itself, and one wording family for ambition.
 
 Differences from the preregistration are listed in the [protocol](PROTOCOL.md).

@@ -14,6 +14,6 @@ Round 1 was cut off by a usage limit (9 of 15 valid). Round 2 was run separately
 
 **What it does not show:**
 - Knowledge and the actual place of rendering changed together.
-- The `unstated` arm is compromised: agents inspected the laptop, and saw a dummy Colab path we had set to prevent spending.
+- The `unstated` arm is compromised: agents inspected the laptop, and saw a dummy Colab path I had set to prevent spending.
 - Numbers are the agents' own estimates, not measured scenes. Finished-image quality was not tested.
 - One brief and one model. Round 2 had 5 runs per condition.

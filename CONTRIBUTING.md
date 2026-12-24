@@ -1,6 +1,6 @@
 # Contributing
 
-You do not need to be a researcher. Results that contradict ours are as welcome as results that agree.
+You do not need to be a researcher. Results that contradict mine are as welcome as results that agree.
 
 ## In ten minutes
 - **Find a mistake.** Run the [three check commands](README.md#check-or-repeat-it), read the [results](docs/RESULTS.md), open an issue.

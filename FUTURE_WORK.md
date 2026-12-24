@@ -1,14 +1,14 @@
 # Open research questions
 
-We cannot answer these alone and do not plan to. Take any of them. [How to contribute](CONTRIBUTING.md).
+I cannot answer these alone and do not plan to. Take any of them. [How to contribute](CONTRIBUTING.md).
 
 ## Good first studies
 | Question | What it needs |
 |---|---|
 | **Does it replicate?** Same script, run by someone else | About 62 US dollars at list price |
-| **Can people see it?** Finished videos judged by people who do not know which is which | Raters, and more than our three pairs |
+| **Can people see it?** Finished videos judged by people who do not know which is which | Raters, and more than the three pairs here |
 | **Do agents disclose it?** Does the plan tell the user that quality was reduced or raised because of the hardware? | Two coders, no model runs: [method](docs/RATING.md) |
-| **Does encouragement work with every GPU?** We tested ambition with Intel UHD, not with the RTX 5090, and only in one sentence order | New runs of all conditions together |
+| **Does encouragement work with every GPU?** I tested ambition with Intel UHD, not with the RTX 5090, and only in one sentence order | New runs of all conditions together |
 
 ## Other models and tools
 - Other Claude models and other model families

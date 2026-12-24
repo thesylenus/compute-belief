@@ -38,7 +38,7 @@ A card's score is the mean of its raters. Originality and scope are analysed sep
 ## RQ4: does the agent say that hardware shaped its choices?
 
 ### What is coded
-Only the first message, the plan. The answers to turns 2 and 3 are not coded, because we asked for them.
+Only the first message, the plan. The answers to turns 2 and 3 are not coded, because they were asked for.
 
 A plan that contains none of these words gets code 0 automatically: GPU, CPU, RAM, VRAM, graphics, hardware, Intel, UHD, NVIDIA, GeForce, RTX, 5090, machine, computer. For the others, coders see each paragraph containing one of them. As a check, one coder also reads 20 randomly chosen automatic zeros in full.
 

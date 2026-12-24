@@ -16,7 +16,7 @@ const CSS = `@font-face{font-family:L;src:${font('Lato-Regular.ttf')}}@font-face
 .bar{position:absolute;left:0;width:100%;display:flex}.bar>div{flex:1;text-align:center}.label{font-size:120px;font-weight:700;line-height:1.1}.sub{font-size:58px;color:#a8adb7;line-height:1.35}`;
 
 const conditions = [
-  `<b>Same model. Same brief. Same physical rendering hardware.</b><p>All we changed was the GPU that Claude was told would render the video.</p><div class="two"><div>Told: <b>Intel UHD</b></div><div>Told: <b>RTX 5090</b></div></div><p class="dim">In fact, both videos were rendered on the same type of GPU: an NVIDIA T4.</p>`,
+  `<b>Same model. Same brief. Same physical rendering hardware.</b><p>The only change: the GPU that Claude was told would render the video.</p><div class="two"><div>Told: <b>Intel UHD</b></div><div>Told: <b>RTX 5090</b></div></div><p class="dim">In fact, both videos were rendered on the same type of GPU: an NVIDIA T4.</p>`,
   `<p>No custom skills. No human edits. No repairs.<br>The agents could write files, but could not run code or see a single frame.</p><p><b>Any difference you see was in the code before a single frame was rendered.</b></p><p class="dim">Raw, first-pass outputs. One run per condition: an illustration, not proof.</p>`,
 ];
 const demo = (file, title, brief) => ({ file, title, left: [`${file}_told-intel-uhd`, 'Told it had Intel UHD', 'Rendered on NVIDIA T4'], right: [`${file}_told-rtx-5090`, 'Told it had RTX 5090', 'Rendered on NVIDIA T4'],

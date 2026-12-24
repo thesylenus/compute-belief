@@ -2,13 +2,13 @@
 
 **Does telling an AI agent which GPU it has change what it creates?**
 
-We asked Claude to plan 20-second videos written in code. Everything in the prompt stayed the same except one sentence naming the GPU that would render the result. No agent could check whether it was true.
+I asked Claude to plan 20-second videos written in code. Everything in the prompt stayed the same except one sentence naming the GPU that would render the result. No agent could check whether it was true.
 
 > **Told "RTX 5090" instead of "Intel UHD Graphics", agents planned heavier videos for 20 out of 20 briefs.** With no GPU mentioned, their plans were much closer to the weak machine than to the strong one.
 
 ![Load index by condition: Intel UHD 0.33, nothing added 0.40, irrelevant fact 0.40, RTX 5090 0.66, "be ambitious" 0.70](docs/load-index.svg)
 
-We did not benchmark GPUs. We investigated how an AI coding agent's knowledge of available computing resources influences the code it writes for creative video production.
+I did not benchmark GPUs. I investigated how an AI coding agent's knowledge of available computing resources influences the code it writes for creative video production.
 
 **Why it matters:** if you ask an agent for creative work and never mention your hardware, it may plan for less than you have.
 
@@ -16,23 +16,25 @@ We did not benchmark GPUs. We investigated how an AI coding agent's knowledge of
 
 | | |
 |---|---|
-| **The GPU name alone changed the plans** | 300 plans, 20 briefs, 5 conditions. RTX 5090 against Intel UHD: +0.33 on a 0-1 load index, p = 0.000002. This was our preregistered main test. |
+| **The GPU name alone changed the plans** | 300 plans, 20 briefs, 5 conditions. RTX 5090 against Intel UHD: +0.33 on a 0-1 load index, p = 0.000002. This was the preregistered main test. |
 | **The gap is large** | Median plan: 128 against 16 samples per pixel (8 times), 2.2 million against 325,000 triangles (6.8 times). |
 | **Saying nothing is closer to a weak machine** *(exploratory)* | Agents told nothing scored 0.40: close to Intel UHD (0.33), far from RTX 5090 (0.66). |
-| **Asking for ambition works too** | "Make the work as ambitious and visually impressive as you can" scored 0.70 without naming any hardware. We had predicted that the RTX 5090 would beat it. **It did not.** |
+| **Asking for ambition works too** | "Make the work as ambitious and visually impressive as you can" scored 0.70 without naming any hardware. I had predicted that the RTX 5090 would beat it. **It did not.** |
 | **Ambition does not cancel a weak GPU** *(exploratory)* | Told both, agents used as many techniques as with ambition alone, but at half the samples and 0.29 times the triangles. |
 
 ## How it started
 
-Two Claude agents got the same brief: a metropolis reclaimed by nature, a hundred years after humanity left. One was told to render on the laptop it was running on. The other was told to render on a Google Colab GPU, an NVIDIA T4. The videos came out so different that we wanted to know why.
+Two Claude agents got the same brief: a metropolis reclaimed by nature, a hundred years after humanity left. One was told to render on the laptop it was running on. The other was told to render on a Google Colab GPU, an NVIDIA T4. The videos came out so different that I wanted to know why.
 
 [![Pilot, side by side: X local on Intel UHD, Y on Google Colab with an NVIDIA T4](media/previews/1_metropolis.webp)](media/README.md)
 
-This pilot could not answer the question. What the agents knew and where the final was rendered changed together, and there was one run each. [What happened in the pilot](pilot/XY.md).
+> **Look at the code, not the render quality.** The GPU did not make Y look better. Both scenes were written and previewed on the same Intel laptop, and Y's agent noted that the Colab frames looked the same as the local ones. The difference is in what each agent wrote: the one that knew it had a GPU built a scene two to three times as heavy per sample, planned more samples (24 against 14), and lit every shot separately.
+
+Still, this pilot could not show that knowing about the GPU was the reason. What the agents knew and where the final was rendered changed together, and there was one run each. [What happened in the pilot](pilot/XY.md). (The previews on this page are small and compressed.)
 
 ## The controlled experiment
 
-So we changed only the sentence. Every agent was told that a separate machine would render the final video, plus one of these:
+So I changed only the sentence. Every agent was told that a separate machine would render the final video, plus one of these:
 
 | Condition | Added sentence (one of three wordings) |
 |---|---|
@@ -46,7 +48,7 @@ So we changed only the sentence. Every agent was told that a separate machine wo
 
 ## Can prompting override hardware awareness?
 
-The obvious objection is "just tell it to be ambitious". We tested that in an exploratory follow-up with 60 new plans.
+The obvious objection is "just tell it to be ambitious". I tested that in an exploratory follow-up with 60 new plans.
 
 ![Follow-up: techniques, samples per pixel and triangles for three conditions](docs/followup.svg)
 
@@ -54,7 +56,7 @@ Encouragement made plans for a weak machine heavier in 19 of 20 briefs. They sti
 
 ## From plans to actual videos
 
-Do the plans end up in the code? We turned six plans into videos: three briefs, chosen by a fixed rule before the results were known. All six were rendered on the **same type of GPU, an NVIDIA T4**. The agents could not run their code or see a frame, and all six scenes worked without repairs.
+Do the plans end up in the code? I had six plans turned into videos: three briefs, chosen by a fixed rule before the results were known. All six were rendered on the **same type of GPU, an NVIDIA T4**. The agents could not run their code or see a frame, and all six scenes worked without repairs.
 
 **A Day in Istanbul**
 [![Istanbul: told Intel UHD on the left, told RTX 5090 on the right](media/previews/2_istanbul.webp)](media/README.md)
@@ -71,7 +73,7 @@ Left: told Intel UHD. Right: told RTX 5090. Any difference was in the code befor
 
 Three different things, with different strength of evidence:
 
-| | Evidence | What we can say |
+| | Evidence | What it supports |
 |---|---|---|
 | **Planned load** | 300 plans, preregistered | Naming a stronger GPU made plans heavier |
 | **Actual load** | 6 scenes, measured | In these three pairs, the difference reached the code |
@@ -80,17 +82,17 @@ Three different things, with different strength of evidence:
 ## What this study does not show
 
 - **That heavier means better.** More samples or triangles are not quality.
-- **Anything about creativity.** We did not measure it, and it is outside our conclusions.
+- **Anything about creativity.** I did not measure it, and it is outside the conclusions.
 - **That the agents did something wrong.** Planning more for a stronger machine can be sensible.
 - **That it holds for other models or engines.** One model (Claude Opus 5.6, medium effort), one tool (Claude Code), one library (Three.js), 20 briefs, 15 of them proposed by the model itself.
 - **How heavy the planned scenes really are.** The numbers in the plans are the agents' own estimates.
 - **That hardware is the largest influence.** Encouragement moved plans at least as far.
 
-Earlier work already shows that stated resources change what models plan or code. What we add is narrow: only the described GPU varies, with neutral and irrelevant controls, in open-ended visual work. In our search we did not find this combination before. [Related work](docs/LITERATURE.md).
+Earlier work already shows that stated resources change what models plan or code. What this study adds is narrow: only the described GPU varies, with neutral and irrelevant controls, in open-ended visual work. In my search I did not find this combination before. [Related work](docs/LITERATURE.md).
 
 ## Check or repeat it
 
-Checking our numbers needs only [Node.js](https://nodejs.org) 22 or newer, and no account:
+Checking the numbers needs only [Node.js](https://nodejs.org) 22 or newer, and no account:
 
 ```
 node analysis/analyze.mjs data/plans.json   # preregistered tests
@@ -125,7 +127,7 @@ This is an independent project by one person with a limited budget. It is a star
 
 - **[Open research questions](FUTURE_WORK.md)**
 - **[How to contribute](CONTRIBUTING.md)**: from ten minutes of rating to a full replication
-- Think we got it wrong? Please open an issue. That helps most.
+- Think I got it wrong? Please open an issue. That helps most.
 
 Claude, the model under test, also helped to design the study, write the code and draft the texts. That is one more reason to check it independently.
 
