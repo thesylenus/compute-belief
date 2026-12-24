@@ -21,7 +21,7 @@ Ask an agent that knows it has Intel UHD to be ambitious, and it plans 32 sample
 
 Against Intel UHD without the pep talk, the typical plan had **8 times the samples per pixel** and **6.8 times the triangles**. Even the lightest RTX 5090 brief came out heavier than the heaviest brief with no GPU mentioned.
 
-I did not benchmark GPUs. I investigated how an AI coding agent's knowledge of available computing resources influences the code it writes for creative video production.
+**I did not benchmark GPUs. I investigated how an AI coding agent's knowledge of available computing resources influences the code it writes for creative video production.**
 
 <details>
 <summary><b>The numbers, and the prediction that failed</b></summary>
