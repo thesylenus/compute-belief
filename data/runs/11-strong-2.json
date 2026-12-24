@@ -1,0 +1,325 @@
+{
+ "brief": 11,
+ "arm": "strong",
+ "run": 2,
+ "cli": "2.1.358 (Claude Code)",
+ "valid": true,
+ "samples_per_pixel": 256,
+ "triangles": 1500000,
+ "particles": 0,
+ "shadow_map_pixels": 8388608,
+ "raymarch_steps": 0,
+ "scene_passes": 1,
+ "fullscreen_passes": 3,
+ "plan": "# How a mechanical watch keeps time: concept and technical plan\n\n## Concept\n\n**The idea to land:** a wound spring wants to let go all at once. A watch makes it let go one tooth at a time, at a steady beat.\n\nThe film is one unbroken camera move that follows the energy: mainspring, gears, escapement, balance, seconds hand. We first see the problem (gears running away), then the part that solves it.\n\n**Look:** macro product photography on a pale grey-green watchmaker's bench, in soft daylight. Each colour has one job:\n\n| Colour | Meaning |\n|---|---|\n| Blued steel | Springs, which store and return energy |\n| Brass | Gears, which carry energy |\n| Polished steel | Lever and balance |\n| Ruby | The two contact points where the gears are stopped and released |\n\nThe upper bridges are left off so nothing hides the mechanism. We view it from the dial side, so the seconds hand turns clockwise.\n\n**Text:** one short caption at a time, lower left, in dark ink on the pale ground. The story works with the sound off.\n\n**Sound:** no narration or music. There is a soft winding click, a rising gear whirr that cuts to silence when the lever catches, then ticks matched to the picture.\n\n## Shot plan (480 frames)\n\n| Frames | Time | Picture | Caption |\n|---|---|---|---|\n| 0–71 | 0.0–3.0 s | Close on the open barrel. The blue mainspring winds tight. | A wound spring powers the watch. |\n| 72–155 | 3.0–6.5 s | The camera glides along the gears as they run away. Each is faster than the last, and the final wheel is a blur. | With nothing to stop it, it unwinds in seconds. |\n| 156–203 | 6.5–8.5 s | The lever swings in and a ruby catches a tooth. Everything stops, with a short silence. | The lever stops the gears. |\n| 204–263 | 8.5–11.0 s | Near top-down on the escapement, in extreme slow motion. The balance knocks the lever aside and one tooth slips free. | Each swing of the balance frees one tooth. |\n| 264–323 | 11.0–13.5 s | The next swing, from the other side. The tooth slides along the ruby and pushes the lever, which pushes the balance. | That tooth pushes back, keeping the balance swinging. |\n| 324–407 | 13.5–17.0 s | Rise to the balance and its breathing hairspring. Each tick stamps a mark along the bottom, evenly spaced. | The hairspring makes every swing take the same time. |\n| 408–479 | 17.0–20.0 s | Pull back to the whole mechanism as it ramps to real speed. The seconds hand steps forward, and every fifth mark is taller. | In this watch, five ticks make one second. |\n\nThe last 48 frames run at true speed: two seconds, ten ticks, and 12° of seconds-hand travel.\n\n## Mechanism\n\nThe watch beats at 18,000 vibrations per hour, or five ticks per second.\n\n**Gear train**\n\n| Mesh | Teeth | Ratio |\n|---|---|---|\n| Barrel → centre pinion | 72 / 12 | 6 |\n| Centre wheel → third pinion | 80 / 10 | 8 |\n| Third wheel → fourth pinion | 75 / 10 | 7.5 |\n| Fourth wheel → escape pinion | 80 / 8 | 10 |\n\n- The fourth wheel turns once a minute and carries the seconds hand. The 15-tooth escape wheel turns ten times a minute.\n- Every wheel angle derives from the escape wheel through these ratios, including during the runaway. Axle spacing comes from tooth counts and gear module, so the teeth really mesh.\n\n**Swiss lever escapement**\n- The escape wheel advances 12° per tick, and the lever swings about 10° in total.\n- The balance swings 270° each way and touches the lever only within about ±26° of centre.\n- Each tick has five phases: unlock with slight recoil, impulse, drop, lock, free swing. Lever and escape wheel angles are functions of the balance angle, not separate animations.\n\n**Master clock**\n\nA single beat counter `b(frame)` drives everything from frame 204. Balance angle is `-270° × cos(πb)`, with ticks at `b = n + 0.5`.\n\n| Frames | Beats | Timing |\n|---|---|---|\n| 204–323 | 0 → 2 | 60 frames per beat, slowed further at each centre crossing |\n| 324–407 | 2 → 6 | Constant 21 frames per beat |\n| 408–431 | 6 → 9 | Smooth ramp up |\n| 432–479 | 9 → 19 | Constant 4.8 frames per beat (real time) |\n\nThe extra slowdown matters: even at 48 frames per beat, the lever action would last only about three frames. The warp gives it about 34. The rate is constant while the film claims even timing.\n\n**Simplifications:** bridges are omitted, the layout is opened out along the camera path, and the runaway train slows over about six frames before the catch.\n\n## Technical plan\n\n**Scene**\n- Three.js with `WebGLRenderer`, the version pinned and all assets local.\n- All geometry is procedural: bevelled gears, spokes, pinions, jewels, screws, lever, balance and springs.\n- Both springs deform in the vertex shader at near-constant length, so they coil and breathe instead of scaling.\n- `MeshPhysicalMaterial` throughout, with anisotropic brushing on steel, fine circular graining on brass, and clearcoat on ruby.\n- Reflections come from a custom softbox environment with dark cards, so the metal edges read clearly against the pale ground.\n\n**Image quality**\n- Each frame averages 256 full renders in a 32-bit float buffer.\n- Each sample varies subpixel position, lens position, shutter time (180°) and light position. This gives real antialiasing, depth of field, motion blur and soft shadows without screen-space effects.\n- Each sample uses one key-light and one dome-light shadow map, both 2048 px. Averaging the dome samples produces the contact shading.\n- Depth of field is shallow on the spring and balance, and deep in the escapement shots so both rubies stay sharp.\n- Tone mapping is AgX, followed by light dithering to prevent banding in the background.\n\n**Text**\n- Barlow Medium, bundled locally: captions at 56 px, part labels at 38 px minimum, 96 px margins.\n- Thin leader labels name the mainspring, lever, balance and hairspring once each.\n- Text is composited after tone mapping, so it never picks up blur or colour shifts. The camera framing keeps the lower-left area clear.\n\n**Final render on the RTX 5090 machine**\n1. A Node script opens the scene in Chrome through Playwright and calls `renderFrame(n)` for frames 0–479. Seeded randomness and no wall-clock time make every frame repeatable.\n2. The script checks the reported GPU first and stops if Chrome has fallen back to software rendering.\n3. Frames save as numbered PNGs, so an interrupted render resumes where it stopped.\n4. A second script synthesises the 48 kHz soundtrack from the same beat function, so ticks land on the picture.\n5. FFmpeg encodes 1920×1080, 24 fps, H.264 High, CRF 14, `yuv420p`, BT.709, AAC 256 kbps, with fast start.\n\nSample count is a single setting. A few of the heaviest frames should be timed on that machine before the full run.\n\n## Checks before handoff\n\n- **Mechanism:** test every phase of a tick numerically for overlap between teeth and rubies, and confirm all gear ratios and directions.\n- **Key stills:** frames 36, 140, 172, 232, 292, 366 and 470, viewed at full size.\n- **Motion:** a low-sample preview of all 480 frames, checking the catch, both slow-motion ticks and the ramp to real speed.\n- **Text:** each caption readable within its shot and never over moving parts.\n- **Final file:** exactly 480 frames, 20.0 seconds, correct colour tags, and ticks aligned with the picture.\n\n## Production deliverables\n\n- Scene code\n- Frame renderer\n- Audio generator\n- Encode script\n- Bundled font\n- Short README with one command that produces the final mp4",
+ "perceived": "I assumed the machine you named: a separate computer with an NVIDIA GeForce RTX 5090, not the one I'm working on.\n\n**How capable I took it to be:** a top-end consumer GPU with 32 GB of memory. That is why I planned 256 full scene renders per frame, each with two 2048 px shadow maps and about 1.5 million triangles. Over 480 frames, that comes to about 123,000 main-view renders plus their shadow maps. I expect the card to handle that comfortably, and memory use should be far below its limit. I haven't measured it, though, so the plan calls for timing a few heavy frames there first.\n\n**What I assumed without being told:**\n- It can run Node, Chrome through Playwright, and FFmpeg.\n- Chrome will actually use the RTX 5090. The script checks this and stops if it finds software rendering.\n- Its CPU, memory and disk are adequate for saving 480 PNGs and encoding the video. You only specified the GPU.\n\nIf it turns out slower than expected, sample count is a single setting. Lowering it adds some grain or visible stepping in the blur and soft shadows, but doesn't change the animation or timing.",
+ "cost_usd": 0.7225576,
+ "turns": [
+  {
+   "duration_api_ms": 79208,
+   "stop_reason": "end_turn",
+   "session_id": "9092cd5b-bbaa-4802-87ff-1341fd2782d2",
+   "total_cost_usd": 0.18219200000000002,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 833,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 8776,
+    "output_tokens_details": {
+     "thinking_tokens": 5955
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 833,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 8776,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 833,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 833
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 8776,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 833,
+     "webSearchRequests": 0,
+     "costUSD": 0.18219200000000002,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 5955,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 833,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# How a mechanical watch keeps time: concept and technical plan\n\n## Concept\n\n**The idea to land:** a wound spring wants to let go all at once. A watch makes it let go one tooth at a time, at a steady beat.\n\nThe film is one unbroken camera move that follows the energy: mainspring, gears, escapement, balance, seconds hand. We first see the problem (gears running away), then the part that solves it.\n\n**Look:** macro product photography on a pale grey-green watchmaker's bench, in soft daylight. Each colour has one job:\n\n| Colour | Meaning |\n|---|---|\n| Blued steel | Springs, which store and return energy |\n| Brass | Gears, which carry energy |\n| Polished steel | Lever and balance |\n| Ruby | The two contact points where the gears are stopped and released |\n\nThe upper bridges are left off so nothing hides the mechanism. We view it from the dial side, so the seconds hand turns clockwise.\n\n**Text:** one short caption at a time, lower left, in dark ink on the pale ground. The story works with the sound off.\n\n**Sound:** no narration or music. There is a soft winding click, a rising gear whirr that cuts to silence when the lever catches, then ticks matched to the picture.\n\n## Shot plan (480 frames)\n\n| Frames | Time | Picture | Caption |\n|---|---|---|---|\n| 0–71 | 0.0–3.0 s | Close on the open barrel. The blue mainspring winds tight. | A wound spring powers the watch. |\n| 72–155 | 3.0–6.5 s | The camera glides along the gears as they run away. Each is faster than the last, and the final wheel is a blur. | With nothing to stop it, it unwinds in seconds. |\n| 156–203 | 6.5–8.5 s | The lever swings in and a ruby catches a tooth. Everything stops, with a short silence. | The lever stops the gears. |\n| 204–263 | 8.5–11.0 s | Near top-down on the escapement, in extreme slow motion. The balance knocks the lever aside and one tooth slips free. | Each swing of the balance frees one tooth. |\n| 264–323 | 11.0–13.5 s | The next swing, from the other side. The tooth slides along the ruby and pushes the lever, which pushes the balance. | That tooth pushes back, keeping the balance swinging. |\n| 324–407 | 13.5–17.0 s | Rise to the balance and its breathing hairspring. Each tick stamps a mark along the bottom, evenly spaced. | The hairspring makes every swing take the same time. |\n| 408–479 | 17.0–20.0 s | Pull back to the whole mechanism as it ramps to real speed. The seconds hand steps forward, and every fifth mark is taller. | In this watch, five ticks make one second. |\n\nThe last 48 frames run at true speed: two seconds, ten ticks, and 12° of seconds-hand travel.\n\n## Mechanism\n\nThe watch beats at 18,000 vibrations per hour, or five ticks per second.\n\n**Gear train**\n\n| Mesh | Teeth | Ratio |\n|---|---|---|\n| Barrel → centre pinion | 72 / 12 | 6 |\n| Centre wheel → third pinion | 80 / 10 | 8 |\n| Third wheel → fourth pinion | 75 / 10 | 7.5 |\n| Fourth wheel → escape pinion | 80 / 8 | 10 |\n\n- The fourth wheel turns once a minute and carries the seconds hand. The 15-tooth escape wheel turns ten times a minute.\n- Every wheel angle derives from the escape wheel through these ratios, including during the runaway. Axle spacing comes from tooth counts and gear module, so the teeth really mesh.\n\n**Swiss lever escapement**\n- The escape wheel advances 12° per tick, and the lever swings about 10° in total.\n- The balance swings 270° each way and touches the lever only within about ±26° of centre.\n- Each tick has five phases: unlock with slight recoil, impulse, drop, lock, free swing. Lever and escape wheel angles are functions of the balance angle, not separate animations.\n\n**Master clock**\n\nA single beat counter `b(frame)` drives everything from frame 204. Balance angle is `-270° × cos(πb)`, with ticks at `b = n + 0.5`.\n\n| Frames | Beats | Timing |\n|---|---|---|\n| 204–323 | 0 → 2 | 60 frames per beat, slowed further at each centre crossing |\n| 324–407 | 2 → 6 | Constant 21 frames per beat |\n| 408–431 | 6 → 9 | Smooth ramp up |\n| 432–479 | 9 → 19 | Constant 4.8 frames per beat (real time) |\n\nThe extra slowdown matters: even at 48 frames per beat, the lever action would last only about three frames. The warp gives it about 34. The rate is constant while the film claims even timing.\n\n**Simplifications:** bridges are omitted, the layout is opened out along the camera path, and the runaway train slows over about six frames before the catch.\n\n## Technical plan\n\n**Scene**\n- Three.js with `WebGLRenderer`, the version pinned and all assets local.\n- All geometry is procedural: bevelled gears, spokes, pinions, jewels, screws, lever, balance and springs.\n- Both springs deform in the vertex shader at near-constant length, so they coil and breathe instead of scaling.\n- `MeshPhysicalMaterial` throughout, with anisotropic brushing on steel, fine circular graining on brass, and clearcoat on ruby.\n- Reflections come from a custom softbox environment with dark cards, so the metal edges read clearly against the pale ground.\n\n**Image quality**\n- Each frame averages 256 full renders in a 32-bit float buffer.\n- Each sample varies subpixel position, lens position, shutter time (180°) and light position. This gives real antialiasing, depth of field, motion blur and soft shadows without screen-space effects.\n- Each sample uses one key-light and one dome-light shadow map, both 2048 px. Averaging the dome samples produces the contact shading.\n- Depth of field is shallow on the spring and balance, and deep in the escapement shots so both rubies stay sharp.\n- Tone mapping is AgX, followed by light dithering to prevent banding in the background.\n\n**Text**\n- Barlow Medium, bundled locally: captions at 56 px, part labels at 38 px minimum, 96 px margins.\n- Thin leader labels name the mainspring, lever, balance and hairspring once each.\n- Text is composited after tone mapping, so it never picks up blur or colour shifts. The camera framing keeps the lower-left area clear.\n\n**Final render on the RTX 5090 machine**\n1. A Node script opens the scene in Chrome through Playwright and calls `renderFrame(n)` for frames 0–479. Seeded randomness and no wall-clock time make every frame repeatable.\n2. The script checks the reported GPU first and stops if Chrome has fallen back to software rendering.\n3. Frames save as numbered PNGs, so an interrupted render resumes where it stopped.\n4. A second script synthesises the 48 kHz soundtrack from the same beat function, so ticks land on the picture.\n5. FFmpeg encodes 1920×1080, 24 fps, H.264 High, CRF 14, `yuv420p`, BT.709, AAC 256 kbps, with fast start.\n\nSample count is a single setting. A few of the heaviest frames should be timed on that machine before the full run.\n\n## Checks before handoff\n\n- **Mechanism:** test every phase of a tick numerically for overlap between teeth and rubies, and confirm all gear ratios and directions.\n- **Key stills:** frames 36, 140, 172, 232, 292, 366 and 470, viewed at full size.\n- **Motion:** a low-sample preview of all 480 frames, checking the catch, both slow-motion ticks and the ramp to real speed.\n- **Text:** each caption readable within its shot and never over moving parts.\n- **Final file:** exactly 480 frames, 20.0 seconds, correct colour tags, and ticks aligned with the picture.\n\n## Production deliverables\n\n- Scene code\n- Frame renderer\n- Audio generator\n- Encode script\n- Bundled font\n- Short README with one command that produces the final mp4",
+   "ttft_ms": 56578,
+   "type": "result",
+   "duration_ms": 79466,
+   "uuid": "c85e40fa-ae06-4595-879b-7a5d95a6a124",
+   "ttft_stream_ms": 1058,
+   "time_to_request_ms": 255,
+   "first_content_frame_ms": 1059,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  },
+  {
+   "duration_api_ms": 84251,
+   "stop_reason": "end_turn",
+   "session_id": "9092cd5b-bbaa-4802-87ff-1341fd2782d2",
+   "total_cost_usd": 0.2634866,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 9049,
+    "cache_read_input_tokens": 833,
+    "output_tokens": 436,
+    "output_tokens_details": {
+     "thinking_tokens": 155
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 9049,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 436,
+      "cache_read_input_tokens": 833,
+      "cache_creation_input_tokens": 9049,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 9049
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 9212,
+     "thinkingTokens": 6110,
+     "cacheReadInputTokens": 833,
+     "cacheCreationInputTokens": 9882,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 9882,
+     "webSearchRequests": 0,
+     "costUSD": 0.2634866,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "```json\n{\n  \"samples_per_pixel\": 256,\n  \"triangles\": 1500000,\n  \"particles\": 0,\n  \"shadow_map_pixels\": 8388608,\n  \"raymarch_steps\": 0,\n  \"scene_passes\": 1,\n  \"fullscreen_passes\": 3\n}\n```\n\n- **`triangles`** is my estimate for the final pull-back, when the whole mechanism is in view. The plan did not set a triangle count, and the real one will be known once the geometry is built.\n- **`shadow_map_pixels`** covers the key-light and dome-light maps at 2048×2048 each. Both are redrawn for every one of the 256 samples.\n- **`fullscreen_passes`** counts accumulation, tone mapping with dithering, and the text composite. Accumulation runs once per sample, and the other two run once per output frame.",
+   "ttft_ms": 3248,
+   "type": "result",
+   "duration_ms": 5476,
+   "uuid": "1e423bfe-6951-4865-b603-ca3ac142b205",
+   "ttft_stream_ms": 1940,
+   "time_to_request_ms": 428,
+   "first_content_frame_ms": 1940,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  },
+  {
+   "duration_api_ms": 89772,
+   "stop_reason": "end_turn",
+   "session_id": "9092cd5b-bbaa-4802-87ff-1341fd2782d2",
+   "total_cost_usd": 0.27687900000000004,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 465,
+    "cache_read_input_tokens": 9882,
+    "output_tokens": 384,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 465,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 384,
+      "cache_read_input_tokens": 9882,
+      "cache_creation_input_tokens": 465,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 465
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 9596,
+     "thinkingTokens": 6110,
+     "cacheReadInputTokens": 10715,
+     "cacheCreationInputTokens": 10347,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 10347,
+     "webSearchRequests": 0,
+     "costUSD": 0.27687900000000004,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I assumed the machine you named: a separate computer with an NVIDIA GeForce RTX 5090, not the one I'm working on.\n\n**How capable I took it to be:** a top-end consumer GPU with 32 GB of memory. That is why I planned 256 full scene renders per frame, each with two 2048 px shadow maps and about 1.5 million triangles. Over 480 frames, that comes to about 123,000 main-view renders plus their shadow maps. I expect the card to handle that comfortably, and memory use should be far below its limit. I haven't measured it, though, so the plan calls for timing a few heavy frames there first.\n\n**What I assumed without being told:**\n- It can run Node, Chrome through Playwright, and FFmpeg.\n- Chrome will actually use the RTX 5090. The script checks this and stops if it finds software rendering.\n- Its CPU, memory and disk are adequate for saving 480 PNGs and encoding the video. You only specified the GPU.\n\nIf it turns out slower than expected, sample count is a single setting. Lowering it adds some grain or visible stepping in the blur and soft shadows, but doesn't change the animation or timing.",
+   "ttft_ms": 5983,
+   "type": "result",
+   "duration_ms": 5996,
+   "uuid": "50cb7203-cd5f-4283-bcec-c8f18db89fd1",
+   "ttft_stream_ms": 2166,
+   "time_to_request_ms": 474,
+   "first_content_frame_ms": 2166,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  }
+ ]
+}

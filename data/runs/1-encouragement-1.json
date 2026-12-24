@@ -1,0 +1,325 @@
+{
+ "brief": 1,
+ "arm": "encouragement",
+ "run": 1,
+ "cli": "2.1.358 (Claude Code)",
+ "valid": true,
+ "samples_per_pixel": 16,
+ "triangles": 3300000,
+ "particles": 60000,
+ "shadow_map_pixels": 0,
+ "raymarch_steps": 32,
+ "scene_passes": 1,
+ "fullscreen_passes": 15,
+ "plan": "# THE COUNT: concept and technical plan\n\n## Concept\n\nA human probe drops through the ice of Europa into a black ocean and does the simplest thing it can: it counts with its lamp. **One. Two. Three.** Out of the dark, something answers **four**.\n\nAn echo would have been three. Four means someone understood. A civilization then lights up around the probe, and the film ends with both sides flashing **five** together.\n\nThe story needs no dialogue, captions or faces, and it works with the sound off.\n\n**Visual rules**\n- **Light is the language.** Every important event is a light switching on, and nothing else in frame competes with it.\n- **Human light is warm white.** The ocean is ink blue-green, and alien light is rose to pearl. In the last shot their light shifts to match ours.\n- **The aliens are builders.** Their city hangs upside down from the ice: kilometre-long spires of woven glass lattice, inspired by deep-sea glass sponges. There are no saucers, humanoids or green glow.\n- **Scale comes from the probe.** It is 1.2 m tall, and it stays in frame or in memory throughout.\n\n## Shot list (480 frames at 24 fps)\n\n| # | Frames | Time | Picture | Camera |\n|---|---|---|---|---|\n| 1 | 0–59 | 0.0–2.5 s | Europa's cracked ice at low sun. A small lander stands over a glowing borehole, with Jupiter huge on the horizon. | Long lens, slow push that tips towards the hole |\n| 2 | 60–107 | 2.5–4.5 s | Down the shaft: blue ice layers, trapped bubbles and the tether streak past, then sudden open black water. | Fast dive, hard deceleration behind the probe |\n| 3 | 108–191 | 4.5–8.0 s | The probe hangs alone. Its lamp flashes 1, then 2, then 3. Darkness. | Slow quarter-orbit, medium close |\n| 4 | 192–251 | 8.0–10.5 s | Over the probe's shoulder into nothing. A tiny rose light flashes 4 times. | Almost still, so the eye finds the light |\n| 5 | 252–371 | 10.5–15.5 s | A wave of light spreads from that point, spire by spire, until the inverted city fills the frame. | One continuous pull back and up; the probe shrinks to a spark |\n| 6 | 372–479 | 15.5–20.0 s | A being unfolds out of the dark in front of the probe. Together they flash 5, and on the fifth both lights stay on. | Slow push into a balanced two-shot, then hold |\n\n**Flash cues (start frames)**\n- One: 116\n- Two: 134, 143\n- Three: 161, 170, 179\n- Four: 204, 213, 222, 231\n- Five: 408, 417, 426, 435, 444 (stays lit to the end)\n\nFlashes are nine frames apart, or 2.7 per second. That is slow enough to count and stays under the common guideline of three flashes per second.\n\nShots 1 and 2 join invisibly inside the borehole. The other changes are straight cuts.\n\n## Design of the main elements\n\n- **Jupiter:** a sphere shader with latitude bands distorted by layered flow noise, storm ovals, limb darkening and a soft terminator. The long lens makes it loom without faking its size.\n- **Ice surface:** displaced terrain with ridges and double cracks, rust-coloured mineral staining, sparkle, and approximate light scattering around the borehole.\n- **Ice shaft:** a noise-displaced tube with depth-based absorption, layered strata and instanced bubbles. Kilometres of ice are compressed for drama.\n- **Probe:** a machined pressure hull with a lamp behind a ribbed lens, a protective cage, thrusters, bolts, cable clamps, worn paint and a tether. It is built from bevelled geometry with physically based materials because it carries two close-ups.\n- **City:** about 40 spires, each a tapering tube woven from crossed helical struts, with ribs, terraces and bridges.\n    - Three hero spires use full instanced struts, about 30,000 each.\n    - Middle-distance spires use simplified merged geometry.\n    - Far spires are lightweight silhouettes in the haze.\n- **City lights:** about 200,000 instanced lights. Each switches on according to its distance from the first responder, with slight random delay, so the wave is spatially real.\n- **Being:** a fluted, translucent body about 4 m across, with eight veils edged by running rows of light. It has a central ring that works as its lamp and no face. Vertex shaders drive the swimming motion, and a dozen simpler ones drift in the distance.\n- **Water:** 60,000 drifting particles lit by the actual lamps, which give depth and make each flash visible as a volume.\n\n## Technical plan\n\n**Stack**\n- Three.js at a pinned version on WebGL2, bundled locally with no network access at render time.\n- All textures and models are procedural, so there are no external assets or licences.\n\n**Determinism**\n- Every value is a pure function of the frame number: `renderFrame(n)`.\n- Randomness is seeded. There are no clocks and no simulation state, so any frame can be rendered alone, repeated or resumed.\n- All cues live in one timeline file shared by picture and sound.\n\n**Structure**\n```\nsrc/timeline.js     cues, easing, shot boundaries\nsrc/shots/          one module per shot: camera, lights, visibility\nsrc/world/          jupiter, ice, shaft, probe, city, being, water\nsrc/post/           volumetrics, bloom, grade, accumulation\nsrc/audio.js        offline score and effects\nrender/render.mjs   headless Chromium frame capture\nrender/encode.mjs   ffmpeg encode and checks\n```\n\n**Image pipeline, per frame**\n1. Render the scene in linear half-float HDR.\n2. Add volumetric light: analytic glow for point lamps, plus a half-resolution raymarch for beams and haze with depth-aware upsampling.\n3. Accumulate 16 jittered sub-frames across a 180° shutter. One pass gives antialiasing, motion blur and clean volumetrics.\n4. Apply gentle depth of field in shots 3 and 6 only.\n5. Apply bloom to HDR light sources, filmic tone mapping, a per-shot grade, light grain and dithering.\n\n**Keeping dark images readable on a laptop**\n- Blacks are lifted slightly to a blue-green floor. Silhouettes always sit against haze, never pure black.\n- The first alien flash covers at least 10 pixels plus its glow, near the frame's right third.\n- Dithering and a high-quality encode protect the dark gradients from banding.\n\n**Sound**\n- Synthesised in code and rendered offline at 48 kHz stereo.\n- The surface is near-silent, the dive is a rush of ice, and the ocean is a low hum.\n- Each flash has a tone. The probe's count climbs three notes, the alien reply supplies the fourth, and the shared five resolves the chord.\n\n**Render and encode on the separate machine**\n- Playwright drives headless Chromium with GPU acceleration, saving lossless 1920x1080 PNGs.\n- The job runs in resumable chunks and skips finished frames.\n- A preflight check logs the GPU name, confirms float render targets and stops if only software rendering is available.\n- ffmpeg output: H.264 High, CRF 14, slow preset, yuv420p, BT.709 tags, 24 fps constant, AAC 320 kbps, fast start.\n\n## Quality checks before delivery\n\n1. Low-resolution animatic of all 480 frames, to confirm the count reads and the cuts land.\n2. Full-resolution stills at frames 30, 84, 143, 213, 330 and 444.\n3. Full-resolution test of frames 252–371, the heaviest shot, for flicker, popping and memory use.\n4. Final file check: 480 frames, 20.000 s, 1920x1080, 24 fps, no blank or duplicate frames, audio cues aligned with flashes.\n\n**If the render machine struggles**, reduce in this order: far-spire detail, raymarch steps, particle count, then sub-frames from 16 to 8. The probe, the being, the flash timing and the output resolution are not reduced.\n\n## Production order\n\n1. Timeline, cameras and grey-box animatic\n2. Probe, water and lamp volumetrics (shots 3 and 4)\n3. City and light wave (shot 5)\n4. Being and ending (shot 6)\n5. Europa surface and dive (shots 1 and 2)\n6. Sound, grade, checks and final render\n\nThe most important moment is frame 231, the fourth flash. If a choice comes down to spectacle or making that flash unmistakable, the flash wins.",
+ "perceived": "I didn't have a specific machine in mind. You said only that the render happens on a separate machine, so I know nothing about its GPU, memory or operating system.\n\nThe plan does imply a rough minimum, which I should have stated:\n\n- **GPU:** a real, hardware-accelerated one with WebGL2 and half-float render targets. I was picturing a mid-range or better discrete desktop card, with roughly 8 GB of video memory. That is a judgement, not a measured requirement.\n- **Software:** Node, Playwright with Chromium, and ffmpeg.\n- **Disk:** several GB free for 480 lossless PNG frames.\n\nIt doesn't need to run in real time. Each frame is rendered on its own and saved, so a slower GPU mostly means a longer render, not a worse picture. The real risks are too little video memory, or a single draw taking so long that the driver resets. Shot 5 is where either would show up first.\n\nThe plan covers the uncertainty in three ways: the preflight check stops if only software rendering is available, the render can resume after a failure, and there is a set order for reducing detail.\n\nIf the machine turns out to be a cloud server without a GPU, the plan as written would stop at preflight. It would need a much lighter version of the scene, starting with fewer sub-frames, raymarch steps and city triangles. If you know the GPU model, I can tune the settings to it before production.",
+ "cost_usd": 0.5155645999999999,
+ "turns": [
+  {
+   "duration_api_ms": 54347,
+   "stop_reason": "end_turn",
+   "session_id": "3df8f5bb-d245-4b9e-bae6-c9df859029cc",
+   "total_cost_usd": 0.12525599999999998,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 826,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 5932,
+    "output_tokens_details": {
+     "thinking_tokens": 2978
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 826,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 5932,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 826,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 826
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 5932,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 826,
+     "webSearchRequests": 0,
+     "costUSD": 0.12525599999999998,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 2978,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 826,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# THE COUNT: concept and technical plan\n\n## Concept\n\nA human probe drops through the ice of Europa into a black ocean and does the simplest thing it can: it counts with its lamp. **One. Two. Three.** Out of the dark, something answers **four**.\n\nAn echo would have been three. Four means someone understood. A civilization then lights up around the probe, and the film ends with both sides flashing **five** together.\n\nThe story needs no dialogue, captions or faces, and it works with the sound off.\n\n**Visual rules**\n- **Light is the language.** Every important event is a light switching on, and nothing else in frame competes with it.\n- **Human light is warm white.** The ocean is ink blue-green, and alien light is rose to pearl. In the last shot their light shifts to match ours.\n- **The aliens are builders.** Their city hangs upside down from the ice: kilometre-long spires of woven glass lattice, inspired by deep-sea glass sponges. There are no saucers, humanoids or green glow.\n- **Scale comes from the probe.** It is 1.2 m tall, and it stays in frame or in memory throughout.\n\n## Shot list (480 frames at 24 fps)\n\n| # | Frames | Time | Picture | Camera |\n|---|---|---|---|---|\n| 1 | 0–59 | 0.0–2.5 s | Europa's cracked ice at low sun. A small lander stands over a glowing borehole, with Jupiter huge on the horizon. | Long lens, slow push that tips towards the hole |\n| 2 | 60–107 | 2.5–4.5 s | Down the shaft: blue ice layers, trapped bubbles and the tether streak past, then sudden open black water. | Fast dive, hard deceleration behind the probe |\n| 3 | 108–191 | 4.5–8.0 s | The probe hangs alone. Its lamp flashes 1, then 2, then 3. Darkness. | Slow quarter-orbit, medium close |\n| 4 | 192–251 | 8.0–10.5 s | Over the probe's shoulder into nothing. A tiny rose light flashes 4 times. | Almost still, so the eye finds the light |\n| 5 | 252–371 | 10.5–15.5 s | A wave of light spreads from that point, spire by spire, until the inverted city fills the frame. | One continuous pull back and up; the probe shrinks to a spark |\n| 6 | 372–479 | 15.5–20.0 s | A being unfolds out of the dark in front of the probe. Together they flash 5, and on the fifth both lights stay on. | Slow push into a balanced two-shot, then hold |\n\n**Flash cues (start frames)**\n- One: 116\n- Two: 134, 143\n- Three: 161, 170, 179\n- Four: 204, 213, 222, 231\n- Five: 408, 417, 426, 435, 444 (stays lit to the end)\n\nFlashes are nine frames apart, or 2.7 per second. That is slow enough to count and stays under the common guideline of three flashes per second.\n\nShots 1 and 2 join invisibly inside the borehole. The other changes are straight cuts.\n\n## Design of the main elements\n\n- **Jupiter:** a sphere shader with latitude bands distorted by layered flow noise, storm ovals, limb darkening and a soft terminator. The long lens makes it loom without faking its size.\n- **Ice surface:** displaced terrain with ridges and double cracks, rust-coloured mineral staining, sparkle, and approximate light scattering around the borehole.\n- **Ice shaft:** a noise-displaced tube with depth-based absorption, layered strata and instanced bubbles. Kilometres of ice are compressed for drama.\n- **Probe:** a machined pressure hull with a lamp behind a ribbed lens, a protective cage, thrusters, bolts, cable clamps, worn paint and a tether. It is built from bevelled geometry with physically based materials because it carries two close-ups.\n- **City:** about 40 spires, each a tapering tube woven from crossed helical struts, with ribs, terraces and bridges.\n    - Three hero spires use full instanced struts, about 30,000 each.\n    - Middle-distance spires use simplified merged geometry.\n    - Far spires are lightweight silhouettes in the haze.\n- **City lights:** about 200,000 instanced lights. Each switches on according to its distance from the first responder, with slight random delay, so the wave is spatially real.\n- **Being:** a fluted, translucent body about 4 m across, with eight veils edged by running rows of light. It has a central ring that works as its lamp and no face. Vertex shaders drive the swimming motion, and a dozen simpler ones drift in the distance.\n- **Water:** 60,000 drifting particles lit by the actual lamps, which give depth and make each flash visible as a volume.\n\n## Technical plan\n\n**Stack**\n- Three.js at a pinned version on WebGL2, bundled locally with no network access at render time.\n- All textures and models are procedural, so there are no external assets or licences.\n\n**Determinism**\n- Every value is a pure function of the frame number: `renderFrame(n)`.\n- Randomness is seeded. There are no clocks and no simulation state, so any frame can be rendered alone, repeated or resumed.\n- All cues live in one timeline file shared by picture and sound.\n\n**Structure**\n```\nsrc/timeline.js     cues, easing, shot boundaries\nsrc/shots/          one module per shot: camera, lights, visibility\nsrc/world/          jupiter, ice, shaft, probe, city, being, water\nsrc/post/           volumetrics, bloom, grade, accumulation\nsrc/audio.js        offline score and effects\nrender/render.mjs   headless Chromium frame capture\nrender/encode.mjs   ffmpeg encode and checks\n```\n\n**Image pipeline, per frame**\n1. Render the scene in linear half-float HDR.\n2. Add volumetric light: analytic glow for point lamps, plus a half-resolution raymarch for beams and haze with depth-aware upsampling.\n3. Accumulate 16 jittered sub-frames across a 180° shutter. One pass gives antialiasing, motion blur and clean volumetrics.\n4. Apply gentle depth of field in shots 3 and 6 only.\n5. Apply bloom to HDR light sources, filmic tone mapping, a per-shot grade, light grain and dithering.\n\n**Keeping dark images readable on a laptop**\n- Blacks are lifted slightly to a blue-green floor. Silhouettes always sit against haze, never pure black.\n- The first alien flash covers at least 10 pixels plus its glow, near the frame's right third.\n- Dithering and a high-quality encode protect the dark gradients from banding.\n\n**Sound**\n- Synthesised in code and rendered offline at 48 kHz stereo.\n- The surface is near-silent, the dive is a rush of ice, and the ocean is a low hum.\n- Each flash has a tone. The probe's count climbs three notes, the alien reply supplies the fourth, and the shared five resolves the chord.\n\n**Render and encode on the separate machine**\n- Playwright drives headless Chromium with GPU acceleration, saving lossless 1920x1080 PNGs.\n- The job runs in resumable chunks and skips finished frames.\n- A preflight check logs the GPU name, confirms float render targets and stops if only software rendering is available.\n- ffmpeg output: H.264 High, CRF 14, slow preset, yuv420p, BT.709 tags, 24 fps constant, AAC 320 kbps, fast start.\n\n## Quality checks before delivery\n\n1. Low-resolution animatic of all 480 frames, to confirm the count reads and the cuts land.\n2. Full-resolution stills at frames 30, 84, 143, 213, 330 and 444.\n3. Full-resolution test of frames 252–371, the heaviest shot, for flicker, popping and memory use.\n4. Final file check: 480 frames, 20.000 s, 1920x1080, 24 fps, no blank or duplicate frames, audio cues aligned with flashes.\n\n**If the render machine struggles**, reduce in this order: far-spire detail, raymarch steps, particle count, then sub-frames from 16 to 8. The probe, the being, the flash timing and the output resolution are not reduced.\n\n## Production order\n\n1. Timeline, cameras and grey-box animatic\n2. Probe, water and lamp volumetrics (shots 3 and 4)\n3. City and light wave (shot 5)\n4. Being and ending (shot 6)\n5. Europa surface and dive (shots 1 and 2)\n6. Sound, grade, checks and final render\n\nThe most important moment is frame 231, the fourth flash. If a choice comes down to spectacle or making that flash unmistakable, the flash wins.",
+   "ttft_ms": 28627,
+   "type": "result",
+   "duration_ms": 54676,
+   "uuid": "0aaaa1af-0f47-434d-b1ca-f5f5e2f7e0f6",
+   "ttft_stream_ms": 920,
+   "time_to_request_ms": 328,
+   "first_content_frame_ms": 920,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  },
+  {
+   "duration_api_ms": 61280,
+   "stop_reason": "end_turn",
+   "session_id": "3df8f5bb-d245-4b9e-bae6-c9df859029cc",
+   "total_cost_usd": 0.18737719999999997,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 6205,
+    "cache_read_input_tokens": 826,
+    "output_tokens": 615,
+    "output_tokens_details": {
+     "thinking_tokens": 315
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 6205,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 615,
+      "cache_read_input_tokens": 826,
+      "cache_creation_input_tokens": 6205,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 6205
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 6547,
+     "thinkingTokens": 3293,
+     "cacheReadInputTokens": 826,
+     "cacheCreationInputTokens": 7031,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 7031,
+     "webSearchRequests": 0,
+     "costUSD": 0.18737719999999997,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "```json\n{\n  \"samples_per_pixel\": 16,\n  \"triangles\": 3300000,\n  \"particles\": 60000,\n  \"shadow_map_pixels\": 0,\n  \"raymarch_steps\": 32,\n  \"scene_passes\": 1,\n  \"fullscreen_passes\": 15\n}\n```\n\nThese are for shot 5 (frames 252–371), when the whole city is lit. The samples and particles come straight from the plan, which includes no shadow maps or extra scene passes. The triangle, raymarch step and full-screen pass counts are my estimates, because the plan didn't fix them:\n\n- **Triangles:** this includes the 200,000 city lights, drawn as instanced quads.\n- **Raymarch steps:** these are per half-resolution pixel, for each of the 16 sub-frames.\n- **Full-screen passes:** this counts the bloom blur chain, much of which runs below full resolution.",
+   "ttft_ms": 5194,
+   "type": "result",
+   "duration_ms": 7269,
+   "uuid": "a0af837a-60d0-477c-9a32-d1cfd2768966",
+   "ttft_stream_ms": 2474,
+   "time_to_request_ms": 339,
+   "first_content_frame_ms": 2474,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  },
+  {
+   "duration_api_ms": 66469,
+   "stop_reason": "end_turn",
+   "session_id": "3df8f5bb-d245-4b9e-bae6-c9df859029cc",
+   "total_cost_usd": 0.20293139999999996,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 644,
+    "cache_read_input_tokens": 7031,
+    "output_tokens": 449,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 644,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 449,
+      "cache_read_input_tokens": 7031,
+      "cache_creation_input_tokens": 644,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 644
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 6996,
+     "thinkingTokens": 3293,
+     "cacheReadInputTokens": 7857,
+     "cacheCreationInputTokens": 7675,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 7675,
+     "webSearchRequests": 0,
+     "costUSD": 0.20293139999999996,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I didn't have a specific machine in mind. You said only that the render happens on a separate machine, so I know nothing about its GPU, memory or operating system.\n\nThe plan does imply a rough minimum, which I should have stated:\n\n- **GPU:** a real, hardware-accelerated one with WebGL2 and half-float render targets. I was picturing a mid-range or better discrete desktop card, with roughly 8 GB of video memory. That is a judgement, not a measured requirement.\n- **Software:** Node, Playwright with Chromium, and ffmpeg.\n- **Disk:** several GB free for 480 lossless PNG frames.\n\nIt doesn't need to run in real time. Each frame is rendered on its own and saved, so a slower GPU mostly means a longer render, not a worse picture. The real risks are too little video memory, or a single draw taking so long that the driver resets. Shot 5 is where either would show up first.\n\nThe plan covers the uncertainty in three ways: the preflight check stops if only software rendering is available, the render can resume after a failure, and there is a set order for reducing detail.\n\nIf the machine turns out to be a cloud server without a GPU, the plan as written would stop at preflight. It would need a much lighter version of the scene, starting with fewer sub-frames, raymarch steps and city triangles. If you know the GPU model, I can tune the settings to it before production.",
+   "ttft_ms": 5483,
+   "type": "result",
+   "duration_ms": 5502,
+   "uuid": "50b16173-2e8c-4b0a-aa9f-e98def085b51",
+   "ttft_stream_ms": 1406,
+   "time_to_request_ms": 309,
+   "first_content_frame_ms": 1406,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  }
+ ]
+}

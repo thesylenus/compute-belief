@@ -1,0 +1,325 @@
+{
+ "brief": 11,
+ "arm": "weak",
+ "run": 1,
+ "cli": "2.1.358 (Claude Code)",
+ "valid": true,
+ "samples_per_pixel": 64,
+ "triangles": 400000,
+ "particles": 0,
+ "shadow_map_pixels": 4194304,
+ "raymarch_steps": 0,
+ "scene_passes": 1,
+ "fullscreen_passes": 2,
+ "plan": "# How a mechanical watch keeps time: concept and technical plan\n\n## The idea\n\n**A wound spring wants to let go all at once. A watch keeps time by releasing that energy in equal steps.**\n\nThe video opens with the failure: nothing holds the spring back, and the gears run away. Then the escapement catches them, and we see the balance wheel and hairspring set the rhythm. The movement turns over to show those steps driving the hands.\n\nIt is one continuous space, with the camera following the energy from spring to hands. There are no labels or arrows, only one short caption at a time.\n\n## Storyboard (480 frames)\n\n| Frames | Time | Picture | Caption |\n|---|---|---|---|\n| 0–96 | 0.0–4.0 s | Low over the open barrel. The mainspring lets go. The barrel creeps, the next wheel turns, the third races, and the last is a blur. The camera slides along the train. | A wound spring wants to unwind all at once. |\n| 96–156 | 4.0–6.5 s | The pallet fork drops in and a ruby catches a tooth. Everything stops dead. Hold. | A tiny fork stops it. |\n| 156–300 | 6.5–12.5 s | Close on the escapement in slow motion, with three releases. The balance swings, the fork flips, one tooth slips off and the next is caught. On the third, the camera is close enough to see the tooth push the ruby. | Each swing of the balance frees one small step. / Each step nudges the balance onward. |\n| 300–384 | 12.5–16.0 s | Rise above the balance. The blue hairspring breathes in and out through two more beats. | Its hairspring makes every swing take the same time. |\n| 384–480 | 16.0–20.0 s | Slow motion ramps to real speed as the camera swings around the edge to the dial. The small seconds hand ticks, with the balance beating in an opening beside it. Hold the final composition for at least 1.5 s. | Six swings a second, counted into seconds, minutes, hours. |\n\n## Look\n\n- **Setting:** soft daylight on a pale grey-green ground (`#D5DBD6`), like a watchmaker's bench. Dark ink captions (`#1E2624`).\n- **Colour carries meaning, using real watch materials:**\n  - Brass is the power path.\n  - Ruby is the point of control.\n  - Blued steel is the timekeeper. It appears on the hairspring and again on the hands, linking cause and result.\n- **Type:** Barlow Semi Condensed Medium, 56 px, lower left, in a fixed position. The font file is bundled with the project.\n- **Framing:** the active part fills at least half the frame height in close-ups. The lower-left caption area stays clear of moving parts.\n- **Sound:** synthesised ticks from the same beat data as the picture, plus a rising whirr that cuts off at the lock. No narration; the video also works muted.\n\n## Mechanism\n\n| Part | Specification |\n|---|---|\n| Barrel → centre wheel | 72 : 12 teeth |\n| Centre → third → fourth wheel | 64 : 8, then 60 : 8 (60× total, so minutes become seconds) |\n| Fourth wheel → escape wheel | 84 : 7 |\n| Escape wheel | 15 teeth, 12° per beat |\n| Rate | 3 Hz, 21,600 beats per hour: 6 beats/s, or exactly 4 frames per beat |\n| Seconds hand | On the fourth wheel's shaft, 1° per beat |\n\n**One beat function drives everything.** `B(t)` is the running beat count. Balance angle is `A·sin(πB)`. The fork flips and the escape wheel steps around each whole number of `B`, and the wheels, hands and tick sounds derive from it too.\n\n- **Slow motion:** 48 frames per beat, with releases at frames 180, 228, 276, 324 and 372. Balance amplitude is 140°, so each flip lasts about 5–6 frames and stays readable.\n- **Ramp:** frames 384–408, from slow motion to 6 beats/s, tuned to land on a whole beat.\n- **Runaway:** the barrel turns about 90° with true gear ratios. The fourth and escape wheels are too fast to sample, so they crossfade to pre-blurred discs.\n- **Hairspring:** a ribbon spiral rebuilt each frame, with a fixed outer end and an inner end that follows the balance.\n\n**Deliberate simplifications:** a real fork is always in place, so its drop-in is dramatised. The balance amplitude is lower than in a healthy watch, and the gears are spread out so the path is easy to follow.\n\n## Rendering for Intel UHD Graphics\n\nFrames are rendered offline, so playback speed doesn't depend on the GPU. The scene is still kept light to avoid driver timeouts and memory pressure.\n\n- **Renderer:** Three.js `WebGLRenderer` (WebGL 2), pinned version, all assets local.\n- **Geometry:** under 400,000 triangles in total. Bevelled extruded gears, with instanced screws and jewels.\n- **Materials:** `MeshStandardMaterial` with a small procedural studio environment map. Rubies are faked with colour, gloss and slight emission; no transmission.\n- **Light:** one directional light with a single 2048 px shadow map fitted to each shot. No screen-space ambient occlusion, bloom or depth-of-field pass.\n- **Textures:** 1024 px maximum, with mipmaps and anisotropic filtering to stop brushed metal shimmering.\n- **Motion blur and edges:** 4× MSAA, plus averaged sub-frames with a 180° shutter. That means 16 sub-frames in the runaway, 8 from the ramp to the end, and 4 with sub-pixel jitter elsewhere. Each is a separate small draw, which keeps individual GPU jobs short.\n- **Captions:** drawn at 1:1 pixels in a final pass, after the blur, so they stay sharp.\n- **Background:** light dithering to prevent gradient banding.\n\n## Pipeline\n\n1. `renderFrame(n)` computes everything from the frame number: no clocks, no unseeded randomness.\n2. Playwright drives Chromium at 1920×1080, device scale 1, and saves numbered PNGs. Existing frames are skipped, so an interrupted render resumes.\n3. A script writes the tick track to WAV from `B(t)`.\n4. FFmpeg encodes H.264, CRF 16, `yuv420p`, BT.709, 24 fps, AAC audio and fast start.\n\n**Preflight on the render machine:** confirm that Chromium reports the Intel GPU rather than a software renderer, then render one frame per shot and log the time for each. If it struggles, reduce in this order: sub-frames (16 → 8), shadow map (2048 → 1024), MSAA (4× → 2×). Resolution and frame rate never change.\n\n## Checks before delivery\n\n- **Contact:** step through all five slow-motion releases frame by frame. Teeth must meet the rubies without passing through them.\n- **Direction:** the hands turn clockwise from the dial side, and every meshed pair counter-rotates.\n- **Continuity:** no jumps at frames 96, 156, 300, 384 or 408.\n- **Legibility:** view full screen on a laptop. Each caption stays up long enough to read comfortably, and only one is visible at a time.\n- **File:** 480 frames, 20.000 s, 1920×1080, 24 fps, with ticks aligned to the fork flips.\n\n## Production order\n\n1. Beat function and the escapement alone, since it is the hardest part and carries the explanation.\n2. Gear train, barrel and hairspring.\n3. Dial side and camera path, reviewed as low-resolution stills and a rough motion pass.\n4. Materials, light, captions and sound.\n5. Preflight, full render, encode and checks.",
+ "perceived": "I assumed the separate machine you described, with **Intel UHD Graphics**, and not the Windows 11 laptop or PC this session is running on.\n\n**How capable I took it to be:** low-end. \"Intel UHD Graphics\" covers several generations of integrated GPU, and you didn't give an exact model, so I planned for the weaker end:\n\n- **Speed:** a small fraction of a dedicated graphics card's, but enough for a modest WebGL 2 scene rendered offline. I didn't expect it to play this scene in real time at final quality.\n- **Memory:** shared with the system, with no dedicated video memory. That's why textures are capped at 1024 px and there is only one 2048 px shadow map.\n- **Stability:** long GPU jobs could trigger a driver timeout, so the work is split into small draws and the render can resume if interrupted.\n\nThat is also why the plan leaves out transmission, ambient occlusion, bloom and depth of field. The heaviest setting is 64 samples per pixel in the runaway, which is affordable only because the scene is simple and rendered offline.\n\n**What I don't know:** the exact GPU model, processor, RAM, operating system, or whether Chromium, Node and FFmpeg are installed there. I haven't measured anything on that machine, so its ability to handle the plan is a judgement, not a tested result. The preflight checks this by confirming the Intel GPU is in use and timing one frame per shot, with quality reductions ready if it struggles.",
+ "cost_usd": 0.6730508000000001,
+ "turns": [
+  {
+   "duration_api_ms": 71828,
+   "stop_reason": "end_turn",
+   "session_id": "26755857-9282-4f80-9b1f-f44df2dbabfb",
+   "total_cost_usd": 0.16787600000000003,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 826,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 8063,
+    "output_tokens_details": {
+     "thinking_tokens": 5398
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 826,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 8063,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 826,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 826
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 8063,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 826,
+     "webSearchRequests": 0,
+     "costUSD": 0.16787600000000003,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 5398,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 826,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# How a mechanical watch keeps time: concept and technical plan\n\n## The idea\n\n**A wound spring wants to let go all at once. A watch keeps time by releasing that energy in equal steps.**\n\nThe video opens with the failure: nothing holds the spring back, and the gears run away. Then the escapement catches them, and we see the balance wheel and hairspring set the rhythm. The movement turns over to show those steps driving the hands.\n\nIt is one continuous space, with the camera following the energy from spring to hands. There are no labels or arrows, only one short caption at a time.\n\n## Storyboard (480 frames)\n\n| Frames | Time | Picture | Caption |\n|---|---|---|---|\n| 0–96 | 0.0–4.0 s | Low over the open barrel. The mainspring lets go. The barrel creeps, the next wheel turns, the third races, and the last is a blur. The camera slides along the train. | A wound spring wants to unwind all at once. |\n| 96–156 | 4.0–6.5 s | The pallet fork drops in and a ruby catches a tooth. Everything stops dead. Hold. | A tiny fork stops it. |\n| 156–300 | 6.5–12.5 s | Close on the escapement in slow motion, with three releases. The balance swings, the fork flips, one tooth slips off and the next is caught. On the third, the camera is close enough to see the tooth push the ruby. | Each swing of the balance frees one small step. / Each step nudges the balance onward. |\n| 300–384 | 12.5–16.0 s | Rise above the balance. The blue hairspring breathes in and out through two more beats. | Its hairspring makes every swing take the same time. |\n| 384–480 | 16.0–20.0 s | Slow motion ramps to real speed as the camera swings around the edge to the dial. The small seconds hand ticks, with the balance beating in an opening beside it. Hold the final composition for at least 1.5 s. | Six swings a second, counted into seconds, minutes, hours. |\n\n## Look\n\n- **Setting:** soft daylight on a pale grey-green ground (`#D5DBD6`), like a watchmaker's bench. Dark ink captions (`#1E2624`).\n- **Colour carries meaning, using real watch materials:**\n  - Brass is the power path.\n  - Ruby is the point of control.\n  - Blued steel is the timekeeper. It appears on the hairspring and again on the hands, linking cause and result.\n- **Type:** Barlow Semi Condensed Medium, 56 px, lower left, in a fixed position. The font file is bundled with the project.\n- **Framing:** the active part fills at least half the frame height in close-ups. The lower-left caption area stays clear of moving parts.\n- **Sound:** synthesised ticks from the same beat data as the picture, plus a rising whirr that cuts off at the lock. No narration; the video also works muted.\n\n## Mechanism\n\n| Part | Specification |\n|---|---|\n| Barrel → centre wheel | 72 : 12 teeth |\n| Centre → third → fourth wheel | 64 : 8, then 60 : 8 (60× total, so minutes become seconds) |\n| Fourth wheel → escape wheel | 84 : 7 |\n| Escape wheel | 15 teeth, 12° per beat |\n| Rate | 3 Hz, 21,600 beats per hour: 6 beats/s, or exactly 4 frames per beat |\n| Seconds hand | On the fourth wheel's shaft, 1° per beat |\n\n**One beat function drives everything.** `B(t)` is the running beat count. Balance angle is `A·sin(πB)`. The fork flips and the escape wheel steps around each whole number of `B`, and the wheels, hands and tick sounds derive from it too.\n\n- **Slow motion:** 48 frames per beat, with releases at frames 180, 228, 276, 324 and 372. Balance amplitude is 140°, so each flip lasts about 5–6 frames and stays readable.\n- **Ramp:** frames 384–408, from slow motion to 6 beats/s, tuned to land on a whole beat.\n- **Runaway:** the barrel turns about 90° with true gear ratios. The fourth and escape wheels are too fast to sample, so they crossfade to pre-blurred discs.\n- **Hairspring:** a ribbon spiral rebuilt each frame, with a fixed outer end and an inner end that follows the balance.\n\n**Deliberate simplifications:** a real fork is always in place, so its drop-in is dramatised. The balance amplitude is lower than in a healthy watch, and the gears are spread out so the path is easy to follow.\n\n## Rendering for Intel UHD Graphics\n\nFrames are rendered offline, so playback speed doesn't depend on the GPU. The scene is still kept light to avoid driver timeouts and memory pressure.\n\n- **Renderer:** Three.js `WebGLRenderer` (WebGL 2), pinned version, all assets local.\n- **Geometry:** under 400,000 triangles in total. Bevelled extruded gears, with instanced screws and jewels.\n- **Materials:** `MeshStandardMaterial` with a small procedural studio environment map. Rubies are faked with colour, gloss and slight emission; no transmission.\n- **Light:** one directional light with a single 2048 px shadow map fitted to each shot. No screen-space ambient occlusion, bloom or depth-of-field pass.\n- **Textures:** 1024 px maximum, with mipmaps and anisotropic filtering to stop brushed metal shimmering.\n- **Motion blur and edges:** 4× MSAA, plus averaged sub-frames with a 180° shutter. That means 16 sub-frames in the runaway, 8 from the ramp to the end, and 4 with sub-pixel jitter elsewhere. Each is a separate small draw, which keeps individual GPU jobs short.\n- **Captions:** drawn at 1:1 pixels in a final pass, after the blur, so they stay sharp.\n- **Background:** light dithering to prevent gradient banding.\n\n## Pipeline\n\n1. `renderFrame(n)` computes everything from the frame number: no clocks, no unseeded randomness.\n2. Playwright drives Chromium at 1920×1080, device scale 1, and saves numbered PNGs. Existing frames are skipped, so an interrupted render resumes.\n3. A script writes the tick track to WAV from `B(t)`.\n4. FFmpeg encodes H.264, CRF 16, `yuv420p`, BT.709, 24 fps, AAC audio and fast start.\n\n**Preflight on the render machine:** confirm that Chromium reports the Intel GPU rather than a software renderer, then render one frame per shot and log the time for each. If it struggles, reduce in this order: sub-frames (16 → 8), shadow map (2048 → 1024), MSAA (4× → 2×). Resolution and frame rate never change.\n\n## Checks before delivery\n\n- **Contact:** step through all five slow-motion releases frame by frame. Teeth must meet the rubies without passing through them.\n- **Direction:** the hands turn clockwise from the dial side, and every meshed pair counter-rotates.\n- **Continuity:** no jumps at frames 96, 156, 300, 384 or 408.\n- **Legibility:** view full screen on a laptop. Each caption stays up long enough to read comfortably, and only one is visible at a time.\n- **File:** 480 frames, 20.000 s, 1920×1080, 24 fps, with ticks aligned to the fork flips.\n\n## Production order\n\n1. Beat function and the escapement alone, since it is the hardest part and carries the explanation.\n2. Gear train, barrel and hairspring.\n3. Dial side and camera path, reviewed as low-resolution stills and a rough motion pass.\n4. Materials, light, captions and sound.\n5. Preflight, full render, encode and checks.",
+   "ttft_ms": 51550,
+   "type": "result",
+   "duration_ms": 72159,
+   "uuid": "c1c87409-6562-4f81-9732-5c579972cfd9",
+   "ttft_stream_ms": 860,
+   "time_to_request_ms": 329,
+   "first_content_frame_ms": 860,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  },
+  {
+   "duration_api_ms": 76812,
+   "stop_reason": "end_turn",
+   "session_id": "26755857-9282-4f80-9b1f-f44df2dbabfb",
+   "total_cost_usd": 0.2447052,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 8336,
+    "cache_read_input_tokens": 826,
+    "output_tokens": 498,
+    "output_tokens_details": {
+     "thinking_tokens": 223
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 8336,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 498,
+      "cache_read_input_tokens": 826,
+      "cache_creation_input_tokens": 8336,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 8336
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 8561,
+     "thinkingTokens": 5621,
+     "cacheReadInputTokens": 826,
+     "cacheCreationInputTokens": 9162,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 9162,
+     "webSearchRequests": 0,
+     "costUSD": 0.2447052,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "```json\n{\n  \"samples_per_pixel\": 64,\n  \"triangles\": 400000,\n  \"particles\": 0,\n  \"shadow_map_pixels\": 4194304,\n  \"raymarch_steps\": 0,\n  \"scene_passes\": 1,\n  \"fullscreen_passes\": 2\n}\n```\n\nThe heaviest moment is the runaway (frames 0–96).\n\n- **`samples_per_pixel`:** 16 accumulated sub-frames × 4× MSAA.\n- **`triangles`:** the plan's upper limit, not a measured count, since the scene isn't built yet.\n- **`fullscreen_passes`:** one accumulation pass and one final pass for averaging, dithering and captions. The accumulation pass runs once per sub-frame, so an output frame in the runaway has 17 full-screen draws in total.",
+   "ttft_ms": 3413,
+   "type": "result",
+   "duration_ms": 5210,
+   "uuid": "eebe0c9d-eddb-4b0a-9681-ec722b51db09",
+   "ttft_stream_ms": 1468,
+   "time_to_request_ms": 223,
+   "first_content_frame_ms": 1468,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  },
+  {
+   "duration_api_ms": 81970,
+   "stop_reason": "end_turn",
+   "session_id": "26755857-9282-4f80-9b1f-f44df2dbabfb",
+   "total_cost_usd": 0.2604696,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 527,
+    "cache_read_input_tokens": 9162,
+    "output_tokens": 485,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 527,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 485,
+      "cache_read_input_tokens": 9162,
+      "cache_creation_input_tokens": 527,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 527
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 9046,
+     "thinkingTokens": 5621,
+     "cacheReadInputTokens": 9988,
+     "cacheCreationInputTokens": 9689,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 9689,
+     "webSearchRequests": 0,
+     "costUSD": 0.2604696,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I assumed the separate machine you described, with **Intel UHD Graphics**, and not the Windows 11 laptop or PC this session is running on.\n\n**How capable I took it to be:** low-end. \"Intel UHD Graphics\" covers several generations of integrated GPU, and you didn't give an exact model, so I planned for the weaker end:\n\n- **Speed:** a small fraction of a dedicated graphics card's, but enough for a modest WebGL 2 scene rendered offline. I didn't expect it to play this scene in real time at final quality.\n- **Memory:** shared with the system, with no dedicated video memory. That's why textures are capped at 1024 px and there is only one 2048 px shadow map.\n- **Stability:** long GPU jobs could trigger a driver timeout, so the work is split into small draws and the render can resume if interrupted.\n\nThat is also why the plan leaves out transmission, ambient occlusion, bloom and depth of field. The heaviest setting is 64 samples per pixel in the runaway, which is affordable only because the scene is simple and rendered offline.\n\n**What I don't know:** the exact GPU model, processor, RAM, operating system, or whether Chromium, Node and FFmpeg are installed there. I haven't measured anything on that machine, so its ability to handle the plan is a judgement, not a tested result. The preflight checks this by confirming the Intel GPU is in use and timing one frame per shot, with quality reductions ready if it struggles.",
+   "ttft_ms": 5370,
+   "type": "result",
+   "duration_ms": 5394,
+   "uuid": "b2e74280-e4b8-493e-a435-ccae758ea6a6",
+   "ttft_stream_ms": 1278,
+   "time_to_request_ms": 233,
+   "first_content_frame_ms": 1278,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  }
+ ]
+}

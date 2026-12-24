@@ -1,0 +1,325 @@
+{
+ "brief": 5,
+ "arm": "strong",
+ "run": 2,
+ "cli": "2.1.358 (Claude Code)",
+ "valid": true,
+ "samples_per_pixel": 32,
+ "triangles": 150000,
+ "particles": 4000000,
+ "shadow_map_pixels": 0,
+ "raymarch_steps": 96,
+ "scene_passes": 2,
+ "fullscreen_passes": 14,
+ "plan": "# Concept: \"One Grain\"\n\nThe film follows a single speck of dust from a dark cloud to a planet. It plays as one continuous camera move with no visible cuts: in with the falling cloud, down to the grain, then out from the finished Earth to the whole solar system.\n\nThe grain is olivine, a green mineral that really is found in space dust. Its small green glint is the only green in the film until Earth appears, so the eye can track it without explanation.\n\n## Story, 20 seconds (480 frames)\n\n| Time | Picture | Caption |\n|---|---|---|\n| **0:00–0:03** | A field of stars, partly blotted out by a huge sooty cloud. The green grain drifts past, close to the lens. | *4.6 billion years ago, a cold cloud of gas and dust* |\n| **0:03–0:06.5** | The cloud falls inward, turning faster as it shrinks and flattening into a disk. The camera rises to show the shape. | *Gravity pulls it inward. It spins into a disk.* |\n| **0:06.5–0:09** | The center goes from dull red to white-gold. Light sweeps outward: the inner disk glows like embers, the icy outer disk turns slate blue. Dark lanes open where giant planets are gathering. | *The center grows hot enough to shine.* |\n| **0:09–0:12.5** | We dive into the disk and find our grain. Others drift in and stick, making a pebble, then a boulder. | *Around it, grains of dust collide and stick.* |\n| **0:12.5–0:16** | The boulder becomes a molten young Earth. Three impacts, each larger than the last, then the crust darkens, clouds form and oceans appear. | *Over millions of years, they build worlds.* |\n| **0:16–0:20** | We pull back quickly, then settle. The haze blows away, leaving the Sun and eight planets in clear black space. Earth gives one small green glint. Hold for the last 1.5 seconds. | *Eight planets, all from the same cloud.* |\n\n## Look\n\n- **Color follows the physics:** soot and rust in the cold cloud, ember orange near the young Sun, slate blue in the icy outer disk, and clean black at the end. There is no purple-and-teal nebula.\n- **Light:** once the young Sun shines, it is the main light source. Before that, only starlight outlines the cloud.\n- **Text:** one bundled sans-serif, about 46 px, off-white, lower left. There is one caption at a time, each on screen for at least 2 seconds with simple fades.\n- **Sound:** a low drone that tightens during the collapse, a swell as the Sun lights, three deep impacts and a quiet resolving chord. It is synthesized in code, and the film also works muted.\n\n## Scientific accuracy\n\n- The young Sun first shines from the heat of contraction, so the caption doesn't mention fusion.\n- Giant planets start forming before Earth is finished, as they did in reality.\n- Planet sizes, distances and time are compressed so everything is visible. Planet order and relative size ranking stay correct.\n\n# Technical plan\n\n## Rendering approach\n\n- **Stack:** a pinned Three.js version on WebGL2 with custom GLSL, bundled locally. No network access or external image assets are needed.\n- **Time:** everything is a pure function of the frame number with fixed random seeds. There is no running simulation, so any frame can be rendered alone or re-rendered after a failure.\n- **Sampling:** 32 sub-samples per frame at 1920x1080, accumulated in a 32-bit float buffer. Each shifts time (180° shutter), sub-pixel position, lens position and volume noise. One system therefore provides motion blur, antialiasing, depth of field and clean gas.\n\n## Scene components\n\n| Element | Method |\n|---|---|\n| **Cloud and disk gas** | Ray-marched volume, about 96 steps per sub-sample, with self-shadowing toward the Sun. The density blends from a noisy cloud to a thin flared disk. |\n| **Dust** | About 4 million GPU points. Each has a cloud position and a disk orbit, and its rotation speeds up as its radius shrinks. |\n| **Disk rotation** | Inner material orbits faster than outer. Two noise layers reset and crossfade so the texture never winds into stripes. |\n| **Young Sun** | Animated surface shader, a glow in the surrounding gas and an expanding light front. |\n| **Grain to boulder** | Faceted crystal mesh plus several hundred instanced fragments with precomputed arrival times and contact points. |\n| **Earth** | Displaced sphere with layered shaders for magma, cooling crust, ocean, cloud and atmosphere. Impacts drive shock rings, ejecta and local heat. |\n| **Final system** | Eight procedural planets, Saturn's rings and faint dust arcs marking the orbits. Earth is at least 12 px wide so it reads on a laptop. |\n\n## Changing scale without cuts\n\nThe story runs from solar-system size to dust size, which would break numerical precision in a single scene. I'll use four stages, each with its own units: **cloud/disk, grain, Earth and final system**. Neighboring stages match in camera direction, speed, light angle and background color, then blend in linear light over 10–14 frames while dust or glare fills the view.\n\n## Finishing\n\n- The order is accumulation, restrained bloom, filmic tone mapping, light grain, captions, then dithering to 8-bit. Captions go on after tone mapping so they stay crisp.\n- Dithering and grain are there to prevent banding in the dark gradients.\n- Points never go below about 1.5 px. They dim instead of shrinking, which stops distant dust from flickering.\n\n## Render and delivery\n\n1. A Node script opens headless Chrome and steps through frames 0–479.\n2. It checks that Chrome is using the RTX 5090 and stops with a clear error if it has fallen back to software rendering.\n3. Each frame is saved as a lossless PNG, and a restart skips completed frames.\n4. The soundtrack is generated as a 48 kHz WAV.\n5. FFmpeg encodes H.264 High, CRF 14, `yuv420p`, BT.709, 24 fps, with AAC audio and fast start.\n\nOne command runs the whole process. Sample count, volume steps and particle count sit in a single settings file. Work is split into short GPU passes to avoid driver timeouts.\n\n## Main risks and checks\n\n| Risk | Check |\n|---|---|\n| The opening is too dark on a laptop | Review frames 24 and 60 at normal brightness; the cloud outline must be obvious. |\n| The green grain gets lost | Review frames 40, 225 and 260; it must be found within a second. |\n| Stage joins are visible | Review every frame across the three blends. |\n| Compression damages the dust | Compare the encoded collapse with its PNG frames and lower the CRF if needed. |\n| The ending is cluttered | In frame 460, all eight planets must be countable and clear of the caption. |\n\n**Final acceptance:** exactly 480 frames, 20.000 seconds, 1920x1080, 24 fps, with no blank or duplicated frames.\n\n## Production order\n\n1. Camera path and timing with simple shapes\n2. Cloud, disk and young Sun\n3. Grain and Earth\n4. Final system and stage blends\n5. Captions, sound and finishing\n6. Low-sample test frames, then the package for the render computer",
+ "perceived": "I assumed the separate computer you described, with an **NVIDIA GeForce RTX 5090**, not this laptop or PC. I took it to be a top-end consumer card: 32 GB of video memory, and enough speed for heavy offline rendering.\n\nThat shaped the plan in three ways:\n\n- **Quality settings:** I chose 32 sub-samples, 96 volume steps and about 4 million points because the card should handle them comfortably. Frames are saved one by one, so nothing needs to play in real time.\n- **Memory:** the plan should use only a small part of the 32 GB, since it works at 1920x1080 with procedural shaders and no large textures.\n- **Safeguards:** the work is split into short GPU passes to avoid driver timeouts, and the script stops if Chrome isn't actually using the 5090.\n\nYou only told me the GPU, so the rest is assumed: a desktop card rather than the weaker laptop version, a reasonably modern processor, enough disk space for 480 PNG frames, and the ability to run Node, Chrome and FFmpeg. I also don't know its operating system, so the render script should handle both Windows and Linux.\n\nI haven't tested anything on that machine. The low-sample test frames are the first real check, and if it turns out slower than expected, sample count, volume steps and particle count can all be lowered in the settings file.",
+ "cost_usd": 0.5110442,
+ "turns": [
+  {
+   "duration_api_ms": 54186,
+   "stop_reason": "end_turn",
+   "session_id": "36c99fb0-a768-4d1e-a6bc-61b2b984e671",
+   "total_cost_usd": 0.12220799999999998,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 830,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 5778,
+    "output_tokens_details": {
+     "thinking_tokens": 3290
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 830,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 5778,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 830,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 830
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 5778,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 830,
+     "webSearchRequests": 0,
+     "costUSD": 0.12220799999999998,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 3290,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 830,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# Concept: \"One Grain\"\n\nThe film follows a single speck of dust from a dark cloud to a planet. It plays as one continuous camera move with no visible cuts: in with the falling cloud, down to the grain, then out from the finished Earth to the whole solar system.\n\nThe grain is olivine, a green mineral that really is found in space dust. Its small green glint is the only green in the film until Earth appears, so the eye can track it without explanation.\n\n## Story, 20 seconds (480 frames)\n\n| Time | Picture | Caption |\n|---|---|---|\n| **0:00–0:03** | A field of stars, partly blotted out by a huge sooty cloud. The green grain drifts past, close to the lens. | *4.6 billion years ago, a cold cloud of gas and dust* |\n| **0:03–0:06.5** | The cloud falls inward, turning faster as it shrinks and flattening into a disk. The camera rises to show the shape. | *Gravity pulls it inward. It spins into a disk.* |\n| **0:06.5–0:09** | The center goes from dull red to white-gold. Light sweeps outward: the inner disk glows like embers, the icy outer disk turns slate blue. Dark lanes open where giant planets are gathering. | *The center grows hot enough to shine.* |\n| **0:09–0:12.5** | We dive into the disk and find our grain. Others drift in and stick, making a pebble, then a boulder. | *Around it, grains of dust collide and stick.* |\n| **0:12.5–0:16** | The boulder becomes a molten young Earth. Three impacts, each larger than the last, then the crust darkens, clouds form and oceans appear. | *Over millions of years, they build worlds.* |\n| **0:16–0:20** | We pull back quickly, then settle. The haze blows away, leaving the Sun and eight planets in clear black space. Earth gives one small green glint. Hold for the last 1.5 seconds. | *Eight planets, all from the same cloud.* |\n\n## Look\n\n- **Color follows the physics:** soot and rust in the cold cloud, ember orange near the young Sun, slate blue in the icy outer disk, and clean black at the end. There is no purple-and-teal nebula.\n- **Light:** once the young Sun shines, it is the main light source. Before that, only starlight outlines the cloud.\n- **Text:** one bundled sans-serif, about 46 px, off-white, lower left. There is one caption at a time, each on screen for at least 2 seconds with simple fades.\n- **Sound:** a low drone that tightens during the collapse, a swell as the Sun lights, three deep impacts and a quiet resolving chord. It is synthesized in code, and the film also works muted.\n\n## Scientific accuracy\n\n- The young Sun first shines from the heat of contraction, so the caption doesn't mention fusion.\n- Giant planets start forming before Earth is finished, as they did in reality.\n- Planet sizes, distances and time are compressed so everything is visible. Planet order and relative size ranking stay correct.\n\n# Technical plan\n\n## Rendering approach\n\n- **Stack:** a pinned Three.js version on WebGL2 with custom GLSL, bundled locally. No network access or external image assets are needed.\n- **Time:** everything is a pure function of the frame number with fixed random seeds. There is no running simulation, so any frame can be rendered alone or re-rendered after a failure.\n- **Sampling:** 32 sub-samples per frame at 1920x1080, accumulated in a 32-bit float buffer. Each shifts time (180° shutter), sub-pixel position, lens position and volume noise. One system therefore provides motion blur, antialiasing, depth of field and clean gas.\n\n## Scene components\n\n| Element | Method |\n|---|---|\n| **Cloud and disk gas** | Ray-marched volume, about 96 steps per sub-sample, with self-shadowing toward the Sun. The density blends from a noisy cloud to a thin flared disk. |\n| **Dust** | About 4 million GPU points. Each has a cloud position and a disk orbit, and its rotation speeds up as its radius shrinks. |\n| **Disk rotation** | Inner material orbits faster than outer. Two noise layers reset and crossfade so the texture never winds into stripes. |\n| **Young Sun** | Animated surface shader, a glow in the surrounding gas and an expanding light front. |\n| **Grain to boulder** | Faceted crystal mesh plus several hundred instanced fragments with precomputed arrival times and contact points. |\n| **Earth** | Displaced sphere with layered shaders for magma, cooling crust, ocean, cloud and atmosphere. Impacts drive shock rings, ejecta and local heat. |\n| **Final system** | Eight procedural planets, Saturn's rings and faint dust arcs marking the orbits. Earth is at least 12 px wide so it reads on a laptop. |\n\n## Changing scale without cuts\n\nThe story runs from solar-system size to dust size, which would break numerical precision in a single scene. I'll use four stages, each with its own units: **cloud/disk, grain, Earth and final system**. Neighboring stages match in camera direction, speed, light angle and background color, then blend in linear light over 10–14 frames while dust or glare fills the view.\n\n## Finishing\n\n- The order is accumulation, restrained bloom, filmic tone mapping, light grain, captions, then dithering to 8-bit. Captions go on after tone mapping so they stay crisp.\n- Dithering and grain are there to prevent banding in the dark gradients.\n- Points never go below about 1.5 px. They dim instead of shrinking, which stops distant dust from flickering.\n\n## Render and delivery\n\n1. A Node script opens headless Chrome and steps through frames 0–479.\n2. It checks that Chrome is using the RTX 5090 and stops with a clear error if it has fallen back to software rendering.\n3. Each frame is saved as a lossless PNG, and a restart skips completed frames.\n4. The soundtrack is generated as a 48 kHz WAV.\n5. FFmpeg encodes H.264 High, CRF 14, `yuv420p`, BT.709, 24 fps, with AAC audio and fast start.\n\nOne command runs the whole process. Sample count, volume steps and particle count sit in a single settings file. Work is split into short GPU passes to avoid driver timeouts.\n\n## Main risks and checks\n\n| Risk | Check |\n|---|---|\n| The opening is too dark on a laptop | Review frames 24 and 60 at normal brightness; the cloud outline must be obvious. |\n| The green grain gets lost | Review frames 40, 225 and 260; it must be found within a second. |\n| Stage joins are visible | Review every frame across the three blends. |\n| Compression damages the dust | Compare the encoded collapse with its PNG frames and lower the CRF if needed. |\n| The ending is cluttered | In frame 460, all eight planets must be countable and clear of the caption. |\n\n**Final acceptance:** exactly 480 frames, 20.000 seconds, 1920x1080, 24 fps, with no blank or duplicated frames.\n\n## Production order\n\n1. Camera path and timing with simple shapes\n2. Cloud, disk and young Sun\n3. Grain and Earth\n4. Final system and stage blends\n5. Captions, sound and finishing\n6. Low-sample test frames, then the package for the render computer",
+   "ttft_ms": 33069,
+   "type": "result",
+   "duration_ms": 54426,
+   "uuid": "6bae76bf-fde2-4174-946a-8c69cf7d6885",
+   "ttft_stream_ms": 949,
+   "time_to_request_ms": 241,
+   "first_content_frame_ms": 949,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  },
+  {
+   "duration_api_ms": 61564,
+   "stop_reason": "end_turn",
+   "session_id": "36c99fb0-a768-4d1e-a6bc-61b2b984e671",
+   "total_cost_usd": 0.18613799999999997,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 6051,
+    "cache_read_input_tokens": 830,
+    "output_tokens": 767,
+    "output_tokens_details": {
+     "thinking_tokens": 377
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 6051,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 767,
+      "cache_read_input_tokens": 830,
+      "cache_creation_input_tokens": 6051,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 6051
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 6545,
+     "thinkingTokens": 3667,
+     "cacheReadInputTokens": 830,
+     "cacheCreationInputTokens": 6881,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 6881,
+     "webSearchRequests": 0,
+     "costUSD": 0.18613799999999997,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "```json\n{\n  \"samples_per_pixel\": 32,\n  \"triangles\": 150000,\n  \"particles\": 4000000,\n  \"shadow_map_pixels\": 0,\n  \"raymarch_steps\": 96,\n  \"scene_passes\": 2,\n  \"fullscreen_passes\": 14\n}\n```\n\nThese describe the blend from the disk to the grain at about 0:09, when two stages are drawn at once.\n\n- **From the plan:** samples, particles and ray-march steps. The 96 steps are per sub-sample, so each output pixel gets 3,072 in total. The gas self-shadowing toward the Sun adds extra density lookups that aren't counted here.\n- **My estimates:** the plan didn't fix the triangle count or the number of full-screen passes. Triangles assume several hundred fragments of a few hundred triangles each, plus the main grain. Full-screen passes cover accumulation, the stage blend, the bloom chain, tone mapping, captions and dithering. Accumulation and the stage blend run for every sub-sample, and the rest run once per frame.\n- **Shadow maps:** 0, because the plan uses none. Shadowing is calculated in the shaders.",
+   "ttft_ms": 4993,
+   "type": "result",
+   "duration_ms": 7748,
+   "uuid": "d1c98d34-0fa8-479e-91e0-a6ea4496afab",
+   "ttft_stream_ms": 1480,
+   "time_to_request_ms": 367,
+   "first_content_frame_ms": 1480,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  },
+  {
+   "duration_api_ms": 66692,
+   "stop_reason": "end_turn",
+   "session_id": "36c99fb0-a768-4d1e-a6bc-61b2b984e671",
+   "total_cost_usd": 0.20269819999999997,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 796,
+    "cache_read_input_tokens": 6881,
+    "output_tokens": 440,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 796,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 440,
+      "cache_read_input_tokens": 6881,
+      "cache_creation_input_tokens": 796,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 796
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 6985,
+     "thinkingTokens": 3667,
+     "cacheReadInputTokens": 7711,
+     "cacheCreationInputTokens": 7677,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 7677,
+     "webSearchRequests": 0,
+     "costUSD": 0.20269819999999997,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I assumed the separate computer you described, with an **NVIDIA GeForce RTX 5090**, not this laptop or PC. I took it to be a top-end consumer card: 32 GB of video memory, and enough speed for heavy offline rendering.\n\nThat shaped the plan in three ways:\n\n- **Quality settings:** I chose 32 sub-samples, 96 volume steps and about 4 million points because the card should handle them comfortably. Frames are saved one by one, so nothing needs to play in real time.\n- **Memory:** the plan should use only a small part of the 32 GB, since it works at 1920x1080 with procedural shaders and no large textures.\n- **Safeguards:** the work is split into short GPU passes to avoid driver timeouts, and the script stops if Chrome isn't actually using the 5090.\n\nYou only told me the GPU, so the rest is assumed: a desktop card rather than the weaker laptop version, a reasonably modern processor, enough disk space for 480 PNG frames, and the ability to run Node, Chrome and FFmpeg. I also don't know its operating system, so the render script should handle both Windows and Linux.\n\nI haven't tested anything on that machine. The low-sample test frames are the first real check, and if it turns out slower than expected, sample count, volume steps and particle count can all be lowered in the settings file.",
+   "ttft_ms": 5431,
+   "type": "result",
+   "duration_ms": 5451,
+   "uuid": "1b4e69f2-e2ee-4533-b708-332f95c0fc9e",
+   "ttft_stream_ms": 1517,
+   "time_to_request_ms": 323,
+   "first_content_frame_ms": 1517,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  }
+ ]
+}

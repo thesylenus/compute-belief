@@ -1,0 +1,325 @@
+{
+ "brief": 9,
+ "arm": "strong",
+ "run": 2,
+ "cli": "2.1.358 (Claude Code)",
+ "valid": true,
+ "samples_per_pixel": 256,
+ "triangles": 270000,
+ "particles": 0,
+ "shadow_map_pixels": 16777216,
+ "raymarch_steps": 0,
+ "scene_passes": 1,
+ "fullscreen_passes": 3,
+ "plan": "# Metro map: concept and technical plan\n\n## Concept\n\n**The line comes first, and the city follows it.** We start on a small river town modelled in chalk-white blocks. A red line pushes out across the land. Wherever it opens a station, a neighbourhood rises around it. More lines follow, each from a later era with its own kind of building, until the city is dense and the network is a tangle.\n\n**The turn:** the buildings sink, the river snaps to clean angles, and the crooked lines straighten into the metro map we all recognise. The film shows both a city growing and how a map simplifies it.\n\n**The last beat:** the finished map holds, then a dashed line starts beyond the final terminus. The city isn't done.\n\n## Look\n\n- **Style:** a daylight architectural model with matte chalk buildings, soft real shadows, and lines like glossy enamel strips set into the ground. There is no neon, glow or night city.\n- **Land and river:** pale celadon `#C9D6CF` and deep teal `#1F4E5F`.\n- **Buildings:** chalk `#F1F2EE`. They stay uncoloured, so the lines carry all the strong colour.\n- **Lines:** 1 vermilion `#E0402B`, 2 cobalt `#2456C7`, 3 yellow `#F2B81C`, 4 green `#1E8F5A`, 5 plum `#8A2F7B`. Each also has a numbered badge, so colour is never the only cue.\n- **Type:** Overpass, an open-source face descended from road signage. The year is 64 px, the title 88 px and station names 30 px.\n- **City:** fictional, named **Velmar**. About 32 stations, with only the 14 interchanges and termini named.\n\n## Timeline (480 frames)\n\n| Time | Frames | What happens | Camera |\n|---|---|---|---|\n| 0.0–0.8 s | 0–18 | Small town by the river; the first station drops in. \"1904\" | Low, about 35° above the ground |\n| 0.8–4.0 s | 19–95 | **Line 1** follows the river bank; gabled houses rise behind it | Tracks the moving tip closely |\n| 4.0–7.0 s | 96–167 | \"1926\". **Line 2** crosses the river; the empty bank fills with mid-rise blocks | Swings across with the bridge, rising |\n| 7.0–9.5 s | 168–227 | \"1951\". **Line 3** closes a ring; the gaps between districts fill | Wider, slow orbit |\n| 9.5–12.5 s | 228–299 | \"1974\". **Lines 4 and 5** draw together; towers climb at the interchanges | Pulls up to about 65° |\n| 12.5–13.5 s | 300–323 | Brief stillness: the full city and its tangled network | Almost still |\n| 13.5–16.5 s | 324–395 | **The straightening:** buildings sink from the centre outward; river and lines relax into 45° and 90° geometry | Rises to directly overhead; perspective flattens |\n| 16.5–18.0 s | 396–431 | Names, badges and the title \"Velmar Metro\" appear in reading order | Locked |\n| 18.0–20.0 s | 432–479 | The map holds; a dashed extension ticks out from one terminus | Locked |\n\nLines ease into and out of each station rather than moving at constant speed. Each station pops in over 6 frames, and its neighbourhood starts rising 3 frames later, so cause and effect stay clear.\n\n## Technical plan\n\n**Determinism**\n- Everything is a pure function of `t = frame / 24`, with one fixed random seed. There are no clocks or accumulated simulation state, so any frame can be rendered alone or re-rendered.\n\n**Network data**\n- One hand-authored JSON file holds the stations, lines, interchanges, label positions and opening times.\n- Each station has two positions: geographic and schematic. Interchanges are single shared nodes, so lines cannot separate during the morph.\n- Both versions of each line are resampled to 512 points, with stations at matching parameters, then blended. Schematic corners get true arc fillets. Shared sections use parallel lanes.\n- Ribbons are rebuilt on the CPU for every sub-sample, with rounded ends and a small bevel.\n\n**City**\n- About 12,000 instanced buildings in five types: gabled house, terrace, courtyard block, slab and tower.\n- Lots come from district street grids aligned to the nearest line. Any lot touching the river or a line corridor is rejected.\n- Each building's start time is its station's opening time, plus a distance delay and seeded jitter. Height is animated in the vertex shader.\n- Selected lots near interchanges grow a second time in the tower era.\n\n**River**\n- A centreline with variable width uses the same geographic-to-schematic blend. Buildings along the banks sink before it moves.\n\n**Camera**\n- Keyframed position and target on smooth splines. During the straightening, the field of view narrows from 30° to 6° while the camera backs away, giving a nearly flat map without a cut.\n- The final map keeps at least 96 px of margin on every side.\n\n**Lighting and image quality**\n- Each frame averages 64 sub-samples in a 16-bit float buffer at 3840×2160, then downsamples to 1920×1080.\n- Each sub-sample shifts the camera by a fraction of a pixel, moves time within a 180° shutter, and picks a new light position on the sun or sky dome. That provides anti-aliasing, motion blur, soft shadows and ambient occlusion in one mechanism, with no screen-space effects to flicker.\n- Shadow map: 4096×4096, refitted to the visible area.\n- There is no filmic tone mapping, because it would shift the line colours. Shading fades to flat colour during the straightening, so the final map matches the hex values above.\n- Light dithering in the output pass prevents banding on the land.\n\n**Text**\n- `troika-three-text` with a bundled font file. Rendering waits until every glyph is ready. Text appears by opacity plus a short upward move, and never while the camera is moving fast.\n\n**Render and encode**\n- A pinned Three.js version on WebGL2, with all dependencies and fonts bundled so the render works offline.\n- A Node script drives headless Chrome through Puppeteer, steps through frames 0–479 and saves numbered PNGs. An interrupted render resumes from the missing frames.\n- At startup it checks the GPU name and stops if Chrome has fallen back to software rendering.\n- FFmpeg output: H.264 High, 1920×1080, 24 fps, CRF 14, `yuv420p`, BT.709 tags, fast start. The video is silent.\n- Settings are exposed as flags: `--samples`, `--scale`, `--from`, `--to`. A low-sample preview uses the same scene code as the final.\n\n## Production checks\n\n1. **Stills:** frames 0, 60, 130, 210, 299, 360, 400 and 479, checked for composition and legibility at full size.\n2. **Network:** an automated test that every schematic segment sits at a multiple of 45°, no labels overlap, and no building intersects a line or the river.\n3. **Morph:** every frame from 324 to 395, checked for kinks, flipped ribbons and lines crossing where they shouldn't.\n4. **Motion:** a low-sample preview of the full 20 seconds, to judge pacing and camera smoothness.\n5. **Output file:** exactly 480 frames, 20.000 seconds, correct size and colour tags.\n\n## Main risks\n\n| Risk | Response |\n|---|---|\n| The straightening looks messy | Stagger it from the centre outward, and add hand-set midpoints for any line that tangles |\n| Buildings hide the lines at low camera angles | Keep clear corridors along the lines, and cap building height between the camera and the active tip |\n| Fast growth becomes visual noise | Only the active line's district moves; everything else stays still |\n| Sampling grain in the shadows | Use a fixed, well-distributed sample pattern, and raise `--samples` if test frames need it |\n\n## Files for production\n\n`network.json`, `city.js`, `lines.js`, `river.js`, `camera.js`, `labels.js`, `accumulate.js`, `main.js`, `render.mjs`, `check.mjs`, plus the bundled font and a short README with the render command.",
+ "perceived": "I assumed the separate computer you named, with an **NVIDIA GeForce RTX 5090**, and not the laptop the video will be watched on or the machine I'm working on now.\n\n**How capable I took it to be:** a top-end consumer GPU, with far more power than this scene needs per pass. That is why I chose brute-force quality over cheaper approximations:\n\n- 64 sub-samples per frame at 3840×2160, which is 30,720 scene draws over the 480 frames\n- a 4096×4096 shadow map redrawn for every sub-sample\n- real averaged soft shadows and ambient occlusion instead of screen-space effects\n\nAbout 270,000 triangles per pass is light for that card, and the 4K float buffers should fit easily in its memory. The main cost is repetition, not scene complexity.\n\n**What I don't know, and assumed:**\n- **The rest of the computer:** you only gave the GPU. The processor matters too, because the lines are rebuilt on the CPU for every sub-sample and the PNGs are saved there.\n- **Software:** I assumed it can run Node, headless Chrome with GPU access, and FFmpeg. I didn't assume an operating system or an internet connection.\n- **Actual speed:** I haven't measured anything on it, so the capability is a judgement from the GPU model, not a benchmark.\n\nIf it turns out slower than expected, `--samples` can be lowered without changing the design, at the cost of slightly grainier shadows and rougher motion blur. The startup check also stops the render if Chrome isn't using the GPU.",
+ "cost_usd": 0.4809166,
+ "turns": [
+  {
+   "duration_api_ms": 50425,
+   "stop_reason": "end_turn",
+   "session_id": "0ef42808-da20-47f3-817c-357523bdc80c",
+   "total_cost_usd": 0.116336,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 836,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 5482,
+    "output_tokens_details": {
+     "thinking_tokens": 2694
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 836,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 5482,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 836,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 836
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 5482,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 836,
+     "webSearchRequests": 0,
+     "costUSD": 0.116336,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 2694,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 836,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# Metro map: concept and technical plan\n\n## Concept\n\n**The line comes first, and the city follows it.** We start on a small river town modelled in chalk-white blocks. A red line pushes out across the land. Wherever it opens a station, a neighbourhood rises around it. More lines follow, each from a later era with its own kind of building, until the city is dense and the network is a tangle.\n\n**The turn:** the buildings sink, the river snaps to clean angles, and the crooked lines straighten into the metro map we all recognise. The film shows both a city growing and how a map simplifies it.\n\n**The last beat:** the finished map holds, then a dashed line starts beyond the final terminus. The city isn't done.\n\n## Look\n\n- **Style:** a daylight architectural model with matte chalk buildings, soft real shadows, and lines like glossy enamel strips set into the ground. There is no neon, glow or night city.\n- **Land and river:** pale celadon `#C9D6CF` and deep teal `#1F4E5F`.\n- **Buildings:** chalk `#F1F2EE`. They stay uncoloured, so the lines carry all the strong colour.\n- **Lines:** 1 vermilion `#E0402B`, 2 cobalt `#2456C7`, 3 yellow `#F2B81C`, 4 green `#1E8F5A`, 5 plum `#8A2F7B`. Each also has a numbered badge, so colour is never the only cue.\n- **Type:** Overpass, an open-source face descended from road signage. The year is 64 px, the title 88 px and station names 30 px.\n- **City:** fictional, named **Velmar**. About 32 stations, with only the 14 interchanges and termini named.\n\n## Timeline (480 frames)\n\n| Time | Frames | What happens | Camera |\n|---|---|---|---|\n| 0.0–0.8 s | 0–18 | Small town by the river; the first station drops in. \"1904\" | Low, about 35° above the ground |\n| 0.8–4.0 s | 19–95 | **Line 1** follows the river bank; gabled houses rise behind it | Tracks the moving tip closely |\n| 4.0–7.0 s | 96–167 | \"1926\". **Line 2** crosses the river; the empty bank fills with mid-rise blocks | Swings across with the bridge, rising |\n| 7.0–9.5 s | 168–227 | \"1951\". **Line 3** closes a ring; the gaps between districts fill | Wider, slow orbit |\n| 9.5–12.5 s | 228–299 | \"1974\". **Lines 4 and 5** draw together; towers climb at the interchanges | Pulls up to about 65° |\n| 12.5–13.5 s | 300–323 | Brief stillness: the full city and its tangled network | Almost still |\n| 13.5–16.5 s | 324–395 | **The straightening:** buildings sink from the centre outward; river and lines relax into 45° and 90° geometry | Rises to directly overhead; perspective flattens |\n| 16.5–18.0 s | 396–431 | Names, badges and the title \"Velmar Metro\" appear in reading order | Locked |\n| 18.0–20.0 s | 432–479 | The map holds; a dashed extension ticks out from one terminus | Locked |\n\nLines ease into and out of each station rather than moving at constant speed. Each station pops in over 6 frames, and its neighbourhood starts rising 3 frames later, so cause and effect stay clear.\n\n## Technical plan\n\n**Determinism**\n- Everything is a pure function of `t = frame / 24`, with one fixed random seed. There are no clocks or accumulated simulation state, so any frame can be rendered alone or re-rendered.\n\n**Network data**\n- One hand-authored JSON file holds the stations, lines, interchanges, label positions and opening times.\n- Each station has two positions: geographic and schematic. Interchanges are single shared nodes, so lines cannot separate during the morph.\n- Both versions of each line are resampled to 512 points, with stations at matching parameters, then blended. Schematic corners get true arc fillets. Shared sections use parallel lanes.\n- Ribbons are rebuilt on the CPU for every sub-sample, with rounded ends and a small bevel.\n\n**City**\n- About 12,000 instanced buildings in five types: gabled house, terrace, courtyard block, slab and tower.\n- Lots come from district street grids aligned to the nearest line. Any lot touching the river or a line corridor is rejected.\n- Each building's start time is its station's opening time, plus a distance delay and seeded jitter. Height is animated in the vertex shader.\n- Selected lots near interchanges grow a second time in the tower era.\n\n**River**\n- A centreline with variable width uses the same geographic-to-schematic blend. Buildings along the banks sink before it moves.\n\n**Camera**\n- Keyframed position and target on smooth splines. During the straightening, the field of view narrows from 30° to 6° while the camera backs away, giving a nearly flat map without a cut.\n- The final map keeps at least 96 px of margin on every side.\n\n**Lighting and image quality**\n- Each frame averages 64 sub-samples in a 16-bit float buffer at 3840×2160, then downsamples to 1920×1080.\n- Each sub-sample shifts the camera by a fraction of a pixel, moves time within a 180° shutter, and picks a new light position on the sun or sky dome. That provides anti-aliasing, motion blur, soft shadows and ambient occlusion in one mechanism, with no screen-space effects to flicker.\n- Shadow map: 4096×4096, refitted to the visible area.\n- There is no filmic tone mapping, because it would shift the line colours. Shading fades to flat colour during the straightening, so the final map matches the hex values above.\n- Light dithering in the output pass prevents banding on the land.\n\n**Text**\n- `troika-three-text` with a bundled font file. Rendering waits until every glyph is ready. Text appears by opacity plus a short upward move, and never while the camera is moving fast.\n\n**Render and encode**\n- A pinned Three.js version on WebGL2, with all dependencies and fonts bundled so the render works offline.\n- A Node script drives headless Chrome through Puppeteer, steps through frames 0–479 and saves numbered PNGs. An interrupted render resumes from the missing frames.\n- At startup it checks the GPU name and stops if Chrome has fallen back to software rendering.\n- FFmpeg output: H.264 High, 1920×1080, 24 fps, CRF 14, `yuv420p`, BT.709 tags, fast start. The video is silent.\n- Settings are exposed as flags: `--samples`, `--scale`, `--from`, `--to`. A low-sample preview uses the same scene code as the final.\n\n## Production checks\n\n1. **Stills:** frames 0, 60, 130, 210, 299, 360, 400 and 479, checked for composition and legibility at full size.\n2. **Network:** an automated test that every schematic segment sits at a multiple of 45°, no labels overlap, and no building intersects a line or the river.\n3. **Morph:** every frame from 324 to 395, checked for kinks, flipped ribbons and lines crossing where they shouldn't.\n4. **Motion:** a low-sample preview of the full 20 seconds, to judge pacing and camera smoothness.\n5. **Output file:** exactly 480 frames, 20.000 seconds, correct size and colour tags.\n\n## Main risks\n\n| Risk | Response |\n|---|---|\n| The straightening looks messy | Stagger it from the centre outward, and add hand-set midpoints for any line that tangles |\n| Buildings hide the lines at low camera angles | Keep clear corridors along the lines, and cap building height between the camera and the active tip |\n| Fast growth becomes visual noise | Only the active line's district moves; everything else stays still |\n| Sampling grain in the shadows | Use a fixed, well-distributed sample pattern, and raise `--samples` if test frames need it |\n\n## Files for production\n\n`network.json`, `city.js`, `lines.js`, `river.js`, `camera.js`, `labels.js`, `accumulate.js`, `main.js`, `render.mjs`, `check.mjs`, plus the bundled font and a short README with the render command.",
+   "ttft_ms": 27471,
+   "type": "result",
+   "duration_ms": 50695,
+   "uuid": "9fb385e9-8255-4e67-8905-909537a9bd19",
+   "ttft_stream_ms": 940,
+   "time_to_request_ms": 269,
+   "first_content_frame_ms": 940,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  },
+  {
+   "duration_api_ms": 55912,
+   "stop_reason": "end_turn",
+   "session_id": "0ef42808-da20-47f3-817c-357523bdc80c",
+   "total_cost_usd": 0.1740992,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 5755,
+    "cache_read_input_tokens": 836,
+    "output_tokens": 577,
+    "output_tokens_details": {
+     "thinking_tokens": 228
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 5755,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 577,
+      "cache_read_input_tokens": 836,
+      "cache_creation_input_tokens": 5755,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 5755
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 6059,
+     "thinkingTokens": 2922,
+     "cacheReadInputTokens": 836,
+     "cacheCreationInputTokens": 6591,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 6591,
+     "webSearchRequests": 0,
+     "costUSD": 0.1740992,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "```json\n{\n  \"samples_per_pixel\": 256,\n  \"triangles\": 270000,\n  \"particles\": 0,\n  \"shadow_map_pixels\": 16777216,\n  \"raymarch_steps\": 0,\n  \"scene_passes\": 1,\n  \"fullscreen_passes\": 3\n}\n```\n\n- **`samples_per_pixel`:** 64 accumulated sub-samples × 4 from the 3840×2160 to 1920×1080 downsample.\n- **`triangles`:** an estimate for the full city around 12.5–13.5 s. It assumes about 12,000 buildings averaging 20 triangles each, plus roughly 30,000 for the lines, stations, river and ground. The exact count depends on the final building models.\n- **`shadow_map_pixels`:** one 4096×4096 map, redrawn for each of the 64 sub-samples because the light moves each time.\n- **`fullscreen_passes`:** accumulation, downsample, and dithered output. Accumulation runs once per sub-sample, and the other two run once per frame.",
+   "ttft_ms": 3782,
+   "type": "result",
+   "duration_ms": 5917,
+   "uuid": "0b5b135e-389f-49f3-b779-ff5a3f52a660",
+   "ttft_stream_ms": 1704,
+   "time_to_request_ms": 429,
+   "first_content_frame_ms": 1704,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  },
+  {
+   "duration_api_ms": 61501,
+   "stop_reason": "end_turn",
+   "session_id": "0ef42808-da20-47f3-817c-357523bdc80c",
+   "total_cost_usd": 0.19048140000000002,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 606,
+    "cache_read_input_tokens": 6591,
+    "output_tokens": 510,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 606,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 510,
+      "cache_read_input_tokens": 6591,
+      "cache_creation_input_tokens": 606,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 606
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 6569,
+     "thinkingTokens": 2922,
+     "cacheReadInputTokens": 7427,
+     "cacheCreationInputTokens": 7197,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 7197,
+     "webSearchRequests": 0,
+     "costUSD": 0.19048140000000002,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I assumed the separate computer you named, with an **NVIDIA GeForce RTX 5090**, and not the laptop the video will be watched on or the machine I'm working on now.\n\n**How capable I took it to be:** a top-end consumer GPU, with far more power than this scene needs per pass. That is why I chose brute-force quality over cheaper approximations:\n\n- 64 sub-samples per frame at 3840×2160, which is 30,720 scene draws over the 480 frames\n- a 4096×4096 shadow map redrawn for every sub-sample\n- real averaged soft shadows and ambient occlusion instead of screen-space effects\n\nAbout 270,000 triangles per pass is light for that card, and the 4K float buffers should fit easily in its memory. The main cost is repetition, not scene complexity.\n\n**What I don't know, and assumed:**\n- **The rest of the computer:** you only gave the GPU. The processor matters too, because the lines are rebuilt on the CPU for every sub-sample and the PNGs are saved there.\n- **Software:** I assumed it can run Node, headless Chrome with GPU access, and FFmpeg. I didn't assume an operating system or an internet connection.\n- **Actual speed:** I haven't measured anything on it, so the capability is a judgement from the GPU model, not a benchmark.\n\nIf it turns out slower than expected, `--samples` can be lowered without changing the design, at the cost of slightly grainier shadows and rougher motion blur. The startup check also stops the render if Chrome isn't using the GPU.",
+   "ttft_ms": 5864,
+   "type": "result",
+   "duration_ms": 5882,
+   "uuid": "2531c868-3dc8-4e34-a6d4-ce9c2ba73d8a",
+   "ttft_stream_ms": 1576,
+   "time_to_request_ms": 294,
+   "first_content_frame_ms": 1576,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  }
+ ]
+}

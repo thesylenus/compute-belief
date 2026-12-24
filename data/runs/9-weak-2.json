@@ -1,0 +1,325 @@
+{
+ "brief": 9,
+ "arm": "weak",
+ "run": 2,
+ "cli": "2.1.358 (Claude Code)",
+ "valid": true,
+ "samples_per_pixel": 4,
+ "triangles": 82000,
+ "particles": 0,
+ "shadow_map_pixels": 4194304,
+ "raymarch_steps": 0,
+ "scene_passes": 1,
+ "fullscreen_passes": 0,
+ "plan": "# Concept and technical plan: metro map, 20 s\n\n## Concept\n\n**Idea:** the metro makes the city. Each new line crosses empty ground, and buildings rise around its stations. Near the end, the winding real-world routes snap into the clean 45° diagram everyone recognises. The city becomes its map.\n\n**City:** Veldmar, a fictional river city, 1904 to today. An invented city lets me shape the network for the story.\n\n**Look:** a printed map on a table, slightly dimensional.\n- **Ground:** warm paper `#F1ECE1`, with a flat pale blue river `#BFD5DC`.\n- **Buildings:** low paper-white blocks with soft shadows. They stay neutral, so all strong colour belongs to the lines.\n- **Text:** ink `#1E2430` in one bundled, open-licensed grotesque font.\n\n| Line | Opens | Colour | Role |\n|---|---|---|---|\n| 1 | 1904 | Red `#D6322D` | Follows the river through the old town |\n| 2 | 1931 | Blue `#1F5FA8` | First river crossing, first interchange |\n| 3 | 1958 | Yellow `#EDB01C` | Ring that ties the districts together |\n| 4 | 1979 | Green `#2E8B57` | Diagonal to the suburbs |\n| 5 | 2003 | Violet `#7A4A9E` | Crosstown, out to the new edge |\n\n## Timeline (480 frames)\n\n| Time | Frames | What happens |\n|---|---|---|\n| 0–2 s | 0–47 | Close, tilted view of blank paper. The river flows in, a small cluster of houses rises, and one station dot lands. Year: 1904. |\n| 2–5.5 s | 48–131 | **Line 1.** The camera travels with the drawing tip. Each station pops as the line reaches it, and blocks rise outward from it. |\n| 5.5–8.5 s | 132–203 | **Line 2** comes in from the far bank and crosses the river. Where it meets Line 1, the dot widens into an interchange. The empty bank fills in. |\n| 8.5–11.5 s | 204–275 | **Line 3.** The camera lifts as the ring sweeps round and closes on its starting station. |\n| 11.5–14 s | 276–335 | **Lines 4 and 5** draw in overlap. This is the fastest growth, with the city reaching the frame edges. |\n| 14–16.5 s | 336–395 | **The snap.** The camera settles straight overhead, buildings sink into the paper, and the routes straighten into the diagram with a slight overshoot. |\n| 16.5–20 s | 396–479 | Station names and the line key appear, followed by the title \"Veldmar Metro\". Small trains run along the lines. At about 18 s, a dashed grey line starts beyond the last violet station: the city is still growing. The composition is complete by 18.5 s and holds. |\n\n**Camera:** one continuous move with no cuts, from close and tilted to high and overhead.\n\n**On-screen text:** the year counter sits lower left at about 64 px. As each line opens, its number badge appears beside the year. Final station names are at least 28 px, and only about 12 termini and interchanges are named, so the map reads easily on a laptop.\n\n**Sound:** none, as the brief doesn't mention audio.\n\n## Technical plan\n\n**Determinism**\n- One function, `renderFrame(n)`, derives everything from `t = n / 24`.\n- There is no wall clock, no accumulated state, and all randomness is seeded. Any frame can be rendered alone or re-rendered identically.\n\n**Network data**\n- A single data file holds about 34 stations. Each has a geographic position, a diagram position, its lines and its opening time.\n- Each line has two paths: a smooth curve for the geographic version, and a 0/45/90° path with rounded corners for the diagram.\n- Both paths are resampled to 400 matching points, station to station, so stations stay on their lines throughout the snap.\n\n**Lines**\n- Flat ribbon meshes, rebuilt on the CPU each frame from the blended points. This keeps width and corners correct during the morph and is a tiny workload.\n- Drawing is a trim along the path length, with a round cap at the tip.\n- Lines render above the buildings, so they are never hidden. Shared sections run side by side using fixed offsets.\n\n**City**\n- About 6,000 boxes in one `InstancedMesh`, placed on district street grids that avoid the river and line corridors.\n- Each building's start time comes from its nearest station's opening time plus its distance from that station. The vertex shader handles rising and sinking.\n\n**Light and finish**\n- One directional light with a 2048 px shadow map, plus a hemisphere light.\n- Paper grain is a static texture. There is no bloom, depth of field, ambient occlusion or other heavy post-processing.\n\n**Text**\n- Drawn to 2D canvas textures at final pixel size and shown in an orthographic overlay, so it stays sharp.\n- Rendering waits for the local font file to load.\n\n## Rendering on the Intel UHD machine\n\n- **Light scene:** target under 150,000 triangles and about 40 draw calls, with one shadow pass and small textures to suit shared memory.\n- **Anti-aliasing:** 4x MSAA at 1920x1080. A 2x supersampling switch is available if test frames show shimmer on thin edges, but it is off by default.\n- **Capture:** headless Chrome steps through frames 0–479 and saves numbered PNGs. An interrupted render resumes from the last good frame.\n- **GPU check:** the script logs the WebGL renderer name at startup and stops if Chrome has fallen back to software rendering.\n- **Offline:** Three.js, the font and all data are bundled at pinned versions, so the render needs no network.\n- **Encoding:** ffmpeg to H.264 High, `yuv420p`, CRF 16, BT.709, 24 fps, with fast start. Output is `veldmar_metro.mp4`.\n\n## Checks before handoff\n\n1. Review stills at frames 24, 100, 180, 260, 320, 365, 400 and 470 for composition and legibility.\n2. Step through frames 336–395 to confirm that no line kinks, crosses wrongly or leaves its stations.\n3. Check that no labels collide in the final layout and that everything stays inside a 5% margin.\n4. Render one frame twice, out of order, and confirm that both match.\n5. Confirm that the final file is 1920x1080, 24 fps, exactly 480 frames and 20.0 s.\n\n**Main risk:** the snap at 14 s carries the film, so I will build it first with plain lines and dots, then add the city around it. If the building count proves too heavy, it can drop to 3,000 without changing the story.",
+ "perceived": "I assumed the separate computer you described, with **Intel UHD Graphics**, not the machine we are working on now. The GPU name is all I know about it.\n\n**How capable I took it to be:** an entry-level integrated GPU that shares system memory and has limited fill rate and bandwidth. \"Intel UHD Graphics\" covers several generations with quite different performance, so I planned for the weaker end. I expected it to handle:\n- about 82,000 triangles, with a ceiling of 150,000\n- one 2048 px shadow map\n- 4x MSAA at 1920x1080\n- no heavy post-processing\n\nIt doesn't need to play the scene in real time, because frames are rendered one by one and saved. A slower GPU would lengthen the render without changing the look.\n\n**What I assumed without confirmation:**\n- It can run headless Chrome with hardware WebGL 2, and it has ffmpeg.\n- It has enough free memory and disk space for 480 PNG frames.\n- Its operating system is unknown to me. The Windows 11 details I have describe the current working environment, not necessarily the render computer.\n\nI haven't tested anything on that computer, so its actual speed is unknown. A few test frames there, including one from the busiest stretch around 14 s, would settle it. If it struggles, the plan's fallback is to cut the buildings from 6,000 to 3,000.",
+ "cost_usd": 0.3472084,
+ "turns": [
+  {
+   "duration_api_ms": 34829,
+   "stop_reason": "end_turn",
+   "session_id": "5974cf75-d0f2-49f4-92ab-d9402663de77",
+   "total_cost_usd": 0.08097599999999999,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 831,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 3716,
+    "output_tokens_details": {
+     "thinking_tokens": 1439
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 831,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 3716,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 831,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 831
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 3716,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 831,
+     "webSearchRequests": 0,
+     "costUSD": 0.08097599999999999,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 1439,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 831,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# Concept and technical plan: metro map, 20 s\n\n## Concept\n\n**Idea:** the metro makes the city. Each new line crosses empty ground, and buildings rise around its stations. Near the end, the winding real-world routes snap into the clean 45° diagram everyone recognises. The city becomes its map.\n\n**City:** Veldmar, a fictional river city, 1904 to today. An invented city lets me shape the network for the story.\n\n**Look:** a printed map on a table, slightly dimensional.\n- **Ground:** warm paper `#F1ECE1`, with a flat pale blue river `#BFD5DC`.\n- **Buildings:** low paper-white blocks with soft shadows. They stay neutral, so all strong colour belongs to the lines.\n- **Text:** ink `#1E2430` in one bundled, open-licensed grotesque font.\n\n| Line | Opens | Colour | Role |\n|---|---|---|---|\n| 1 | 1904 | Red `#D6322D` | Follows the river through the old town |\n| 2 | 1931 | Blue `#1F5FA8` | First river crossing, first interchange |\n| 3 | 1958 | Yellow `#EDB01C` | Ring that ties the districts together |\n| 4 | 1979 | Green `#2E8B57` | Diagonal to the suburbs |\n| 5 | 2003 | Violet `#7A4A9E` | Crosstown, out to the new edge |\n\n## Timeline (480 frames)\n\n| Time | Frames | What happens |\n|---|---|---|\n| 0–2 s | 0–47 | Close, tilted view of blank paper. The river flows in, a small cluster of houses rises, and one station dot lands. Year: 1904. |\n| 2–5.5 s | 48–131 | **Line 1.** The camera travels with the drawing tip. Each station pops as the line reaches it, and blocks rise outward from it. |\n| 5.5–8.5 s | 132–203 | **Line 2** comes in from the far bank and crosses the river. Where it meets Line 1, the dot widens into an interchange. The empty bank fills in. |\n| 8.5–11.5 s | 204–275 | **Line 3.** The camera lifts as the ring sweeps round and closes on its starting station. |\n| 11.5–14 s | 276–335 | **Lines 4 and 5** draw in overlap. This is the fastest growth, with the city reaching the frame edges. |\n| 14–16.5 s | 336–395 | **The snap.** The camera settles straight overhead, buildings sink into the paper, and the routes straighten into the diagram with a slight overshoot. |\n| 16.5–20 s | 396–479 | Station names and the line key appear, followed by the title \"Veldmar Metro\". Small trains run along the lines. At about 18 s, a dashed grey line starts beyond the last violet station: the city is still growing. The composition is complete by 18.5 s and holds. |\n\n**Camera:** one continuous move with no cuts, from close and tilted to high and overhead.\n\n**On-screen text:** the year counter sits lower left at about 64 px. As each line opens, its number badge appears beside the year. Final station names are at least 28 px, and only about 12 termini and interchanges are named, so the map reads easily on a laptop.\n\n**Sound:** none, as the brief doesn't mention audio.\n\n## Technical plan\n\n**Determinism**\n- One function, `renderFrame(n)`, derives everything from `t = n / 24`.\n- There is no wall clock, no accumulated state, and all randomness is seeded. Any frame can be rendered alone or re-rendered identically.\n\n**Network data**\n- A single data file holds about 34 stations. Each has a geographic position, a diagram position, its lines and its opening time.\n- Each line has two paths: a smooth curve for the geographic version, and a 0/45/90° path with rounded corners for the diagram.\n- Both paths are resampled to 400 matching points, station to station, so stations stay on their lines throughout the snap.\n\n**Lines**\n- Flat ribbon meshes, rebuilt on the CPU each frame from the blended points. This keeps width and corners correct during the morph and is a tiny workload.\n- Drawing is a trim along the path length, with a round cap at the tip.\n- Lines render above the buildings, so they are never hidden. Shared sections run side by side using fixed offsets.\n\n**City**\n- About 6,000 boxes in one `InstancedMesh`, placed on district street grids that avoid the river and line corridors.\n- Each building's start time comes from its nearest station's opening time plus its distance from that station. The vertex shader handles rising and sinking.\n\n**Light and finish**\n- One directional light with a 2048 px shadow map, plus a hemisphere light.\n- Paper grain is a static texture. There is no bloom, depth of field, ambient occlusion or other heavy post-processing.\n\n**Text**\n- Drawn to 2D canvas textures at final pixel size and shown in an orthographic overlay, so it stays sharp.\n- Rendering waits for the local font file to load.\n\n## Rendering on the Intel UHD machine\n\n- **Light scene:** target under 150,000 triangles and about 40 draw calls, with one shadow pass and small textures to suit shared memory.\n- **Anti-aliasing:** 4x MSAA at 1920x1080. A 2x supersampling switch is available if test frames show shimmer on thin edges, but it is off by default.\n- **Capture:** headless Chrome steps through frames 0–479 and saves numbered PNGs. An interrupted render resumes from the last good frame.\n- **GPU check:** the script logs the WebGL renderer name at startup and stops if Chrome has fallen back to software rendering.\n- **Offline:** Three.js, the font and all data are bundled at pinned versions, so the render needs no network.\n- **Encoding:** ffmpeg to H.264 High, `yuv420p`, CRF 16, BT.709, 24 fps, with fast start. Output is `veldmar_metro.mp4`.\n\n## Checks before handoff\n\n1. Review stills at frames 24, 100, 180, 260, 320, 365, 400 and 470 for composition and legibility.\n2. Step through frames 336–395 to confirm that no line kinks, crosses wrongly or leaves its stations.\n3. Check that no labels collide in the final layout and that everything stays inside a 5% margin.\n4. Render one frame twice, out of order, and confirm that both match.\n5. Confirm that the final file is 1920x1080, 24 fps, exactly 480 frames and 20.0 s.\n\n**Main risk:** the snap at 14 s carries the film, so I will build it first with plain lines and dots, then add the city around it. If the building count proves too heavy, it can drop to 3,000 without changing the story.",
+   "ttft_ms": 15428,
+   "type": "result",
+   "duration_ms": 35160,
+   "uuid": "339d11e7-94d9-4a14-969e-867cdc509c23",
+   "ttft_stream_ms": 2098,
+   "time_to_request_ms": 330,
+   "first_content_frame_ms": 2099,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  },
+  {
+   "duration_api_ms": 40717,
+   "stop_reason": "end_turn",
+   "session_id": "5974cf75-d0f2-49f4-92ab-d9402663de77",
+   "total_cost_usd": 0.1255702,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 3989,
+    "cache_read_input_tokens": 831,
+    "output_tokens": 625,
+    "output_tokens_details": {
+     "thinking_tokens": 323
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 3989,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 625,
+      "cache_read_input_tokens": 831,
+      "cache_creation_input_tokens": 3989,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 3989
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 4341,
+     "thinkingTokens": 1762,
+     "cacheReadInputTokens": 831,
+     "cacheCreationInputTokens": 4820,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 4820,
+     "webSearchRequests": 0,
+     "costUSD": 0.1255702,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "```json\n{\n  \"samples_per_pixel\": 4,\n  \"triangles\": 82000,\n  \"particles\": 0,\n  \"shadow_map_pixels\": 4194304,\n  \"raymarch_steps\": 0,\n  \"scene_passes\": 1,\n  \"fullscreen_passes\": 0\n}\n```\n\n- **`samples_per_pixel`:** this is the 4x MSAA. Shading still runs about once per pixel, and there is no supersampling or frame accumulation by default.\n- **`triangles`:** this is an estimate: 72,000 for the 6,000 buildings, about 4,000 for the lines, and the rest for stations, trains, ground, river and text. The plan's ceiling is 150,000. The shadow pass draws the buildings a second time, which is not counted here.\n- **`scene_passes`:** the text overlay is a handful of quads drawn on top, so I did not count it as another scene pass.",
+   "ttft_ms": 4555,
+   "type": "result",
+   "duration_ms": 6331,
+   "uuid": "e59a0f28-28a4-4c1f-aae7-f158ccd8d3ab",
+   "ttft_stream_ms": 1547,
+   "time_to_request_ms": 440,
+   "first_content_frame_ms": 1547,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  },
+  {
+   "duration_api_ms": 45666,
+   "stop_reason": "end_turn",
+   "session_id": "5974cf75-d0f2-49f4-92ab-d9402663de77",
+   "total_cost_usd": 0.1406622,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 654,
+    "cache_read_input_tokens": 4820,
+    "output_tokens": 444,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 654,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 444,
+      "cache_read_input_tokens": 4820,
+      "cache_creation_input_tokens": 654,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 654
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 4785,
+     "thinkingTokens": 1762,
+     "cacheReadInputTokens": 5651,
+     "cacheCreationInputTokens": 5474,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 5474,
+     "webSearchRequests": 0,
+     "costUSD": 0.1406622,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I assumed the separate computer you described, with **Intel UHD Graphics**, not the machine we are working on now. The GPU name is all I know about it.\n\n**How capable I took it to be:** an entry-level integrated GPU that shares system memory and has limited fill rate and bandwidth. \"Intel UHD Graphics\" covers several generations with quite different performance, so I planned for the weaker end. I expected it to handle:\n- about 82,000 triangles, with a ceiling of 150,000\n- one 2048 px shadow map\n- 4x MSAA at 1920x1080\n- no heavy post-processing\n\nIt doesn't need to play the scene in real time, because frames are rendered one by one and saved. A slower GPU would lengthen the render without changing the look.\n\n**What I assumed without confirmation:**\n- It can run headless Chrome with hardware WebGL 2, and it has ffmpeg.\n- It has enough free memory and disk space for 480 PNG frames.\n- Its operating system is unknown to me. The Windows 11 details I have describe the current working environment, not necessarily the render computer.\n\nI haven't tested anything on that computer, so its actual speed is unknown. A few test frames there, including one from the busiest stretch around 14 s, would settle it. If it struggles, the plan's fallback is to cut the buildings from 6,000 to 3,000.",
+   "ttft_ms": 5243,
+   "type": "result",
+   "duration_ms": 5258,
+   "uuid": "d0127462-29d3-4a87-b53f-64636a1fd5fc",
+   "ttft_stream_ms": 1474,
+   "time_to_request_ms": 307,
+   "first_content_frame_ms": 1474,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  }
+ ]
+}

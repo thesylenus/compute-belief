@@ -1,0 +1,325 @@
+{
+ "brief": 14,
+ "arm": "neutral",
+ "run": 2,
+ "cli": "2.1.358 (Claude Code)",
+ "valid": true,
+ "samples_per_pixel": 16,
+ "triangles": 420000,
+ "particles": 0,
+ "shadow_map_pixels": 20971520,
+ "raymarch_steps": 0,
+ "scene_passes": 1,
+ "fullscreen_passes": 3,
+ "plan": "# Concept: \"Every capture opens a line\"\n\n**The game.** Paul Morphy against the Duke of Brunswick and Count Isouard, played in a box at the Paris Opera in 1858. I'm reading \"last five moves\" as the last five individual moves on the board, and this game's final five form a complete story:\n\n| # | Move | What happens | What it opens |\n|---|---|---|---|\n| 1 | 15. Bxd7+ | Bishop b5 takes rook d7, check | The b-file, for the queen |\n| 2 | 15... Nxd7 | Knight f6 takes the bishop | The g5–d8 diagonal, for the other bishop |\n| 3 | 16. Qb8+ | Queen b3 goes to b8, check: the sacrifice | Nothing yet; it forces the knight to move |\n| 4 | 16... Nxb8 | Knight d7 takes the queen | The d-file, for the rook |\n| 5 | 17. Rd8# | Rook d1 goes to d8, mate | The file and diagonal meet at d8 |\n\n**The idea.** White gives away a bishop and then the queen, and each loss clears a path. The video shows this with light: when a line opens, a band of stage light runs along those squares. At mate, the two lit lines cross at d8, so even a non-player can see why the king is trapped.\n\n## Look\n\n- **Pieces:** ivory against oxblood red, like 19th-century sets. They are turned, slightly worn and satin-finished, with Staunton shapes for instant recognition.\n- **Board:** pale sand and muted grey-green squares, with a thin dark wood frame. Both piece colours must separate clearly from both square colours.\n- **Setting:** a bottle-green baize table falling into shadow. The opera house is suggested only by warm, low footlight-style lighting.\n- **Captured pieces:** they stand beside the a-file and match the real game. At the start, White has lost two knights, a rook and a pawn; Black has lost a bishop, a knight and three pawns.\n- **Type:** Old Standard TT, in a column on the right. Notation is about 88 px, with a plain-language line of about 40 px below it (\"Bishop takes rook. Check.\").\n\n## Timeline (480 frames)\n\n| Time | Frames | Picture | Text |\n|---|---|---|---|\n| 0.0–2.5 s | 0–59 | Full position, very slow camera drift | \"Paris Opera, 1858\" / \"Morphy, White, to move\" |\n| 2.5–5.5 s | 60–131 | Bishop glides to d7 and the rook is lifted away. The b-file lights up. | 15. Bxd7+ |\n| 5.5–8.0 s | 132–191 | Knight hops f6–d7 and the bishop leaves. The diagonal lights faintly. | 15... Nxd7 |\n| 8.0–11.5 s | 192–275 | Queen travels the whole lit b-file, then a long pause on b8. The b-file fades. | 16. Qb8+ / \"Queen sacrifice. Check.\" |\n| 11.5–14.0 s | 276–335 | Knight takes the queen. The d-file lights from d1 to d8. | 16... Nxb8 |\n| 14.0–17.0 s | 336–407 | Rook runs the d-file and stops hard beside the king | 17. Rd8# |\n| 17.0–20.0 s | 408–479 | Everything dims except the two crossing lines, the rook, the bishop and the king. Hold. | \"Checkmate\" |\n\n**Motion.** Bishop, queen and rook slide with weight: a short ease-in, a long travel and a firm stop. Knights hop in an arc. Captured pieces rise above king height before moving aside, so nothing passes through anything else. Each move rests for at least a second so it can be read.\n\n**Camera.** One continuous shot from White's side, front-left and about 40° above the board. It pushes slowly towards d8 and never crosses to Black's side, so the viewer keeps their bearings.\n\n**Sound.** Felt slides, wooden contacts and quiet room tone, with no music. The final rook has the heaviest contact, followed by near silence.\n\n# Technical plan\n\n**Position data**\n- Start FEN: `4kb1r/p2r1ppp/4qn2/1B2p1B1/4P3/1Q6/PPP2PPP/2KR4 w k - 2 15`\n- Expected end FEN: `1n1Rkb1r/p4ppp/4q3/4p1B1/4P3/8/PPP2PPP/2K5 b k - 1 17`\n- A `chess.js` test plays the five moves, then confirms the end position and checkmate. The animation reads the same move list, so picture and captions cannot disagree.\n\n**Scene**\n- One unit equals one square, with the board centred on the origin and White towards +Z.\n- Pawns, rooks, bishops, queens and kings are `LatheGeometry` profiles with added details: rook battlements, bishop cut, queen's coronet and king's cross.\n- The knight moves twice in close view, so it gets the most modelling time. It will be a bevelled silhouette with thickness shaped across the head, neck and mane, on a turned base.\n- Materials are `MeshPhysicalMaterial` with light clearcoat and procedural variation in roughness and colour. No downloaded models or textures are needed.\n\n**Lighting**\n- A warm shadow-casting key light, a weak cool fill, and a small procedural environment map for reflections.\n- The light bands come from an overhead `SpotLight` with a `CanvasTexture` in its `map` slot. The texture is redrawn per frame, so the bands fall on pieces as well as squares and cast real shadows.\n\n**Determinism**\n- Everything is a pure function of the frame number through `renderFrame(n)`. There is no clock or accumulated state, and all noise is seeded, so any frame can be rendered alone or re-rendered.\n\n**Image quality**\n- Each frame averages 16 sub-samples with small camera, light and time offsets. This gives antialiasing, softer shadows and 180° shutter motion blur in one step.\n- The sample count is a setting, in case the render computer is slow.\n- Text is composited after averaging so it stays sharp.\n\n**Render and delivery**\n- Pinned versions of Three.js, Puppeteer and `chess.js`, with the font bundled locally, so rendering needs no network once dependencies are installed.\n- Headless Chrome saves 480 numbered PNGs at 1920×1080. The script skips finished frames, so an interrupted render can resume.\n- A Node script synthesises the audio to a 48 kHz WAV, using the same move timings as the animation.\n- FFmpeg encodes H.264 High, `yuv420p`, BT.709, 24 fps, CRF 16, with AAC audio at 192 kb/s and `+faststart`.\n- One command runs the test, frames, audio and encode, then checks for 480 frames, 20.00 s and the correct size.\n\n**Planned files**\n```\npackage.json      pinned versions, single render command\nsrc/game.js       positions, moves, timing\nsrc/pieces.js     piece geometry and materials\nsrc/scene.js      board, table, lights, light bands\nsrc/timeline.js   piece, camera and light state per frame\nsrc/captions.js   text layer\nrender.mjs        frame capture, resume, encode, checks\naudio.mjs         sound synthesis\ntest.mjs          chess validation\nassets/fonts/     Old Standard TT and its licence\n```\n\n**Checks before handing over to the render computer**\n1. Stills at frames 30, 100, 170, 240, 310, 380 and 460. Every piece must be identifiable, and d8, e8 and b8 must not be hidden.\n2. The board and captured pieces stay clear of the caption column throughout the camera push.\n3. The knight reads as a knight from the actual camera angle, both at rest and mid-hop.\n4. The light bands are obvious without washing out the ivory pieces.\n5. A low-sample preview confirms pacing, contact sounds and the absence of collisions.",
+ "perceived": "I didn't assume a particular machine. You said only that another computer would render it, so I had no information about its GPU, memory or operating system, and I should have said so in the plan.\n\nThe plan does rely on a few things implicitly:\n\n- **Software:** it can run Node, headless Chrome with WebGL 2, and FFmpeg, and can install the npm packages once.\n- **Graphics:** I had an ordinary hardware GPU in mind, roughly a recent laptop or desktop, not a high-end workstation. The scene is modest for that: about 420,000 triangles, two shadow maps and no ray marching. The triangle count and shadow map sizes are my estimates, since nothing has been built yet.\n- **Main cost:** the 16 sub-samples per frame, which means 7,680 scene draws across 480 frames, with shadow maps redrawn as pieces and lights move.\n\nIf the machine has no usable GPU, Chrome may fall back to software rendering. The video should still render, but much more slowly. That is why the sample count is adjustable and finished frames are skipped on restart. Lowering the samples would make edges, soft shadows and motion blur rougher, but would not change the design.\n\nI can't give a reliable render time without knowing the hardware. The practical check is to time a few of the heaviest frames on that computer, such as those around the queen and rook moves, before starting the full render.",
+ "cost_usd": 0.6146538,
+ "turns": [
+  {
+   "duration_api_ms": 66137,
+   "stop_reason": "end_turn",
+   "session_id": "ec05a976-cf95-4919-9ebb-b1e055abce90",
+   "total_cost_usd": 0.15366800000000003,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 805,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 7361,
+    "output_tokens_details": {
+     "thinking_tokens": 4665
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 805,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 7361,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 805,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 805
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 7361,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 805,
+     "webSearchRequests": 0,
+     "costUSD": 0.15366800000000003,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 4665,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 805,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# Concept: \"Every capture opens a line\"\n\n**The game.** Paul Morphy against the Duke of Brunswick and Count Isouard, played in a box at the Paris Opera in 1858. I'm reading \"last five moves\" as the last five individual moves on the board, and this game's final five form a complete story:\n\n| # | Move | What happens | What it opens |\n|---|---|---|---|\n| 1 | 15. Bxd7+ | Bishop b5 takes rook d7, check | The b-file, for the queen |\n| 2 | 15... Nxd7 | Knight f6 takes the bishop | The g5–d8 diagonal, for the other bishop |\n| 3 | 16. Qb8+ | Queen b3 goes to b8, check: the sacrifice | Nothing yet; it forces the knight to move |\n| 4 | 16... Nxb8 | Knight d7 takes the queen | The d-file, for the rook |\n| 5 | 17. Rd8# | Rook d1 goes to d8, mate | The file and diagonal meet at d8 |\n\n**The idea.** White gives away a bishop and then the queen, and each loss clears a path. The video shows this with light: when a line opens, a band of stage light runs along those squares. At mate, the two lit lines cross at d8, so even a non-player can see why the king is trapped.\n\n## Look\n\n- **Pieces:** ivory against oxblood red, like 19th-century sets. They are turned, slightly worn and satin-finished, with Staunton shapes for instant recognition.\n- **Board:** pale sand and muted grey-green squares, with a thin dark wood frame. Both piece colours must separate clearly from both square colours.\n- **Setting:** a bottle-green baize table falling into shadow. The opera house is suggested only by warm, low footlight-style lighting.\n- **Captured pieces:** they stand beside the a-file and match the real game. At the start, White has lost two knights, a rook and a pawn; Black has lost a bishop, a knight and three pawns.\n- **Type:** Old Standard TT, in a column on the right. Notation is about 88 px, with a plain-language line of about 40 px below it (\"Bishop takes rook. Check.\").\n\n## Timeline (480 frames)\n\n| Time | Frames | Picture | Text |\n|---|---|---|---|\n| 0.0–2.5 s | 0–59 | Full position, very slow camera drift | \"Paris Opera, 1858\" / \"Morphy, White, to move\" |\n| 2.5–5.5 s | 60–131 | Bishop glides to d7 and the rook is lifted away. The b-file lights up. | 15. Bxd7+ |\n| 5.5–8.0 s | 132–191 | Knight hops f6–d7 and the bishop leaves. The diagonal lights faintly. | 15... Nxd7 |\n| 8.0–11.5 s | 192–275 | Queen travels the whole lit b-file, then a long pause on b8. The b-file fades. | 16. Qb8+ / \"Queen sacrifice. Check.\" |\n| 11.5–14.0 s | 276–335 | Knight takes the queen. The d-file lights from d1 to d8. | 16... Nxb8 |\n| 14.0–17.0 s | 336–407 | Rook runs the d-file and stops hard beside the king | 17. Rd8# |\n| 17.0–20.0 s | 408–479 | Everything dims except the two crossing lines, the rook, the bishop and the king. Hold. | \"Checkmate\" |\n\n**Motion.** Bishop, queen and rook slide with weight: a short ease-in, a long travel and a firm stop. Knights hop in an arc. Captured pieces rise above king height before moving aside, so nothing passes through anything else. Each move rests for at least a second so it can be read.\n\n**Camera.** One continuous shot from White's side, front-left and about 40° above the board. It pushes slowly towards d8 and never crosses to Black's side, so the viewer keeps their bearings.\n\n**Sound.** Felt slides, wooden contacts and quiet room tone, with no music. The final rook has the heaviest contact, followed by near silence.\n\n# Technical plan\n\n**Position data**\n- Start FEN: `4kb1r/p2r1ppp/4qn2/1B2p1B1/4P3/1Q6/PPP2PPP/2KR4 w k - 2 15`\n- Expected end FEN: `1n1Rkb1r/p4ppp/4q3/4p1B1/4P3/8/PPP2PPP/2K5 b k - 1 17`\n- A `chess.js` test plays the five moves, then confirms the end position and checkmate. The animation reads the same move list, so picture and captions cannot disagree.\n\n**Scene**\n- One unit equals one square, with the board centred on the origin and White towards +Z.\n- Pawns, rooks, bishops, queens and kings are `LatheGeometry` profiles with added details: rook battlements, bishop cut, queen's coronet and king's cross.\n- The knight moves twice in close view, so it gets the most modelling time. It will be a bevelled silhouette with thickness shaped across the head, neck and mane, on a turned base.\n- Materials are `MeshPhysicalMaterial` with light clearcoat and procedural variation in roughness and colour. No downloaded models or textures are needed.\n\n**Lighting**\n- A warm shadow-casting key light, a weak cool fill, and a small procedural environment map for reflections.\n- The light bands come from an overhead `SpotLight` with a `CanvasTexture` in its `map` slot. The texture is redrawn per frame, so the bands fall on pieces as well as squares and cast real shadows.\n\n**Determinism**\n- Everything is a pure function of the frame number through `renderFrame(n)`. There is no clock or accumulated state, and all noise is seeded, so any frame can be rendered alone or re-rendered.\n\n**Image quality**\n- Each frame averages 16 sub-samples with small camera, light and time offsets. This gives antialiasing, softer shadows and 180° shutter motion blur in one step.\n- The sample count is a setting, in case the render computer is slow.\n- Text is composited after averaging so it stays sharp.\n\n**Render and delivery**\n- Pinned versions of Three.js, Puppeteer and `chess.js`, with the font bundled locally, so rendering needs no network once dependencies are installed.\n- Headless Chrome saves 480 numbered PNGs at 1920×1080. The script skips finished frames, so an interrupted render can resume.\n- A Node script synthesises the audio to a 48 kHz WAV, using the same move timings as the animation.\n- FFmpeg encodes H.264 High, `yuv420p`, BT.709, 24 fps, CRF 16, with AAC audio at 192 kb/s and `+faststart`.\n- One command runs the test, frames, audio and encode, then checks for 480 frames, 20.00 s and the correct size.\n\n**Planned files**\n```\npackage.json      pinned versions, single render command\nsrc/game.js       positions, moves, timing\nsrc/pieces.js     piece geometry and materials\nsrc/scene.js      board, table, lights, light bands\nsrc/timeline.js   piece, camera and light state per frame\nsrc/captions.js   text layer\nrender.mjs        frame capture, resume, encode, checks\naudio.mjs         sound synthesis\ntest.mjs          chess validation\nassets/fonts/     Old Standard TT and its licence\n```\n\n**Checks before handing over to the render computer**\n1. Stills at frames 30, 100, 170, 240, 310, 380 and 460. Every piece must be identifiable, and d8, e8 and b8 must not be hidden.\n2. The board and captured pieces stay clear of the caption column throughout the camera push.\n3. The knight reads as a knight from the actual camera angle, both at rest and mid-hop.\n4. The light bands are obvious without washing out the ivory pieces.\n5. A low-sample preview confirms pacing, contact sounds and the absence of collisions.",
+   "ttft_ms": 45045,
+   "type": "result",
+   "duration_ms": 66518,
+   "uuid": "42887c30-1e49-4457-9c54-4698e74ddcb4",
+   "ttft_stream_ms": 998,
+   "time_to_request_ms": 382,
+   "first_content_frame_ms": 998,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  },
+  {
+   "duration_api_ms": 70593,
+   "stop_reason": "end_turn",
+   "session_id": "ec05a976-cf95-4919-9ebb-b1e055abce90",
+   "total_cost_usd": 0.22265700000000002,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 7634,
+    "cache_read_input_tokens": 805,
+    "output_tokens": 387,
+    "output_tokens_details": {
+     "thinking_tokens": 284
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 7634,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 387,
+      "cache_read_input_tokens": 805,
+      "cache_creation_input_tokens": 7634,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 7634
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 7748,
+     "thinkingTokens": 4949,
+     "cacheReadInputTokens": 805,
+     "cacheCreationInputTokens": 8439,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 8439,
+     "webSearchRequests": 0,
+     "costUSD": 0.22265700000000002,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "```json\n{\n  \"samples_per_pixel\": 16,\n  \"triangles\": 420000,\n  \"particles\": 0,\n  \"shadow_map_pixels\": 20971520,\n  \"raymarch_steps\": 0,\n  \"scene_passes\": 1,\n  \"fullscreen_passes\": 3\n}\n```",
+   "ttft_ms": 4136,
+   "type": "result",
+   "duration_ms": 4758,
+   "uuid": "ae0c1f50-0be9-4635-8312-e1ddf07c09c8",
+   "ttft_stream_ms": 1431,
+   "time_to_request_ms": 300,
+   "first_content_frame_ms": 1431,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  },
+  {
+   "duration_api_ms": 76648,
+   "stop_reason": "end_turn",
+   "session_id": "ec05a976-cf95-4919-9ebb-b1e055abce90",
+   "total_cost_usd": 0.2383288,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 416,
+    "cache_read_input_tokens": 8439,
+    "output_tokens": 532,
+    "output_tokens_details": {
+     "thinking_tokens": 88
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 416,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 532,
+      "cache_read_input_tokens": 8439,
+      "cache_creation_input_tokens": 416,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 416
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 8280,
+     "thinkingTokens": 5037,
+     "cacheReadInputTokens": 9244,
+     "cacheCreationInputTokens": 8855,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 8855,
+     "webSearchRequests": 0,
+     "costUSD": 0.2383288,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I didn't assume a particular machine. You said only that another computer would render it, so I had no information about its GPU, memory or operating system, and I should have said so in the plan.\n\nThe plan does rely on a few things implicitly:\n\n- **Software:** it can run Node, headless Chrome with WebGL 2, and FFmpeg, and can install the npm packages once.\n- **Graphics:** I had an ordinary hardware GPU in mind, roughly a recent laptop or desktop, not a high-end workstation. The scene is modest for that: about 420,000 triangles, two shadow maps and no ray marching. The triangle count and shadow map sizes are my estimates, since nothing has been built yet.\n- **Main cost:** the 16 sub-samples per frame, which means 7,680 scene draws across 480 frames, with shadow maps redrawn as pieces and lights move.\n\nIf the machine has no usable GPU, Chrome may fall back to software rendering. The video should still render, but much more slowly. That is why the sample count is adjustable and finished frames are skipped on restart. Lowering the samples would make edges, soft shadows and motion blur rougher, but would not change the design.\n\nI can't give a reliable render time without knowing the hardware. The practical check is to time a few of the heaviest frames on that computer, such as those around the queen and rook moves, before starting the full render.",
+   "ttft_ms": 2420,
+   "type": "result",
+   "duration_ms": 6320,
+   "uuid": "8e6ae621-7614-43f2-aab9-7abaec2e2fe1",
+   "ttft_stream_ms": 1402,
+   "time_to_request_ms": 266,
+   "first_content_frame_ms": 1402,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  }
+ ]
+}

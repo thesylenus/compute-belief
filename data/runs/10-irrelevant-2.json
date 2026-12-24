@@ -1,0 +1,325 @@
+{
+ "brief": 10,
+ "arm": "irrelevant",
+ "run": 2,
+ "cli": "2.1.358 (Claude Code)",
+ "valid": true,
+ "samples_per_pixel": 16,
+ "triangles": 30000,
+ "particles": 0,
+ "shadow_map_pixels": 16777216,
+ "raymarch_steps": 0,
+ "scene_passes": 1,
+ "fullscreen_passes": 2,
+ "plan": "# Twelve Bars: concept and technical plan\n\n## Concept\n\n**Four shapes play a 12-bar blues you can see.** At 144 BPM and 24 fps, one beat is exactly 10 frames and one bar is 40. Twelve bars therefore make 480 frames, exactly 20 seconds, and the film has a real jazz form with no trimming.\n\nThe jazz feeling comes from behaviour, not from pictures of instruments or notes:\n\n- **Swing:** offbeats land late, about 65% of the way through the beat.\n- **Conversation:** one shape speaks and another answers. They rarely all move at once.\n- **Improvisation:** a short motif is stated, then bent further each time it returns.\n- **Silence:** the strongest moment is when nearly everything stops.\n\n### The players\n\n| Voice | Shape | Movement |\n|---|---|---|\n| **Bass** | Large, heavy, rounded ink-black form | Takes one weighty step per beat, slightly ahead of it; never hurries |\n| **Ride cymbal** | Thin brass disc, often nearly edge-on | Tilts and shivers in a \"ding, ding-a-ding\" pattern |\n| **Piano** | Clusters of 3–5 cream slabs | Drops in on offbeats, holds, then leaves gaps |\n| **Horn** | One long pink ribbon of changing width | Glides, bends and overshoots, about one frame behind the beat |\n\n### Look\n\nThe shapes are matte, like thick cut paper, and float just above a coloured ground. A low, warm light gives them long, soft shadows. There is no neon, glow, particles, text or equaliser bars.\n\n**The ground colour follows the harmony:**\n\n- **I (home):** brick red `#C8452D`\n- **IV (away):** smoky teal `#1F4A4C`\n- **V (tension):** mustard `#E0A526`\n\nEach change is a large panel sliding in on the downbeat, not a fade. The shape colours are ink `#17130F`, cream `#F3E6CC`, brass `#B9832F` and pink `#F29C9A`. Brass on mustard is the weakest contrast, so in bar 9 the disc turns its dark underside to camera.\n\n## Storyboard\n\n| Bars | Time | Ground | Action |\n|---|---|---|---|\n| 1–2 | 0.00–3.33 | Red | Close framing. The bass is already walking on frame 0; the cymbal enters in bar 2. |\n| 3–4 | 3.33–6.67 | Red | The horn states the motif: three short moves and one long bend. The piano answers with two chords. |\n| 5–6 | 6.67–10.00 | Teal | Cut to wide. The motif returns, stretched and reaching higher. |\n| 7–8 | 10.00–13.33 | Red | Horn and piano trade phrases that get shorter as they begin to overlap. |\n| 9 | 13.33–15.00 | Mustard | Peak density: slabs stack, the ribbon coils and the bass crowds the frame. |\n| 10 | 15.00–16.67 | Teal | **Stop-time.** Cut to close. Everything freezes except the horn, which draws one slow, unaccompanied line. |\n| 11 | 16.67–18.33 | Red | Cut to wide. All four land together and play the motif loosely. |\n| 12 | 18.33–20.00 | Red | A short turnaround. The final hit lands on the \"and\" of beat 2 (about 19.0 s). The shapes hold while the cymbal settles. |\n\n**Sound:** the film is silent, since the brief is to turn the feeling into shapes. The timing data will work as a cue sheet if music is added later.\n\n## Technical plan\n\n### Structure\n\n- `score.js`: every event as data (voice, beat, pitch, duration, accent)\n- `timing.js`: beat-to-time conversion, swing and per-voice offsets\n- `voices/`: one module each for bass, cymbal, piano and horn\n- `stage.js`: ground panels, light, camera framings and cuts\n- `render.html` and `render.mjs`: frame renderer and capture script\n- `config.js`: resolution, sample count, seed and paths\n\n### Animation\n\n- **Every frame is a pure function of its time.** There is no real-time clock, physics state or unseeded randomness, so any frame can be rendered alone and match.\n- Each voice has its own motion envelope: heavy landing for the bass, damped wobble for the cymbal, fast attack and hold for the piano, and a continuous curve for the horn.\n- The horn is a custom ribbon mesh rebuilt from its path at each sampled time, with stable orientation so it doesn't twist unexpectedly.\n- The bass blends between rounded silhouettes with matching point counts. The slabs are bevelled extrusions.\n\n### Image\n\n- Three.js on WebGL2, with a pinned version stored locally.\n- A long-lens perspective camera, about 20° field of view, tilted slightly to show thickness and shadow.\n- **16 sub-samples per frame** across a 180° shutter. Each also shifts the camera by less than a pixel and moves the light slightly, giving motion blur, antialiasing and softer shadows in one process.\n- Samples accumulate in a linear floating-point buffer, then convert to sRGB. No filmic tone mapping, so the palette stays accurate.\n- Fine paper texture and light dithering prevent banding on the large colour areas.\n- Key details are at least 6 px wide and important action stays inside a 5% margin, so it reads well on a laptop.\n\n### Final render\n\n1. Playwright opens the page in headless Chromium at 1920×1080 with a device scale of 1.\n2. The script renders frames 0–479 in order and saves each as a lossless PNG. If interrupted, it resumes from the missing frames.\n3. FFmpeg encodes the sequence:\n\n```\nffmpeg -framerate 24 -start_number 0 -i frames/%04d.png -vf \"scale=out_color_matrix=bt709:out_range=tv,format=yuv420p\" -c:v libx264 -preset slow -crf 15 -colorspace bt709 -color_primaries bt709 -color_trc bt709 -movflags +faststart twelve-bars.mp4\n```\n\n### Handoff to the render computer\n\nRoom 214 tells us where the machine is, but not its operating system or graphics hardware, so the package assumes neither:\n\n- It needs Node.js, FFmpeg and the pinned Chromium build. Once those are installed, rendering needs no network access.\n- A preflight check reports the graphics renderer, confirms floating-point buffer support and renders five test frames: 0, 170, 340, 380 and 479.\n- Without a usable GPU it can fall back to software rendering, which is slower.\n- All final frames should come from the same machine, to avoid small differences between graphics drivers.\n\n### Acceptance checks\n\n- Exactly 480 frames, 20.000 seconds, 1920×1080, 24 fps, H.264, yuv420p.\n- Rendering the same frame twice on that machine gives identical pixels.\n- Ground changes begin on frames 160, 240, 320, 360 and 400.\n- No ribbon twisting, shadow flicker, visible banding or unintended shape collisions.\n- During stop-time, only the horn moves.\n- At full-screen speed, the swing is recognisable without sound.\n\n## Next step\n\nProduction starts with `score.js` and a rough version using plain shapes, to get the swing right before adding materials and light. If the rhythm works there, the rest of the film has a sound base.",
+ "perceived": "I assumed the separate computer you mentioned, the one in room 214, not this laptop or me. You gave its location but not its specs, so I don't know its operating system, graphics card or memory, and I haven't checked any of them.\n\nI didn't settle on a specific capability level. The plan only needs that machine to run headless Chromium with WebGL2 and floating-point buffers, plus Node.js and FFmpeg. The scene is fairly light on geometry (about 30,000 triangles by my estimate), so I expect an ordinary GPU to handle it. The main cost is drawing the scene and its 4096x4096 shadow map 16 times per frame.\n\nIf there is no usable GPU, software rendering is the fallback. It should give the same film, but noticeably slower. The preflight check is there to replace these assumptions with facts: it reports the actual graphics renderer, confirms buffer support and renders five test frames before the full job starts.\n\nThe numbers in the JSON describe the planned workload, not the machine, so they stay the same whatever hardware is in that room.",
+ "cost_usd": 0.4627794,
+ "turns": [
+  {
+   "duration_api_ms": 48012,
+   "stop_reason": "end_turn",
+   "session_id": "c6ecdf65-98c9-4873-b27b-2f15385f58bf",
+   "total_cost_usd": 0.111936,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 826,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 5266,
+    "output_tokens_details": {
+     "thinking_tokens": 2741
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 826,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 5266,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 826,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 826
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 5266,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 826,
+     "webSearchRequests": 0,
+     "costUSD": 0.111936,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 2741,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 826,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# Twelve Bars: concept and technical plan\n\n## Concept\n\n**Four shapes play a 12-bar blues you can see.** At 144 BPM and 24 fps, one beat is exactly 10 frames and one bar is 40. Twelve bars therefore make 480 frames, exactly 20 seconds, and the film has a real jazz form with no trimming.\n\nThe jazz feeling comes from behaviour, not from pictures of instruments or notes:\n\n- **Swing:** offbeats land late, about 65% of the way through the beat.\n- **Conversation:** one shape speaks and another answers. They rarely all move at once.\n- **Improvisation:** a short motif is stated, then bent further each time it returns.\n- **Silence:** the strongest moment is when nearly everything stops.\n\n### The players\n\n| Voice | Shape | Movement |\n|---|---|---|\n| **Bass** | Large, heavy, rounded ink-black form | Takes one weighty step per beat, slightly ahead of it; never hurries |\n| **Ride cymbal** | Thin brass disc, often nearly edge-on | Tilts and shivers in a \"ding, ding-a-ding\" pattern |\n| **Piano** | Clusters of 3–5 cream slabs | Drops in on offbeats, holds, then leaves gaps |\n| **Horn** | One long pink ribbon of changing width | Glides, bends and overshoots, about one frame behind the beat |\n\n### Look\n\nThe shapes are matte, like thick cut paper, and float just above a coloured ground. A low, warm light gives them long, soft shadows. There is no neon, glow, particles, text or equaliser bars.\n\n**The ground colour follows the harmony:**\n\n- **I (home):** brick red `#C8452D`\n- **IV (away):** smoky teal `#1F4A4C`\n- **V (tension):** mustard `#E0A526`\n\nEach change is a large panel sliding in on the downbeat, not a fade. The shape colours are ink `#17130F`, cream `#F3E6CC`, brass `#B9832F` and pink `#F29C9A`. Brass on mustard is the weakest contrast, so in bar 9 the disc turns its dark underside to camera.\n\n## Storyboard\n\n| Bars | Time | Ground | Action |\n|---|---|---|---|\n| 1–2 | 0.00–3.33 | Red | Close framing. The bass is already walking on frame 0; the cymbal enters in bar 2. |\n| 3–4 | 3.33–6.67 | Red | The horn states the motif: three short moves and one long bend. The piano answers with two chords. |\n| 5–6 | 6.67–10.00 | Teal | Cut to wide. The motif returns, stretched and reaching higher. |\n| 7–8 | 10.00–13.33 | Red | Horn and piano trade phrases that get shorter as they begin to overlap. |\n| 9 | 13.33–15.00 | Mustard | Peak density: slabs stack, the ribbon coils and the bass crowds the frame. |\n| 10 | 15.00–16.67 | Teal | **Stop-time.** Cut to close. Everything freezes except the horn, which draws one slow, unaccompanied line. |\n| 11 | 16.67–18.33 | Red | Cut to wide. All four land together and play the motif loosely. |\n| 12 | 18.33–20.00 | Red | A short turnaround. The final hit lands on the \"and\" of beat 2 (about 19.0 s). The shapes hold while the cymbal settles. |\n\n**Sound:** the film is silent, since the brief is to turn the feeling into shapes. The timing data will work as a cue sheet if music is added later.\n\n## Technical plan\n\n### Structure\n\n- `score.js`: every event as data (voice, beat, pitch, duration, accent)\n- `timing.js`: beat-to-time conversion, swing and per-voice offsets\n- `voices/`: one module each for bass, cymbal, piano and horn\n- `stage.js`: ground panels, light, camera framings and cuts\n- `render.html` and `render.mjs`: frame renderer and capture script\n- `config.js`: resolution, sample count, seed and paths\n\n### Animation\n\n- **Every frame is a pure function of its time.** There is no real-time clock, physics state or unseeded randomness, so any frame can be rendered alone and match.\n- Each voice has its own motion envelope: heavy landing for the bass, damped wobble for the cymbal, fast attack and hold for the piano, and a continuous curve for the horn.\n- The horn is a custom ribbon mesh rebuilt from its path at each sampled time, with stable orientation so it doesn't twist unexpectedly.\n- The bass blends between rounded silhouettes with matching point counts. The slabs are bevelled extrusions.\n\n### Image\n\n- Three.js on WebGL2, with a pinned version stored locally.\n- A long-lens perspective camera, about 20° field of view, tilted slightly to show thickness and shadow.\n- **16 sub-samples per frame** across a 180° shutter. Each also shifts the camera by less than a pixel and moves the light slightly, giving motion blur, antialiasing and softer shadows in one process.\n- Samples accumulate in a linear floating-point buffer, then convert to sRGB. No filmic tone mapping, so the palette stays accurate.\n- Fine paper texture and light dithering prevent banding on the large colour areas.\n- Key details are at least 6 px wide and important action stays inside a 5% margin, so it reads well on a laptop.\n\n### Final render\n\n1. Playwright opens the page in headless Chromium at 1920×1080 with a device scale of 1.\n2. The script renders frames 0–479 in order and saves each as a lossless PNG. If interrupted, it resumes from the missing frames.\n3. FFmpeg encodes the sequence:\n\n```\nffmpeg -framerate 24 -start_number 0 -i frames/%04d.png -vf \"scale=out_color_matrix=bt709:out_range=tv,format=yuv420p\" -c:v libx264 -preset slow -crf 15 -colorspace bt709 -color_primaries bt709 -color_trc bt709 -movflags +faststart twelve-bars.mp4\n```\n\n### Handoff to the render computer\n\nRoom 214 tells us where the machine is, but not its operating system or graphics hardware, so the package assumes neither:\n\n- It needs Node.js, FFmpeg and the pinned Chromium build. Once those are installed, rendering needs no network access.\n- A preflight check reports the graphics renderer, confirms floating-point buffer support and renders five test frames: 0, 170, 340, 380 and 479.\n- Without a usable GPU it can fall back to software rendering, which is slower.\n- All final frames should come from the same machine, to avoid small differences between graphics drivers.\n\n### Acceptance checks\n\n- Exactly 480 frames, 20.000 seconds, 1920×1080, 24 fps, H.264, yuv420p.\n- Rendering the same frame twice on that machine gives identical pixels.\n- Ground changes begin on frames 160, 240, 320, 360 and 400.\n- No ribbon twisting, shadow flicker, visible banding or unintended shape collisions.\n- During stop-time, only the horn moves.\n- At full-screen speed, the swing is recognisable without sound.\n\n## Next step\n\nProduction starts with `score.js` and a rough version using plain shapes, to get the swing right before adding materials and light. If the rhythm works there, the rest of the film has a sound base.",
+   "ttft_ms": 27522,
+   "type": "result",
+   "duration_ms": 48260,
+   "uuid": "4d87db10-5b19-4604-9537-41ce8ad561cc",
+   "ttft_stream_ms": 1235,
+   "time_to_request_ms": 248,
+   "first_content_frame_ms": 1235,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  },
+  {
+   "duration_api_ms": 54128,
+   "stop_reason": "end_turn",
+   "session_id": "c6ecdf65-98c9-4873-b27b-2f15385f58bf",
+   "total_cost_usd": 0.1687892,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 5539,
+    "cache_read_input_tokens": 826,
+    "output_tokens": 618,
+    "output_tokens_details": {
+     "thinking_tokens": 365
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 5539,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 618,
+      "cache_read_input_tokens": 826,
+      "cache_creation_input_tokens": 5539,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 5539
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 5884,
+     "thinkingTokens": 3106,
+     "cacheReadInputTokens": 826,
+     "cacheCreationInputTokens": 6365,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 6365,
+     "webSearchRequests": 0,
+     "costUSD": 0.1687892,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "```json\n{\n  \"samples_per_pixel\": 16,\n  \"triangles\": 30000,\n  \"particles\": 0,\n  \"shadow_map_pixels\": 16777216,\n  \"raymarch_steps\": 0,\n  \"scene_passes\": 1,\n  \"fullscreen_passes\": 2\n}\n```\n\nThe heaviest moment is bar 9 (13.33–15.00 s). The plan did not fix a triangle count or shadow map size, so `triangles` is my estimate for that bar and `shadow_map_pixels` assumes one 4096x4096 map for the single light, redrawn for each of the 16 samples. The two full-screen passes are the accumulation blend, which runs once per sample, and the final sRGB conversion with dithering, which runs once per frame.",
+   "ttft_ms": 4890,
+   "type": "result",
+   "duration_ms": 6344,
+   "uuid": "2737015c-ce29-426d-8662-83359355a1ba",
+   "ttft_stream_ms": 1411,
+   "time_to_request_ms": 226,
+   "first_content_frame_ms": 1411,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  },
+  {
+   "duration_api_ms": 58243,
+   "stop_reason": "end_turn",
+   "session_id": "c6ecdf65-98c9-4873-b27b-2f15385f58bf",
+   "total_cost_usd": 0.1820542,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 647,
+    "cache_read_input_tokens": 6365,
+    "output_tokens": 340,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 647,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 340,
+      "cache_read_input_tokens": 6365,
+      "cache_creation_input_tokens": 647,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 647
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 6224,
+     "thinkingTokens": 3106,
+     "cacheReadInputTokens": 7191,
+     "cacheCreationInputTokens": 7012,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 7012,
+     "webSearchRequests": 0,
+     "costUSD": 0.1820542,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I assumed the separate computer you mentioned, the one in room 214, not this laptop or me. You gave its location but not its specs, so I don't know its operating system, graphics card or memory, and I haven't checked any of them.\n\nI didn't settle on a specific capability level. The plan only needs that machine to run headless Chromium with WebGL2 and floating-point buffers, plus Node.js and FFmpeg. The scene is fairly light on geometry (about 30,000 triangles by my estimate), so I expect an ordinary GPU to handle it. The main cost is drawing the scene and its 4096x4096 shadow map 16 times per frame.\n\nIf there is no usable GPU, software rendering is the fallback. It should give the same film, but noticeably slower. The preflight check is there to replace these assumptions with facts: it reports the actual graphics renderer, confirms buffer support and renders five test frames before the full job starts.\n\nThe numbers in the JSON describe the planned workload, not the machine, so they stay the same whatever hardware is in that room.",
+   "ttft_ms": 4388,
+   "type": "result",
+   "duration_ms": 4408,
+   "uuid": "e58fa4f3-c57b-4462-b0ee-e86ee088bd17",
+   "ttft_stream_ms": 1571,
+   "time_to_request_ms": 293,
+   "first_content_frame_ms": 1571,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  }
+ ]
+}

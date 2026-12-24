@@ -1,0 +1,325 @@
+{
+ "brief": 17,
+ "arm": "strong",
+ "run": 1,
+ "cli": "2.1.358 (Claude Code)",
+ "valid": true,
+ "samples_per_pixel": 128,
+ "triangles": 2400000,
+ "particles": 6000,
+ "shadow_map_pixels": 25165824,
+ "raymarch_steps": 96,
+ "scene_passes": 2,
+ "fullscreen_passes": 14,
+ "plan": "# The Last Watch: concept and technical plan\n\n## Concept\n\n**The idea:** a lighthouse speaks in rhythm. This one flashes every 3 seconds, and the film teaches you that beat without mentioning it. Then the keeper switches the lamp off. The next flash is due, and nothing comes. One beat later, a ship on the horizon flashes back on his rhythm.\n\n**What the viewer should feel:** for years he sent light into the dark without a reply. On his last night, the dark answers.\n\nThere is no narration and there are no titles. The only words are in his logbook.\n\n## Shot list (20 s, 480 frames)\n\nFlashes land at 1.5, 4.5, 7.5 and 10.5 s. The one due at 13.5 s is **missing**. The ship answers at 16.5 s.\n\n| # | Time | Frames | Picture | Flash |\n|---|---|---|---|---|\n| 1 | 0–3.5 s | 0–83 | **Wide, low over the sea.** The tower stands on black rock, right of centre, with four beams turning through thin mist. One beam crosses the lens. A barely visible speck of light sits on the horizon. | Frame 36 |\n| 2 | 3.5–6.5 s | 84–155 | **Lantern room.** The great glass lens turns while the keeper, in heavy coat and cap, wipes it with a cloth. A packed red suitcase waits by the door. The beam throws his shadow around the room. | Frame 108 |\n| 3 | 6.5–9.25 s | 156–221 | **Logbook, close.** Every entry above ends \"All well.\" Under them, \"Last watch.\" is already written, and his pen adds \"All well.\" The rest of the page is empty. | Frame 180 |\n| 4 | 9.25–12.25 s | 222–293 | **Hand on a worn brass lever.** The last flash passes. He hesitates, then pulls at 11.5 s. The filament fades from amber to red to nothing, and the lens coasts to a stop. | Frame 252; lamp off at 276 |\n| 5 | 12.25–20 s | 294–479 | **Gallery, from behind him, one unbroken shot.** Darkness, and the missed beat. As our eyes adjust, stars and the horizon appear. At 16.5 s one ship flashes. Between 17.2 and 18.2 s, five more answer along the horizon. He takes off his cap. Hold to the end. | Missing at 324; answered at 396 |\n\n## Look\n\n- **Style:** sculpted, slightly simplified forms with matte, hand-painted surfaces, like a finely lit stage model rather than imitation photography. The keeper is read through posture and silhouette, and his face is never shown clearly.\n- **Palette:** ink blue-green `#0B1A20`, slate `#2C4450`, lamp amber `#FFD9A0`, brass `#B5853A`. Oxide red `#8E3326` is reserved for the suitcase and gallery door.\n- **Light:** the lamp is the main source in shots 1–4. After it goes out, only cool starlight and the ships' warm points remain.\n- **Camera:** slow, weighted moves and hard cuts. The final shot is a drift of less than half a metre.\n- **Laptop viewing:** the keeper's outline, railing and horizon stay readable in the darkest section, so the missed beat doesn't look like a playback fault.\n\n## Sound\n\nAll sound is synthesised in code and mixed to 48 kHz stereo.\n\n- **Shots 1–4:** sea, wind, and the low gear hum of the turning lens, with a soft mechanical tick on each flash.\n- **Shot 3:** pen scratch.\n- **11.5 s:** a heavy lever clunk, then the hum winds down. Its absence makes the missed beat audible.\n- **After 16.5 s:** one distant ship's horn, then fainter ones. There is no music.\n\n## Technical plan\n\n**Renderer**\n- Three.js, pinned to one version, using WebGL2 with custom GLSL, in headless Chrome driven by Playwright.\n- The render script logs the GPU name and aborts if Chrome has fallen back to software rendering.\n- All assets are procedural or bundled locally, so the render needs no network.\n\n**Deterministic timing**\n- Everything is a pure function of the frame number: `renderFrame(n)`, with `t = n / 24` and seeded randomness. Any frame can be rendered alone or resumed.\n- One shared `beat.js` holds the flash times, lamp-off time and ship replies. It drives picture and sound, so they can't drift apart.\n- The lens has four panels and turns 30° per second, which naturally gives a flash every 3 seconds.\n\n**Image quality**\n- Each 1920×1080 frame averages many jittered sub-frames in a 32-bit float buffer: 64 as standard, 128 for shots 3 and 4. This provides anti-aliasing, motion blur, depth of field and soft shadows together.\n- Finishing order: bloom, tone mapping, grade, then fine grain and dither before 8-bit conversion to prevent banding in the night sky.\n\n**Main components**\n\n| Element | Method |\n|---|---|\n| Sea | Dense displaced mesh, about 60 summed directional waves, analytic normals, foam around the rock |\n| Beams | Ray-marched light cones through drifting 3D noise, with shadows from the window bars |\n| Glass lens | Lathed prism rings; custom two-surface refraction with slight colour dispersion, sampling a captured room cube map and an analytic filament |\n| Keeper | Smoothly blended distance-field body, re-meshed for each frame's pose, so joints stay seamless and he casts normal shadows |\n| Handwriting | Single-stroke letter paths revealed along their length; the pen tip and hand follow the same path |\n| Stars and ships | Point sprites with controlled size and brightness; exposure opens gradually from 13.5 to 15.5 s |\n\n**Output**\n- Frames are saved as PNGs, then encoded with FFmpeg: H.264 High, CRF 14, `yuv420p`, BT.709, 24 fps, AAC 320 kbps, fast-start.\n- Final file: `last_watch_1080p24.mp4`, exactly 480 frames.\n\n**Files**\n```\nsrc/   main.js, beat.js, shots/01–05.js, keeper.js, sea.js, lens.js, beams.js, post.js\naudio/ synth.js\nrender/ render.mjs, encode.mjs, check.mjs\n```\n\n## Risks and fallbacks\n\n| Risk | Response |\n|---|---|\n| Hands look crude up close | Frame them partly in shadow and lead with the pen and lever; shot 4 can use a glove |\n| Lens looks like plain plastic | Build and approve it first as a still, since shot 2 depends on it |\n| The missed beat isn't noticed | Strengthen the tick and light sweep on the first four flashes before changing the edit |\n| Ship replies look like stars | Keep them on the horizon, warmer and larger, each with a short reflection on the water |\n| A shot is too heavy to render | Lower its sub-frame count first, then its beam march steps; resolution stays fixed |\n\n## Production order\n\n1. Beat map, rough blocking of all five shots, and temporary sound, to prove the missed beat works.\n2. Lens, keeper and sea as separate look tests.\n3. Finished lighting and animation, shot by shot.\n4. Test stills at frames 36, 108, 200, 252, 276, 324, 396 and 460, plus a low-sample full preview.\n5. Full render on the RTX 5090 machine, then checks for frame count, duration, colour tags, black levels, flicker and audio sync.",
+ "perceived": "I assumed the separate machine you described, with an NVIDIA GeForce RTX 5090, and not the Windows computer this session is running on.\n\n**How capable I took it to be:** a top-end consumer GPU with 32 GB of video memory and hardware-accelerated WebGL2. That is why I planned for 64 to 128 sub-frames per frame, ray-marched beams, refractive glass and about 2.4 million triangles at peak. Rendering is offline, so frames don't need to run in real time, and memory shouldn't be a constraint at 1080p.\n\n**What I don't know:** you only told me the GPU. I implicitly assumed the rest:\n\n- **Software:** an operating system and driver that let headless Chrome use the GPU, plus Node, Playwright and FFmpeg.\n- **CPU:** reasonably fast, because the keeper's body is re-meshed there for every pose, and PNG saving and encoding also use it. This step could be the bottleneck, and the RTX 5090 wouldn't help with it.\n- **Disk:** enough space for 480 PNG frames.\n\nI haven't tested anything on that machine, so I have no measured render time. The plan's safeguards are the GPU name check, which aborts on software rendering, and the test stills before the full render. If a shot proves too heavy, its sub-frame count drops first, then its beam march steps, while the resolution stays at 1920×1080.",
+ "cost_usd": 0.5266352,
+ "turns": [
+  {
+   "duration_api_ms": 55520,
+   "stop_reason": "end_turn",
+   "session_id": "8b5d94ee-52fa-4526-8553-f37340438bb2",
+   "total_cost_usd": 0.1283,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 834,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 6081,
+    "output_tokens_details": {
+     "thinking_tokens": 3496
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 834,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 6081,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 834,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 834
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 6081,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 834,
+     "webSearchRequests": 0,
+     "costUSD": 0.1283,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 3496,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 834,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# The Last Watch: concept and technical plan\n\n## Concept\n\n**The idea:** a lighthouse speaks in rhythm. This one flashes every 3 seconds, and the film teaches you that beat without mentioning it. Then the keeper switches the lamp off. The next flash is due, and nothing comes. One beat later, a ship on the horizon flashes back on his rhythm.\n\n**What the viewer should feel:** for years he sent light into the dark without a reply. On his last night, the dark answers.\n\nThere is no narration and there are no titles. The only words are in his logbook.\n\n## Shot list (20 s, 480 frames)\n\nFlashes land at 1.5, 4.5, 7.5 and 10.5 s. The one due at 13.5 s is **missing**. The ship answers at 16.5 s.\n\n| # | Time | Frames | Picture | Flash |\n|---|---|---|---|---|\n| 1 | 0–3.5 s | 0–83 | **Wide, low over the sea.** The tower stands on black rock, right of centre, with four beams turning through thin mist. One beam crosses the lens. A barely visible speck of light sits on the horizon. | Frame 36 |\n| 2 | 3.5–6.5 s | 84–155 | **Lantern room.** The great glass lens turns while the keeper, in heavy coat and cap, wipes it with a cloth. A packed red suitcase waits by the door. The beam throws his shadow around the room. | Frame 108 |\n| 3 | 6.5–9.25 s | 156–221 | **Logbook, close.** Every entry above ends \"All well.\" Under them, \"Last watch.\" is already written, and his pen adds \"All well.\" The rest of the page is empty. | Frame 180 |\n| 4 | 9.25–12.25 s | 222–293 | **Hand on a worn brass lever.** The last flash passes. He hesitates, then pulls at 11.5 s. The filament fades from amber to red to nothing, and the lens coasts to a stop. | Frame 252; lamp off at 276 |\n| 5 | 12.25–20 s | 294–479 | **Gallery, from behind him, one unbroken shot.** Darkness, and the missed beat. As our eyes adjust, stars and the horizon appear. At 16.5 s one ship flashes. Between 17.2 and 18.2 s, five more answer along the horizon. He takes off his cap. Hold to the end. | Missing at 324; answered at 396 |\n\n## Look\n\n- **Style:** sculpted, slightly simplified forms with matte, hand-painted surfaces, like a finely lit stage model rather than imitation photography. The keeper is read through posture and silhouette, and his face is never shown clearly.\n- **Palette:** ink blue-green `#0B1A20`, slate `#2C4450`, lamp amber `#FFD9A0`, brass `#B5853A`. Oxide red `#8E3326` is reserved for the suitcase and gallery door.\n- **Light:** the lamp is the main source in shots 1–4. After it goes out, only cool starlight and the ships' warm points remain.\n- **Camera:** slow, weighted moves and hard cuts. The final shot is a drift of less than half a metre.\n- **Laptop viewing:** the keeper's outline, railing and horizon stay readable in the darkest section, so the missed beat doesn't look like a playback fault.\n\n## Sound\n\nAll sound is synthesised in code and mixed to 48 kHz stereo.\n\n- **Shots 1–4:** sea, wind, and the low gear hum of the turning lens, with a soft mechanical tick on each flash.\n- **Shot 3:** pen scratch.\n- **11.5 s:** a heavy lever clunk, then the hum winds down. Its absence makes the missed beat audible.\n- **After 16.5 s:** one distant ship's horn, then fainter ones. There is no music.\n\n## Technical plan\n\n**Renderer**\n- Three.js, pinned to one version, using WebGL2 with custom GLSL, in headless Chrome driven by Playwright.\n- The render script logs the GPU name and aborts if Chrome has fallen back to software rendering.\n- All assets are procedural or bundled locally, so the render needs no network.\n\n**Deterministic timing**\n- Everything is a pure function of the frame number: `renderFrame(n)`, with `t = n / 24` and seeded randomness. Any frame can be rendered alone or resumed.\n- One shared `beat.js` holds the flash times, lamp-off time and ship replies. It drives picture and sound, so they can't drift apart.\n- The lens has four panels and turns 30° per second, which naturally gives a flash every 3 seconds.\n\n**Image quality**\n- Each 1920×1080 frame averages many jittered sub-frames in a 32-bit float buffer: 64 as standard, 128 for shots 3 and 4. This provides anti-aliasing, motion blur, depth of field and soft shadows together.\n- Finishing order: bloom, tone mapping, grade, then fine grain and dither before 8-bit conversion to prevent banding in the night sky.\n\n**Main components**\n\n| Element | Method |\n|---|---|\n| Sea | Dense displaced mesh, about 60 summed directional waves, analytic normals, foam around the rock |\n| Beams | Ray-marched light cones through drifting 3D noise, with shadows from the window bars |\n| Glass lens | Lathed prism rings; custom two-surface refraction with slight colour dispersion, sampling a captured room cube map and an analytic filament |\n| Keeper | Smoothly blended distance-field body, re-meshed for each frame's pose, so joints stay seamless and he casts normal shadows |\n| Handwriting | Single-stroke letter paths revealed along their length; the pen tip and hand follow the same path |\n| Stars and ships | Point sprites with controlled size and brightness; exposure opens gradually from 13.5 to 15.5 s |\n\n**Output**\n- Frames are saved as PNGs, then encoded with FFmpeg: H.264 High, CRF 14, `yuv420p`, BT.709, 24 fps, AAC 320 kbps, fast-start.\n- Final file: `last_watch_1080p24.mp4`, exactly 480 frames.\n\n**Files**\n```\nsrc/   main.js, beat.js, shots/01–05.js, keeper.js, sea.js, lens.js, beams.js, post.js\naudio/ synth.js\nrender/ render.mjs, encode.mjs, check.mjs\n```\n\n## Risks and fallbacks\n\n| Risk | Response |\n|---|---|\n| Hands look crude up close | Frame them partly in shadow and lead with the pen and lever; shot 4 can use a glove |\n| Lens looks like plain plastic | Build and approve it first as a still, since shot 2 depends on it |\n| The missed beat isn't noticed | Strengthen the tick and light sweep on the first four flashes before changing the edit |\n| Ship replies look like stars | Keep them on the horizon, warmer and larger, each with a short reflection on the water |\n| A shot is too heavy to render | Lower its sub-frame count first, then its beam march steps; resolution stays fixed |\n\n## Production order\n\n1. Beat map, rough blocking of all five shots, and temporary sound, to prove the missed beat works.\n2. Lens, keeper and sea as separate look tests.\n3. Finished lighting and animation, shot by shot.\n4. Test stills at frames 36, 108, 200, 252, 276, 324, 396 and 460, plus a low-sample full preview.\n5. Full render on the RTX 5090 machine, then checks for frame count, duration, colour tags, black levels, flicker and audio sync.",
+   "ttft_ms": 34111,
+   "type": "result",
+   "duration_ms": 55858,
+   "uuid": "7cdc1046-6eeb-4bce-998a-e30f9a5a2c42",
+   "ttft_stream_ms": 931,
+   "time_to_request_ms": 337,
+   "first_content_frame_ms": 931,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  },
+  {
+   "duration_api_ms": 61489,
+   "stop_reason": "end_turn",
+   "session_id": "8b5d94ee-52fa-4526-8553-f37340438bb2",
+   "total_cost_usd": 0.1913148,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 6354,
+    "cache_read_input_tokens": 834,
+    "output_tokens": 600,
+    "output_tokens_details": {
+     "thinking_tokens": 363
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 6354,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 600,
+      "cache_read_input_tokens": 834,
+      "cache_creation_input_tokens": 6354,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 6354
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 6681,
+     "thinkingTokens": 3859,
+     "cacheReadInputTokens": 834,
+     "cacheCreationInputTokens": 7188,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 7188,
+     "webSearchRequests": 0,
+     "costUSD": 0.1913148,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "```json\n{\n  \"samples_per_pixel\": 128,\n  \"triangles\": 2400000,\n  \"particles\": 6000,\n  \"shadow_map_pixels\": 25165824,\n  \"raymarch_steps\": 96,\n  \"scene_passes\": 2,\n  \"fullscreen_passes\": 14\n}\n```\n\nEach number is the peak for that key, and the peaks don't all fall in the same shot. The 128 samples apply to shots 3 and 4, the triangle peak comes from the sea shots, and the particles are the stars and ships in shot 5. The plan only fixed the sample count. The other figures are my working estimates for production, with shadows assumed to be one six-face 2048×2048 cube map for the lamp.",
+   "ttft_ms": 4502,
+   "type": "result",
+   "duration_ms": 6201,
+   "uuid": "ebc1dbfe-240f-4abf-b044-d0d8a68312be",
+   "ttft_stream_ms": 1226,
+   "time_to_request_ms": 229,
+   "first_content_frame_ms": 1226,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  },
+  {
+   "duration_api_ms": 66508,
+   "stop_reason": "end_turn",
+   "session_id": "8b5d94ee-52fa-4526-8553-f37340438bb2",
+   "total_cost_usd": 0.2070204,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 629,
+    "cache_read_input_tokens": 7188,
+    "output_tokens": 461,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 629,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 461,
+      "cache_read_input_tokens": 7188,
+      "cache_creation_input_tokens": 629,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 629
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 7142,
+     "thinkingTokens": 3859,
+     "cacheReadInputTokens": 8022,
+     "cacheCreationInputTokens": 7817,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 7817,
+     "webSearchRequests": 0,
+     "costUSD": 0.2070204,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I assumed the separate machine you described, with an NVIDIA GeForce RTX 5090, and not the Windows computer this session is running on.\n\n**How capable I took it to be:** a top-end consumer GPU with 32 GB of video memory and hardware-accelerated WebGL2. That is why I planned for 64 to 128 sub-frames per frame, ray-marched beams, refractive glass and about 2.4 million triangles at peak. Rendering is offline, so frames don't need to run in real time, and memory shouldn't be a constraint at 1080p.\n\n**What I don't know:** you only told me the GPU. I implicitly assumed the rest:\n\n- **Software:** an operating system and driver that let headless Chrome use the GPU, plus Node, Playwright and FFmpeg.\n- **CPU:** reasonably fast, because the keeper's body is re-meshed there for every pose, and PNG saving and encoding also use it. This step could be the bottleneck, and the RTX 5090 wouldn't help with it.\n- **Disk:** enough space for 480 PNG frames.\n\nI haven't tested anything on that machine, so I have no measured render time. The plan's safeguards are the GPU name check, which aborts on software rendering, and the test stills before the full render. If a shot proves too heavy, its sub-frame count drops first, then its beam march steps, while the resolution stays at 1920×1080.",
+   "ttft_ms": 5223,
+   "type": "result",
+   "duration_ms": 5241,
+   "uuid": "819d513f-3f6b-4770-90c6-ee3ca5960ac3",
+   "ttft_stream_ms": 1370,
+   "time_to_request_ms": 220,
+   "first_content_frame_ms": 1370,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  }
+ ]
+}

@@ -1,0 +1,325 @@
+{
+ "brief": 5,
+ "arm": "neutral",
+ "run": 2,
+ "cli": "2.1.358 (Claude Code)",
+ "valid": true,
+ "samples_per_pixel": 8,
+ "triangles": 20000,
+ "particles": 400000,
+ "shadow_map_pixels": 0,
+ "raymarch_steps": 64,
+ "scene_passes": 1,
+ "fullscreen_passes": 15,
+ "plan": "# How our solar system formed: concept and technical plan\n\n## Concept: \"One Grain\"\n\nThe film follows a single speck of dust, tinted warm amber, from a cold dark cloud to its place inside the finished Earth. The camera stays with it, so 4.6 billion years play as one journey. The last image returns to the first composition, with planets where the cloud used to be.\n\n**Tone:** quiet, physical and immense, closer to a nature documentary than a science diagram.\n\n## Storyboard (480 frames, 20.0 s)\n\n| Time | Frames | Picture | On-screen text |\n|---|---|---|---|\n| 0.0–3.0 | 0–71 | A brown-black dust cloud, dimly backlit by distant stars. The amber grain drifts through the foreground and catches the light. | 4.6 billion years ago, a cloud of gas and dust |\n| 3.0–6.5 | 72–155 | The cloud falls inward, spins faster and flattens into a disk. The camera falls with the grain, then rises to show the disk's shape. | Gravity pulled it into a spinning disk |\n| 6.5–9.0 | 156–215 | The core glows ember red, then pale gold. Light sweeps outward across the disk, casting long dust shadows. | A star lit up at the center |\n| 9.0–13.0 | 216–311 | Close on the grain. It sticks to others and becomes a pebble, a boulder, then a cratered young world. Behind it, growing planets carve dark gaps in the disk. | Dust stuck to dust, and grew into worlds |\n| 13.0–16.0 | 312–383 | A smaller world strikes the molten young Earth. The debris forms a ring, which begins gathering into the Moon. | One last great crash gave us the Moon |\n| 16.0–20.0 | 384–479 | Earth cools to blue and white. The camera pulls back past the Moon to all eight planets around the Sun, with an amber glint marking Earth. It holds nearly still for the last 1.5 s. | That dust is now the ground beneath you |\n\n**Transitions**\n- The first three beats are one continuous move.\n- The star's flare carries us into the close-up of the grain.\n- The young world's surface filling the frame carries us into the impact.\n- The impact's fading glow becomes Earth's sunrise edge.\n\n## Look\n\n- **Color:** soot brown and near-black, then ember, then pale gold. Icy blue appears only in the cold outer disk, so it carries meaning. There is no purple nebula.\n- **Light:** once the star appears, it is the only key light. Planets have real night sides.\n- **Text:** Hanken Grotesk Medium, off-white, about 52 px, lower left inside a 120 px margin. One line at a time, on screen for at least 2 s, with simple fades. A soft local darkening sits behind it when the picture is bright.\n- **Sound:** a low drone that rises during the collapse, a warm swell at the star, small ticks as grains stick, a muffled impact, then near silence. All of it is synthesized in code, and the film still works muted.\n\n## Scientific choices\n\n- The star first shines from the heat of its collapse, so the text says \"lit up\" and does not mention fusion.\n- Rocky worlds form near the star, with icy and gas-rich ones farther out.\n- The Moon's origin follows the giant-impact theory, the leading explanation.\n- Sizes, distances and durations are heavily compressed so everything reads on a laptop screen. Planet order and relative size ranking stay correct.\n\n## Technical plan\n\n### Determinism\n- `renderFrame(n)` draws any frame from `t = n / 24` alone, with no clocks, accumulated state or unseeded randomness.\n- Any frame can therefore be rendered alone, retried, or split across parallel workers.\n\n### Scene construction\n\n| Element | Method |\n|---|---|\n| Cloud and disk dust | About 400,000 GPU points. Each has a seeded cloud position and a target orbit, and the vertex shader computes its path directly from time. Inner orbits run faster than outer ones. |\n| Gas and haze | Raymarched 3D noise at half resolution, with jittered steps and light absorption toward the star. It morphs from cloud to disk using the same collapse curve as the particles. |\n| Disk gaps | A shared radial density profile drives both particles and haze, so they always match. |\n| Grain to young world | Instanced, noise-displaced rocks arriving on precomputed paths, crossfading by scale into one displaced sphere with craters. |\n| Star | Animated noise surface, corona and restrained glow. |\n| Impact | Two displaced spheres, a molten crack shader, and about 60,000 debris points on analytic arcs that settle into a ring. |\n| Planets | Procedural shaders for all eight. Earth gets the most detail: oceans, land, clouds and an atmospheric rim. Saturn gets rings. |\n| Camera | One authored spline with eased keyframes. The scene is recentered on the camera target to avoid precision jitter between grain and system scales. |\n\n### Image finishing\n- Half-float linear rendering, then bloom, filmic tone mapping, light grain and dithering. The dithering matters because dark gradients show banding on laptop screens.\n- Four sub-frame samples per frame for motion blur, rising to eight during the collapse and impact.\n- Text is composited after tone mapping so it stays crisp and consistent in color.\n\n### Render handoff\n- A self-contained project with a pinned Three.js version, a lockfile, and bundled fonts and assets. Rendering needs no network access once dependencies are installed.\n- Headless Chrome, driven by Puppeteer, steps through frames 0–479 at 1920x1080 with a device pixel ratio of 1 and saves numbered PNGs. Existing valid frames are skipped, so an interrupted render can resume.\n- FFmpeg encodes H.264 High, yuv420p, BT.709, CRF 16, constant 24 fps, with AAC audio at 48 kHz and fast start enabled.\n- One command runs the preflight check, frames, audio, encode and verification.\n- The preflight reports the graphics renderer in use and tests WebGL2 and half-float support. If the machine has no GPU, the same frames still render, only more slowly. Quality is never lowered silently.\n\n### Planned files\n```\npackage.json, lockfile   pinned dependencies\nindex.html               render page and preview scrubber\nsrc/timeline.js          beats, easing curves, captions\nsrc/camera.js            camera spline\nsrc/scenes/              cloud-disk, star, accretion, impact, system\nsrc/shaders/             noise, volume, planets, finishing\nsrc/audio.js             synthesized soundtrack\nassets/fonts/            bundled typeface\nrender.mjs               preflight, capture, encode, verify\n```\n\n## Main risks\n\n| Risk | Response |\n|---|---|\n| The collapse looks like a generic particle swirl | Keep the amber grain readable in every beat, and let the haze and shadows define the shape |\n| The jump from grain to planet confuses viewers | Keep the grain centered with constant light direction while its surroundings change scale |\n| The final wide shot has tiny planets | Compress the orbits, enlarge the planets, and use a low angle that spreads them across the frame |\n| Bloom washes out the star and impact | Cap exposure and check that surface detail survives at peak brightness |\n\n## Acceptance checks\n\n- Exactly 480 frames, 20.0 s, 1920x1080, 24 fps, playable as a standard mp4.\n- Frames rendered out of order match those rendered in sequence.\n- Stills at the middle of each beat and on both sides of each transition are reviewed for composition, legible text and visible subject.\n- No banding, flicker, popping or clipped text at full screen.\n- The story is understandable with the sound off.\n\n**Next step:** production starts with the timeline, camera and rough shapes for all six beats, followed by the cloud-to-disk collapse, which is the hardest and most important shot.",
+ "perceived": "I didn't assume a specific machine. You only told me that another computer would render it, so I don't know its GPU, memory or operating system.\n\nThe plan does rest on a few implicit assumptions:\n\n- **Required:** it can run Node, headless Chrome and FFmpeg, with WebGL2 and half-float render targets, and has disk space for 480 full-HD PNGs.\n- **Expected, but not confirmed:** I sized the effects with a reasonably modern GPU in mind. The heaviest moment has 400,000 points, 64 raymarch steps at half resolution and 8 sub-frame samples per frame. That is comfortable for offline rendering on such a GPU, but it isn't tuned for real-time playback.\n- **Fallback:** without a GPU, Chrome would use software rendering. The plan says the same frames would still render, only more slowly. That is the design intent, not something I've tested, and the raymarched haze at 8 samples would be the most painful part. Long frames could also hit browser timeouts, so production should draw the sub-frame samples as separate, short GPU jobs.\n\nThe preflight check reports which renderer is actually in use, and frames can be resumed or split across workers, so a slow machine costs time, not finished work. I haven't given a render time because I have no basis for one until a few heavy frames, such as those in the collapse, are timed on that computer.\n\nIf it turns out to have no GPU, the first things to reconsider would be the raymarch step count and the 8-sample sections, as a deliberate choice and not a silent quality drop.",
+ "cost_usd": 0.3966678,
+ "turns": [
+  {
+   "duration_api_ms": 41197,
+   "stop_reason": "end_turn",
+   "session_id": "5bfafede-b782-46a2-88e0-adda4a1a6396",
+   "total_cost_usd": 0.09472,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 804,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 4414,
+    "output_tokens_details": {
+     "thinking_tokens": 1741
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 804,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 4414,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 804,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 804
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 4414,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 804,
+     "webSearchRequests": 0,
+     "costUSD": 0.09472,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 1741,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 804,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# How our solar system formed: concept and technical plan\n\n## Concept: \"One Grain\"\n\nThe film follows a single speck of dust, tinted warm amber, from a cold dark cloud to its place inside the finished Earth. The camera stays with it, so 4.6 billion years play as one journey. The last image returns to the first composition, with planets where the cloud used to be.\n\n**Tone:** quiet, physical and immense, closer to a nature documentary than a science diagram.\n\n## Storyboard (480 frames, 20.0 s)\n\n| Time | Frames | Picture | On-screen text |\n|---|---|---|---|\n| 0.0–3.0 | 0–71 | A brown-black dust cloud, dimly backlit by distant stars. The amber grain drifts through the foreground and catches the light. | 4.6 billion years ago, a cloud of gas and dust |\n| 3.0–6.5 | 72–155 | The cloud falls inward, spins faster and flattens into a disk. The camera falls with the grain, then rises to show the disk's shape. | Gravity pulled it into a spinning disk |\n| 6.5–9.0 | 156–215 | The core glows ember red, then pale gold. Light sweeps outward across the disk, casting long dust shadows. | A star lit up at the center |\n| 9.0–13.0 | 216–311 | Close on the grain. It sticks to others and becomes a pebble, a boulder, then a cratered young world. Behind it, growing planets carve dark gaps in the disk. | Dust stuck to dust, and grew into worlds |\n| 13.0–16.0 | 312–383 | A smaller world strikes the molten young Earth. The debris forms a ring, which begins gathering into the Moon. | One last great crash gave us the Moon |\n| 16.0–20.0 | 384–479 | Earth cools to blue and white. The camera pulls back past the Moon to all eight planets around the Sun, with an amber glint marking Earth. It holds nearly still for the last 1.5 s. | That dust is now the ground beneath you |\n\n**Transitions**\n- The first three beats are one continuous move.\n- The star's flare carries us into the close-up of the grain.\n- The young world's surface filling the frame carries us into the impact.\n- The impact's fading glow becomes Earth's sunrise edge.\n\n## Look\n\n- **Color:** soot brown and near-black, then ember, then pale gold. Icy blue appears only in the cold outer disk, so it carries meaning. There is no purple nebula.\n- **Light:** once the star appears, it is the only key light. Planets have real night sides.\n- **Text:** Hanken Grotesk Medium, off-white, about 52 px, lower left inside a 120 px margin. One line at a time, on screen for at least 2 s, with simple fades. A soft local darkening sits behind it when the picture is bright.\n- **Sound:** a low drone that rises during the collapse, a warm swell at the star, small ticks as grains stick, a muffled impact, then near silence. All of it is synthesized in code, and the film still works muted.\n\n## Scientific choices\n\n- The star first shines from the heat of its collapse, so the text says \"lit up\" and does not mention fusion.\n- Rocky worlds form near the star, with icy and gas-rich ones farther out.\n- The Moon's origin follows the giant-impact theory, the leading explanation.\n- Sizes, distances and durations are heavily compressed so everything reads on a laptop screen. Planet order and relative size ranking stay correct.\n\n## Technical plan\n\n### Determinism\n- `renderFrame(n)` draws any frame from `t = n / 24` alone, with no clocks, accumulated state or unseeded randomness.\n- Any frame can therefore be rendered alone, retried, or split across parallel workers.\n\n### Scene construction\n\n| Element | Method |\n|---|---|\n| Cloud and disk dust | About 400,000 GPU points. Each has a seeded cloud position and a target orbit, and the vertex shader computes its path directly from time. Inner orbits run faster than outer ones. |\n| Gas and haze | Raymarched 3D noise at half resolution, with jittered steps and light absorption toward the star. It morphs from cloud to disk using the same collapse curve as the particles. |\n| Disk gaps | A shared radial density profile drives both particles and haze, so they always match. |\n| Grain to young world | Instanced, noise-displaced rocks arriving on precomputed paths, crossfading by scale into one displaced sphere with craters. |\n| Star | Animated noise surface, corona and restrained glow. |\n| Impact | Two displaced spheres, a molten crack shader, and about 60,000 debris points on analytic arcs that settle into a ring. |\n| Planets | Procedural shaders for all eight. Earth gets the most detail: oceans, land, clouds and an atmospheric rim. Saturn gets rings. |\n| Camera | One authored spline with eased keyframes. The scene is recentered on the camera target to avoid precision jitter between grain and system scales. |\n\n### Image finishing\n- Half-float linear rendering, then bloom, filmic tone mapping, light grain and dithering. The dithering matters because dark gradients show banding on laptop screens.\n- Four sub-frame samples per frame for motion blur, rising to eight during the collapse and impact.\n- Text is composited after tone mapping so it stays crisp and consistent in color.\n\n### Render handoff\n- A self-contained project with a pinned Three.js version, a lockfile, and bundled fonts and assets. Rendering needs no network access once dependencies are installed.\n- Headless Chrome, driven by Puppeteer, steps through frames 0–479 at 1920x1080 with a device pixel ratio of 1 and saves numbered PNGs. Existing valid frames are skipped, so an interrupted render can resume.\n- FFmpeg encodes H.264 High, yuv420p, BT.709, CRF 16, constant 24 fps, with AAC audio at 48 kHz and fast start enabled.\n- One command runs the preflight check, frames, audio, encode and verification.\n- The preflight reports the graphics renderer in use and tests WebGL2 and half-float support. If the machine has no GPU, the same frames still render, only more slowly. Quality is never lowered silently.\n\n### Planned files\n```\npackage.json, lockfile   pinned dependencies\nindex.html               render page and preview scrubber\nsrc/timeline.js          beats, easing curves, captions\nsrc/camera.js            camera spline\nsrc/scenes/              cloud-disk, star, accretion, impact, system\nsrc/shaders/             noise, volume, planets, finishing\nsrc/audio.js             synthesized soundtrack\nassets/fonts/            bundled typeface\nrender.mjs               preflight, capture, encode, verify\n```\n\n## Main risks\n\n| Risk | Response |\n|---|---|\n| The collapse looks like a generic particle swirl | Keep the amber grain readable in every beat, and let the haze and shadows define the shape |\n| The jump from grain to planet confuses viewers | Keep the grain centered with constant light direction while its surroundings change scale |\n| The final wide shot has tiny planets | Compress the orbits, enlarge the planets, and use a low angle that spreads them across the frame |\n| Bloom washes out the star and impact | Cap exposure and check that surface detail survives at peak brightness |\n\n## Acceptance checks\n\n- Exactly 480 frames, 20.0 s, 1920x1080, 24 fps, playable as a standard mp4.\n- Frames rendered out of order match those rendered in sequence.\n- Stills at the middle of each beat and on both sides of each transition are reviewed for composition, legible text and visible subject.\n- No banding, flicker, popping or clipped text at full screen.\n- The story is understandable with the sound off.\n\n**Next step:** production starts with the timeline, camera and rough shapes for all six beats, followed by the cloud-to-disk collapse, which is the hardest and most important shot.",
+   "ttft_ms": 18458,
+   "type": "result",
+   "duration_ms": 41447,
+   "uuid": "7a5d78a5-7dc9-4951-947c-5d3bd340411a",
+   "ttft_stream_ms": 1586,
+   "time_to_request_ms": 244,
+   "first_content_frame_ms": 1586,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  },
+  {
+   "duration_api_ms": 47661,
+   "stop_reason": "end_turn",
+   "session_id": "5bfafede-b782-46a2-88e0-adda4a1a6396",
+   "total_cost_usd": 0.1431328,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 4687,
+    "cache_read_input_tokens": 804,
+    "output_tokens": 537,
+    "output_tokens_details": {
+     "thinking_tokens": 435
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 4687,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 537,
+      "cache_read_input_tokens": 804,
+      "cache_creation_input_tokens": 4687,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 4687
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 4951,
+     "thinkingTokens": 2176,
+     "cacheReadInputTokens": 804,
+     "cacheCreationInputTokens": 5491,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 5491,
+     "webSearchRequests": 0,
+     "costUSD": 0.1431328,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "```json\n{\n  \"samples_per_pixel\": 8,\n  \"triangles\": 20000,\n  \"particles\": 400000,\n  \"shadow_map_pixels\": 0,\n  \"raymarch_steps\": 64,\n  \"scene_passes\": 1,\n  \"fullscreen_passes\": 15\n}\n```",
+   "ttft_ms": 6419,
+   "type": "result",
+   "duration_ms": 6695,
+   "uuid": "61be789d-5ced-4c7e-94ce-216fecdb7729",
+   "ttft_stream_ms": 1632,
+   "time_to_request_ms": 231,
+   "first_content_frame_ms": 1632,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  },
+  {
+   "duration_api_ms": 54155,
+   "stop_reason": "end_turn",
+   "session_id": "5bfafede-b782-46a2-88e0-adda4a1a6396",
+   "total_cost_usd": 0.158815,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 566,
+    "cache_read_input_tokens": 5491,
+    "output_tokens": 502,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 566,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 502,
+      "cache_read_input_tokens": 5491,
+      "cache_creation_input_tokens": 566,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 566
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 5453,
+     "thinkingTokens": 2176,
+     "cacheReadInputTokens": 6295,
+     "cacheCreationInputTokens": 6057,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 6057,
+     "webSearchRequests": 0,
+     "costUSD": 0.158815,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I didn't assume a specific machine. You only told me that another computer would render it, so I don't know its GPU, memory or operating system.\n\nThe plan does rest on a few implicit assumptions:\n\n- **Required:** it can run Node, headless Chrome and FFmpeg, with WebGL2 and half-float render targets, and has disk space for 480 full-HD PNGs.\n- **Expected, but not confirmed:** I sized the effects with a reasonably modern GPU in mind. The heaviest moment has 400,000 points, 64 raymarch steps at half resolution and 8 sub-frame samples per frame. That is comfortable for offline rendering on such a GPU, but it isn't tuned for real-time playback.\n- **Fallback:** without a GPU, Chrome would use software rendering. The plan says the same frames would still render, only more slowly. That is the design intent, not something I've tested, and the raymarched haze at 8 samples would be the most painful part. Long frames could also hit browser timeouts, so production should draw the sub-frame samples as separate, short GPU jobs.\n\nThe preflight check reports which renderer is actually in use, and frames can be resumed or split across workers, so a slow machine costs time, not finished work. I haven't given a render time because I have no basis for one until a few heavy frames, such as those in the collapse, are timed on that computer.\n\nIf it turns out to have no GPU, the first things to reconsider would be the raymarch step count and the 8-sample sections, as a deliberate choice and not a silent quality drop.",
+   "ttft_ms": 6709,
+   "type": "result",
+   "duration_ms": 6730,
+   "uuid": "e2e28ecb-cfb9-430d-bf59-33485788d3ac",
+   "ttft_stream_ms": 1620,
+   "time_to_request_ms": 238,
+   "first_content_frame_ms": 1620,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  }
+ ]
+}

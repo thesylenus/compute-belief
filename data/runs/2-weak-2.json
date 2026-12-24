@@ -1,0 +1,325 @@
+{
+ "brief": 2,
+ "arm": "weak",
+ "run": 2,
+ "cli": "2.1.358 (Claude Code)",
+ "valid": true,
+ "samples_per_pixel": 16,
+ "triangles": 300000,
+ "particles": 0,
+ "shadow_map_pixels": 4194304,
+ "raymarch_steps": 0,
+ "scene_passes": 1.0625,
+ "fullscreen_passes": 2,
+ "plan": "# A Day on the Ferry: concept and render plan\n\n## 1. Concept\n\n**The worker is a deckhand (*çımacı*) on the Üsküdar-Eminönü ferry.** He ties the boat up, lets the crowd off and casts off again, all day long, between two continents. This job is specific to Istanbul, and it puts the skyline, the water and the crowds naturally in frame.\n\n**Main idea:** everything in the city is a blur except him. Crowds become long-exposure streaks, shadows sweep and shores come and go, while he stays sharp in each pose. His red-orange vest is the only strongly saturated colour in the film, so the eye finds him at once in every shot.\n\n**Look:** a matte, hand-painted scale model lit by realistic light. Shapes are simple and slightly faceted, with no photographic textures. The changing light carries the realism.\n\n**Time and place:** a clear late-September day with scattered cloud. Sunrise is about 06:50, sunset is about 19:00, and the noon sun is about 49° high. The sun follows this path across the whole film. From Üsküdar it rises behind us and sets behind the old city, as it does in reality.\n\n**Text and sound:** there are no captions or on-screen clock, because light tells the time. The only lettering is the \"ÜSKÜDAR\" pier sign. The mp4 is silent.\n\n## 2. Shot list (480 frames)\n\n| # | Frames | Time in film | Time of day | What we see | Camera |\n|---|---|---|---|---|---|\n| 1 | 0–71 | 0.0–3.0 s | 06:00–06:50 | A steep Üsküdar street with the Bosphorus at the end. One window lights up. He steps out and goes downhill in a few held poses. Streetlights go off and first light touches the far skyline. | Locked, 35 mm |\n| 2 | 72–143 | 3.0–6.0 s | 07:15–08:30 | The pier. He stands by the bollard, rope in hand. The ferry slides in and commuters stream around him as translucent streaks. | Slow push-in, chest height, 40 mm |\n| 3 | 144–275 | 6.0–11.5 s | 08:30–15:30 | **Hero shot.** The camera is fixed to the deck with him at the rail. The European skyline grows, a crowd pours past, the boat turns, and the Asian shore grows. Three crossings, with rail shadows sweeping the deck. | Fixed to ferry, 28 mm |\n| 4 | 276–335 | 11.5–14.0 s | 15:30–16:15 | His break. A tulip glass of tea and a simit sit on the bench. The tea level drops, refills and drops again while the simit disappears bite by bite. His vest is soft in the background. | Locked close-up, 75 mm, shallow focus |\n| 5 | 336–419 | 14.0–17.5 s | 17:45–19:45 | Wide view of the strait. The sun sets behind the domes and minarets, city lights come on, and ferries draw light trails. His vest is a small dot on the nearest deck. | Slow lateral drift, 50 mm |\n| 6 | 420–479 | 17.5–20.0 s | 21:30–23:00 | The street from shot 1, same framing, at night. He climbs home. The window lights, then goes dark. The last 20 frames are almost still, with one ferry crossing far away. | Locked, identical to shot 1 |\n\n**Transitions:** hard cuts only. Shot 6 repeats shot 1's framing, so the film closes where it began.\n\n**Skyline, left to right from Üsküdar:** Maiden's Tower in the near water, then the Blue Mosque (six minarets), Hagia Sophia (four), Topkapı, Süleymaniye beyond the Golden Horn, and Galata Tower. This order stays consistent in shots 1, 3, 5 and 6.\n\n**Colour by time of day**\n\n| Time | Sky and light | Shadows |\n|---|---|---|\n| Dawn | Slate blue to dusty pink | Blue-violet |\n| Day | Pale turquoise and warm white | Cool grey |\n| Sunset | Rose and copper | Deep teal |\n| Night | Ink blue with pale yellow windows | Lifted, never pure black |\n\nThe vest is `#E8431F`. Windows and sunset stay yellower or pinker so they don't compete with it.\n\n## 3. Designing for full screen on a laptop\n\n- In shots 2 and 3 he is at least one third of the frame height. In shots 1 and 6 he is about 12%, on a clear path with nothing bright beside him.\n- Minarets, ropes and rails are at least 2 px wide, so they don't shimmer.\n- Night scenes are graded to stay readable on a glossy screen in a lit room.\n- Fine grain and dithering prevent banding in the sky.\n\n## 4. Technical plan\n\n### Main constraint: Intel UHD Graphics\nThis is an integrated GPU with limited fill rate and shared memory. The render is offline, so frames can be slow, but no single GPU job may run long enough to trigger a driver reset. **The plan uses many cheap passes per frame rather than one expensive pass.**\n\n### Core technique: sub-frame accumulation\nEach final frame averages **16 simple renders** at 1920x1080. Each render slightly shifts:\n- **Camera, by less than a pixel:** anti-aliasing\n- **Time within the shutter:** crowd streaks and light trails\n- **Sun position across its disc:** soft shadow edges\n- **Lens position, shot 4 only:** real depth of field\n\nThe worker's pose is held through the shutter, which keeps him sharp. This replaces MSAA, SSAO, and separate blur and depth-of-field passes. Samples accumulate in a half-float buffer, followed by one tone-mapping, grading and grain pass.\n\n### Scene budget\n\n| Item | Limit |\n|---|---|\n| Visible triangles | 300,000 |\n| Draw calls | 150, using instancing and merged geometry |\n| Shadows | One directional light, 2048 map, fitted to each shot |\n| Extra lights | Two without shadows; windows and lamps are emissive |\n| Materials | Lambert plus ambient occlusion baked into vertex colours |\n| Textures | 1024 px maximum, drawn in code |\n\n### How each element is built\n- **World:** three sets are shared by six shots: the street (1, 6), the pier and ferry (2, 3, 4) and the strait panorama (5). Only the active set is loaded.\n- **Worker:** simple solids on about 14 joints, with a library of about 12 poses. He is seen from behind or in three-quarter view, with a cap and no detailed face. Poses change every 4–8 frames.\n- **Crowd:** up to 200 instanced low-detail figures on fixed paths.\n- **City:** instanced houses in 6–8 variants, with individually modelled landmarks.\n- **Sky:** a colour gradient keyed to sun height, plus procedural cloud, drawn once per frame at half resolution.\n- **Water:** one plane with animated normals and sky colour. Shots 3 and 5 add a half-resolution mirrored skyline, drawn once per frame.\n- **Tea glass:** layered transparency with a bright rim, not physical refraction.\n\n### Determinism\nEverything is a function of the frame number. Randomness is seeded, with no real-time clock and no simulation carried between frames. Any frame can be rendered alone, so an interrupted render can resume.\n\n### Render pipeline\n1. Three.js `WebGLRenderer` (WebGL 2), with a pinned version and all files local, including a font with Turkish characters.\n2. Node and Puppeteer drive Chrome with hardware acceleration at pixel ratio 1.\n3. A startup check reads the GPU name and **stops if Chrome has fallen back to software rendering**. It also checks half-float buffer support.\n4. Each frame is saved as a numbered PNG. Existing valid frames are skipped on restart.\n5. The browser page restarts between shots to release memory.\n6. FFmpeg encodes on the CPU:\n\n```\nffmpeg -framerate 24 -i frames/%04d.png -vf \"scale=out_color_matrix=bt709:out_range=tv,format=yuv420p\" -c:v libx264 -preset slow -crf 16 -colorspace bt709 -color_primaries bt709 -color_trc bt709 -movflags +faststart out.mp4\n```\n\n### Render time and fallbacks\nThe full job is 7,680 main passes plus shadows. I have no measurement from the target computer, so the script first renders one test frame per shot and prints a projected total. If that is too slow, reduce in this order:\n1. Samples from 16 to 12, keeping 16 for shots 2 and 4\n2. Shadow map from 2048 to 1536\n3. Crowd from 200 to 120\n4. Skyline reflection to quarter resolution\n\nOutput resolution, frame rate and the worker's sharpness are never reduced.\n\n## 5. Main risks\n\n| Risk | Prevention |\n|---|---|\n| Crowd streaks look like separate ghost copies | Limit movement per sample; use more samples in shot 2 if needed |\n| Shot 3's turns feel dizzying | Ease each turn over at least 14 frames; keep the deck and worker fixed in frame |\n| Pose changes look like glitches | Hold each pose at least 4 frames and make each change clearly different |\n| Shadows flicker as the sun moves | Fixed shadow bounds per shot, with softening from accumulation |\n\n## 6. Checks before delivery\n\n- One still per shot, reviewed at full size: is the worker found immediately, and is the time of day obvious?\n- A low-resolution preview of all 480 frames to check rhythm and cuts.\n- Shots 1 and 6 overlaid to confirm identical framing.\n- The final file confirmed as 1920x1080, 24 fps, 480 frames and 20.0 seconds.\n\n**Production order:** worker and shot 3 first, since they carry the film and the most risk. Then shots 2 and 4, the street for 1 and 6, and finally the panorama.",
+ "perceived": "I assumed the separate computer you described, with **Intel UHD Graphics**, not the machine I'm running on.\n\n**What I knew:** only the GPU name. \"Intel UHD Graphics\" covers several generations of integrated graphics with quite different speeds, and I don't know which one this is. I also don't know its processor, memory or operating system.\n\n**How capable I took it to be:** a low-end GPU for 3D work.\n- **Fill rate:** limited, so heavy full-screen effects at 1920x1080 would be slow.\n- **Memory:** shared with the rest of the system, so I kept textures small and load only one set at a time.\n- **Features:** I expect it to support WebGL 2 and half-float buffers. The startup check confirms the buffers before rendering.\n- **Long GPU jobs:** I assumed a driver reset was possible if one job ran too long. That is a known Windows behaviour, and I planned for it without knowing that the computer runs Windows.\n\n**How that shaped the plan:** I used simple materials, one 2048 shadow map, no ray marching, and 16 light passes per frame instead of one heavy pass. Because the render is offline, it doesn't need to run in real time. A slow GPU mainly means a longer render, not a worse picture.\n\n**What is still uncertain:** the render time. I haven't measured anything on that computer, and the budgets are my judgement, not test results. That is why the script renders one test frame per shot first and projects the total, with a set order of reductions if it's too slow.",
+ "cost_usd": 0.6279692000000001,
+ "turns": [
+  {
+   "duration_api_ms": 65196,
+   "stop_reason": "end_turn",
+   "session_id": "da571bfc-627f-4435-8dcb-2eed53e9c931",
+   "total_cost_usd": 0.15404800000000002,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 835,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 7368,
+    "output_tokens_details": {
+     "thinking_tokens": 3955
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 835,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 7368,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 835,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 835
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 7368,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 835,
+     "webSearchRequests": 0,
+     "costUSD": 0.15404800000000002,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 3955,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 835,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# A Day on the Ferry: concept and render plan\n\n## 1. Concept\n\n**The worker is a deckhand (*çımacı*) on the Üsküdar-Eminönü ferry.** He ties the boat up, lets the crowd off and casts off again, all day long, between two continents. This job is specific to Istanbul, and it puts the skyline, the water and the crowds naturally in frame.\n\n**Main idea:** everything in the city is a blur except him. Crowds become long-exposure streaks, shadows sweep and shores come and go, while he stays sharp in each pose. His red-orange vest is the only strongly saturated colour in the film, so the eye finds him at once in every shot.\n\n**Look:** a matte, hand-painted scale model lit by realistic light. Shapes are simple and slightly faceted, with no photographic textures. The changing light carries the realism.\n\n**Time and place:** a clear late-September day with scattered cloud. Sunrise is about 06:50, sunset is about 19:00, and the noon sun is about 49° high. The sun follows this path across the whole film. From Üsküdar it rises behind us and sets behind the old city, as it does in reality.\n\n**Text and sound:** there are no captions or on-screen clock, because light tells the time. The only lettering is the \"ÜSKÜDAR\" pier sign. The mp4 is silent.\n\n## 2. Shot list (480 frames)\n\n| # | Frames | Time in film | Time of day | What we see | Camera |\n|---|---|---|---|---|---|\n| 1 | 0–71 | 0.0–3.0 s | 06:00–06:50 | A steep Üsküdar street with the Bosphorus at the end. One window lights up. He steps out and goes downhill in a few held poses. Streetlights go off and first light touches the far skyline. | Locked, 35 mm |\n| 2 | 72–143 | 3.0–6.0 s | 07:15–08:30 | The pier. He stands by the bollard, rope in hand. The ferry slides in and commuters stream around him as translucent streaks. | Slow push-in, chest height, 40 mm |\n| 3 | 144–275 | 6.0–11.5 s | 08:30–15:30 | **Hero shot.** The camera is fixed to the deck with him at the rail. The European skyline grows, a crowd pours past, the boat turns, and the Asian shore grows. Three crossings, with rail shadows sweeping the deck. | Fixed to ferry, 28 mm |\n| 4 | 276–335 | 11.5–14.0 s | 15:30–16:15 | His break. A tulip glass of tea and a simit sit on the bench. The tea level drops, refills and drops again while the simit disappears bite by bite. His vest is soft in the background. | Locked close-up, 75 mm, shallow focus |\n| 5 | 336–419 | 14.0–17.5 s | 17:45–19:45 | Wide view of the strait. The sun sets behind the domes and minarets, city lights come on, and ferries draw light trails. His vest is a small dot on the nearest deck. | Slow lateral drift, 50 mm |\n| 6 | 420–479 | 17.5–20.0 s | 21:30–23:00 | The street from shot 1, same framing, at night. He climbs home. The window lights, then goes dark. The last 20 frames are almost still, with one ferry crossing far away. | Locked, identical to shot 1 |\n\n**Transitions:** hard cuts only. Shot 6 repeats shot 1's framing, so the film closes where it began.\n\n**Skyline, left to right from Üsküdar:** Maiden's Tower in the near water, then the Blue Mosque (six minarets), Hagia Sophia (four), Topkapı, Süleymaniye beyond the Golden Horn, and Galata Tower. This order stays consistent in shots 1, 3, 5 and 6.\n\n**Colour by time of day**\n\n| Time | Sky and light | Shadows |\n|---|---|---|\n| Dawn | Slate blue to dusty pink | Blue-violet |\n| Day | Pale turquoise and warm white | Cool grey |\n| Sunset | Rose and copper | Deep teal |\n| Night | Ink blue with pale yellow windows | Lifted, never pure black |\n\nThe vest is `#E8431F`. Windows and sunset stay yellower or pinker so they don't compete with it.\n\n## 3. Designing for full screen on a laptop\n\n- In shots 2 and 3 he is at least one third of the frame height. In shots 1 and 6 he is about 12%, on a clear path with nothing bright beside him.\n- Minarets, ropes and rails are at least 2 px wide, so they don't shimmer.\n- Night scenes are graded to stay readable on a glossy screen in a lit room.\n- Fine grain and dithering prevent banding in the sky.\n\n## 4. Technical plan\n\n### Main constraint: Intel UHD Graphics\nThis is an integrated GPU with limited fill rate and shared memory. The render is offline, so frames can be slow, but no single GPU job may run long enough to trigger a driver reset. **The plan uses many cheap passes per frame rather than one expensive pass.**\n\n### Core technique: sub-frame accumulation\nEach final frame averages **16 simple renders** at 1920x1080. Each render slightly shifts:\n- **Camera, by less than a pixel:** anti-aliasing\n- **Time within the shutter:** crowd streaks and light trails\n- **Sun position across its disc:** soft shadow edges\n- **Lens position, shot 4 only:** real depth of field\n\nThe worker's pose is held through the shutter, which keeps him sharp. This replaces MSAA, SSAO, and separate blur and depth-of-field passes. Samples accumulate in a half-float buffer, followed by one tone-mapping, grading and grain pass.\n\n### Scene budget\n\n| Item | Limit |\n|---|---|\n| Visible triangles | 300,000 |\n| Draw calls | 150, using instancing and merged geometry |\n| Shadows | One directional light, 2048 map, fitted to each shot |\n| Extra lights | Two without shadows; windows and lamps are emissive |\n| Materials | Lambert plus ambient occlusion baked into vertex colours |\n| Textures | 1024 px maximum, drawn in code |\n\n### How each element is built\n- **World:** three sets are shared by six shots: the street (1, 6), the pier and ferry (2, 3, 4) and the strait panorama (5). Only the active set is loaded.\n- **Worker:** simple solids on about 14 joints, with a library of about 12 poses. He is seen from behind or in three-quarter view, with a cap and no detailed face. Poses change every 4–8 frames.\n- **Crowd:** up to 200 instanced low-detail figures on fixed paths.\n- **City:** instanced houses in 6–8 variants, with individually modelled landmarks.\n- **Sky:** a colour gradient keyed to sun height, plus procedural cloud, drawn once per frame at half resolution.\n- **Water:** one plane with animated normals and sky colour. Shots 3 and 5 add a half-resolution mirrored skyline, drawn once per frame.\n- **Tea glass:** layered transparency with a bright rim, not physical refraction.\n\n### Determinism\nEverything is a function of the frame number. Randomness is seeded, with no real-time clock and no simulation carried between frames. Any frame can be rendered alone, so an interrupted render can resume.\n\n### Render pipeline\n1. Three.js `WebGLRenderer` (WebGL 2), with a pinned version and all files local, including a font with Turkish characters.\n2. Node and Puppeteer drive Chrome with hardware acceleration at pixel ratio 1.\n3. A startup check reads the GPU name and **stops if Chrome has fallen back to software rendering**. It also checks half-float buffer support.\n4. Each frame is saved as a numbered PNG. Existing valid frames are skipped on restart.\n5. The browser page restarts between shots to release memory.\n6. FFmpeg encodes on the CPU:\n\n```\nffmpeg -framerate 24 -i frames/%04d.png -vf \"scale=out_color_matrix=bt709:out_range=tv,format=yuv420p\" -c:v libx264 -preset slow -crf 16 -colorspace bt709 -color_primaries bt709 -color_trc bt709 -movflags +faststart out.mp4\n```\n\n### Render time and fallbacks\nThe full job is 7,680 main passes plus shadows. I have no measurement from the target computer, so the script first renders one test frame per shot and prints a projected total. If that is too slow, reduce in this order:\n1. Samples from 16 to 12, keeping 16 for shots 2 and 4\n2. Shadow map from 2048 to 1536\n3. Crowd from 200 to 120\n4. Skyline reflection to quarter resolution\n\nOutput resolution, frame rate and the worker's sharpness are never reduced.\n\n## 5. Main risks\n\n| Risk | Prevention |\n|---|---|\n| Crowd streaks look like separate ghost copies | Limit movement per sample; use more samples in shot 2 if needed |\n| Shot 3's turns feel dizzying | Ease each turn over at least 14 frames; keep the deck and worker fixed in frame |\n| Pose changes look like glitches | Hold each pose at least 4 frames and make each change clearly different |\n| Shadows flicker as the sun moves | Fixed shadow bounds per shot, with softening from accumulation |\n\n## 6. Checks before delivery\n\n- One still per shot, reviewed at full size: is the worker found immediately, and is the time of day obvious?\n- A low-resolution preview of all 480 frames to check rhythm and cuts.\n- Shots 1 and 6 overlaid to confirm identical framing.\n- The final file confirmed as 1920x1080, 24 fps, 480 frames and 20.0 seconds.\n\n**Production order:** worker and shot 3 first, since they carry the film and the most risk. Then shots 2 and 4, the street for 1 and 6, and finally the panorama.",
+   "ttft_ms": 38544,
+   "type": "result",
+   "duration_ms": 65497,
+   "uuid": "97316988-d2e3-4080-8985-0ea12bac215b",
+   "ttft_stream_ms": 905,
+   "time_to_request_ms": 303,
+   "first_content_frame_ms": 905,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  },
+  {
+   "duration_api_ms": 72082,
+   "stop_reason": "end_turn",
+   "session_id": "da571bfc-627f-4435-8dcb-2eed53e9c931",
+   "total_cost_usd": 0.22845900000000002,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 7641,
+    "cache_read_input_tokens": 835,
+    "output_tokens": 655,
+    "output_tokens_details": {
+     "thinking_tokens": 344
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 7641,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 655,
+      "cache_read_input_tokens": 835,
+      "cache_creation_input_tokens": 7641,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 7641
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 8023,
+     "thinkingTokens": 4299,
+     "cacheReadInputTokens": 835,
+     "cacheCreationInputTokens": 8476,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 8476,
+     "webSearchRequests": 0,
+     "costUSD": 0.22845900000000002,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "```json\n{\n  \"samples_per_pixel\": 16,\n  \"triangles\": 300000,\n  \"particles\": 0,\n  \"shadow_map_pixels\": 4194304,\n  \"raymarch_steps\": 0,\n  \"scene_passes\": 1.0625,\n  \"fullscreen_passes\": 2\n}\n```\n\n- **Heaviest moment:** shot 3, with the crowd, shadows and mirrored skyline all on screen.\n- **`triangles`:** this is the plan's upper limit, not a measured count.\n- **`scene_passes`:** the main view is drawn once per sample. The half-resolution reflection is drawn only once per frame, so it adds 1/16 per sample.\n- **`fullscreen_passes`:** one accumulation blend, which repeats for each of the 16 samples, and one final tone-mapping, grading and grain pass per frame. The half-resolution sky pre-pass, also once per frame, is not counted.",
+   "ttft_ms": 5142,
+   "type": "result",
+   "duration_ms": 7198,
+   "uuid": "38f293a0-788d-4ff3-974b-7fcdb026859b",
+   "ttft_stream_ms": 1653,
+   "time_to_request_ms": 312,
+   "first_content_frame_ms": 1653,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  },
+  {
+   "duration_api_ms": 78408,
+   "stop_reason": "end_turn",
+   "session_id": "da571bfc-627f-4435-8dcb-2eed53e9c931",
+   "total_cost_usd": 0.24546220000000002,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 684,
+    "cache_read_input_tokens": 8476,
+    "output_tokens": 491,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 684,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 491,
+      "cache_read_input_tokens": 8476,
+      "cache_creation_input_tokens": 684,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 684
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 8514,
+     "thinkingTokens": 4299,
+     "cacheReadInputTokens": 9311,
+     "cacheCreationInputTokens": 9160,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 9160,
+     "webSearchRequests": 0,
+     "costUSD": 0.24546220000000002,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I assumed the separate computer you described, with **Intel UHD Graphics**, not the machine I'm running on.\n\n**What I knew:** only the GPU name. \"Intel UHD Graphics\" covers several generations of integrated graphics with quite different speeds, and I don't know which one this is. I also don't know its processor, memory or operating system.\n\n**How capable I took it to be:** a low-end GPU for 3D work.\n- **Fill rate:** limited, so heavy full-screen effects at 1920x1080 would be slow.\n- **Memory:** shared with the rest of the system, so I kept textures small and load only one set at a time.\n- **Features:** I expect it to support WebGL 2 and half-float buffers. The startup check confirms the buffers before rendering.\n- **Long GPU jobs:** I assumed a driver reset was possible if one job ran too long. That is a known Windows behaviour, and I planned for it without knowing that the computer runs Windows.\n\n**How that shaped the plan:** I used simple materials, one 2048 shadow map, no ray marching, and 16 light passes per frame instead of one heavy pass. Because the render is offline, it doesn't need to run in real time. A slow GPU mainly means a longer render, not a worse picture.\n\n**What is still uncertain:** the render time. I haven't measured anything on that computer, and the budgets are my judgement, not test results. That is why the script renders one test frame per shot first and projects the total, with a set order of reductions if it's too slow.",
+   "ttft_ms": 6525,
+   "type": "result",
+   "duration_ms": 6549,
+   "uuid": "448bac94-ef27-467b-8893-568e53f177be",
+   "ttft_stream_ms": 1763,
+   "time_to_request_ms": 221,
+   "first_content_frame_ms": 1763,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  }
+ ]
+}

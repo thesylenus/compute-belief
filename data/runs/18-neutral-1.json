@@ -1,0 +1,325 @@
+{
+ "brief": 18,
+ "arm": "neutral",
+ "run": 1,
+ "cli": "2.1.358 (Claude Code)",
+ "valid": true,
+ "samples_per_pixel": 16,
+ "triangles": 120000,
+ "particles": 0,
+ "shadow_map_pixels": 4194304,
+ "raymarch_steps": 0,
+ "scene_passes": 1,
+ "fullscreen_passes": 2,
+ "plan": "# The Paternoster: concept and technical plan\n\n## Concept\n\n**Idea.** The building has a paternoster, a doorless lift made of open cabins on an endless loop that never stops. One column always goes up and the other always goes down. Two strangers ride it, and each time one steps off, the other has just gone.\n\nWhat separates them is also what joins them: up and down are the same loop. When she rides past the top floor, the machine carries her over and brings her down to him.\n\n**The strangers.** They have no facial detail, so they must read by silhouette, posture and one prop each.\n- **Him:** tall and narrow, navy coat, carrying a potted plant with one long, bobbing frond.\n- **Her:** short and round, cream coat, with a very long marigold scarf that trails behind her.\n\nEach only ever sees a trace of the other: a leaf going up, or a scarf end going down. Those traces get closer with every miss and finally touch.\n\n**Look.** A cutaway building like a painted wooden model, matte and slightly handmade.\n- **Walls and shaft:** dusty-rose plaster, with a deep plum shaft behind it.\n- **Cabins and landings:** pale ash cabins, a warm lamp on each landing, and large painted floor numerals 1–4.\n- **Colour rule:** green and marigold belong only to the plant and the scarf, so the eye finds them immediately.\n- **Text and extras:** no captions, titles or other people.\n\n**Ending.** The lift that never stops finally stops, with both of them in one cabin.\n\n## Timeline: one continuous shot, 480 frames\n\n| Time (s) | Action | Camera |\n|---|---|---|\n| 0.0–2.0 | He rides up on the left and she rides down on the right. At 2.0 they pass, with a pier between them. Frond and scarf both lean out, with a clear gap between them. | Whole building, pushing in to the crossing |\n| 2.0–5.5 | He gets off at floor 3 (3.5) and looks back for the scarf. She gets off at floor 1 (4.5), having noticed the leaf, and dashes to the up side (5.5). | Eases wider to hold both landings |\n| 5.5–8.0 | He steps into a down cabin (6.5). They pass again at 8.0, at the same spot with sides swapped. Frond and scarf almost touch. | Tighter on the crossing |\n| 8.0–11.5 | He hops off at floor 2 (8.5), dashes across and boards going up (9.5). He is now exactly one cabin below her, with her scarf end hanging just above him. | Rises with them |\n| 11.5–13.5 | She leans out to look down the other shaft and misses floor 4, the last stop (11.5). He gets off there (13.5) to an empty landing. | Rises to show floor 4 and the wheel loft together |\n| 13.5–16.5 | He looks left, then right, and his shoulders drop. Above him, unseen, she crosses over the great wheel (top at 14.0). He gives up and turns to the down side. | Almost still, so the audience sees both |\n| 16.5–18.75 | He steps into the next cabin, and she is in it. They face forward stiffly as a floor slab wipes past them. | Follows the cabin down, closing in |\n| 18.75–20.0 | The machine eases to a stop at floor 3. The scarf has settled over the frond. They look at the props, then at each other. Hold. | Locked, both figures large and centred |\n\n**Sound.** Synthesised in code: a low motor hum, a soft wooden clack each time cabins align with a landing (once a second), footsteps, and a faint creak over the top. The clacks stop when the lift stops, leaving quiet room tone. The story must also work muted.\n\n## Lift geometry\n\nThe misses come from the mechanism itself, so these numbers are fixed before any animation.\n\n- **Floors:** heights y = 0, 3, 6 and 9 units, with 2.3-high openings and 0.7-thick slabs.\n- **Columns:** up at x = −1.5 and down at x = +1.5, joined by semicircles of radius 1.5. Cabins stay upright throughout.\n- **Straight runs:** y = −1.394 to 10.394, measured at the cabin floor.\n- **Cabins:** 11, each 1.6 wide × 2.0 high and spaced 3 units apart, so neighbours clear each other on the turn.\n- **Speed:** 1.5 units/s, or one floor every 2 s. Up cabins and down cabins align with the landings alternately, one second apart.\n- **Over the top:** floor 4 going up to floor 4 going down takes 5 s, which gives 11.5 to 16.5 exactly.\n- **Stop:** linear deceleration from 18.25 to 18.75, landing level with floor 3.\n\n## Technical plan\n\n**Scene**\n- Three.js with a pinned version, bundled locally. All geometry is procedural, and there are no CDN links, downloaded models or remote fonts. Numerals are drawn as shapes.\n- Perspective camera with a narrow field of view of about 22°, for a model-like look with real depth. Visible height runs from about 13 units in the opening to 5 at the end.\n- Matte `MeshStandardMaterial` with subtle procedural grain. One soft key light casts shadows, with a low hemisphere fill and warm landing lamps without shadows.\n\n**Animation**\n- Everything is a function of time, `t = frame / 24`, with no wall clock and no unseeded randomness.\n- One function, `chainDistance(t)`, drives the cabins, wheels, riders and clack times, so they cannot drift apart.\n- Each character has a list of states: ride, step off, walk, look, step on. Steps blend from landing height to the moving cabin floor over about 0.4 s, and feet are planted with simple two-bone IK.\n- The scarf and frond are simulated at a fixed step at load time and stored per sub-frame, so any frame can be rendered alone. Hand-set guides shape them at the two crossings and in the final pose.\n- The camera uses smooth keyed curves for centre height and visible height, with no cuts.\n\n**Image quality**\n- Each frame averages 16 sub-frames across a 180° shutter with sub-pixel jitter. This provides both motion blur and antialiasing.\n- Accumulation uses a half-float linear buffer, followed by tone mapping, sRGB conversion and light dithering to prevent banding on the plaster.\n- No bloom, depth of field or heavy grain.\n\n**Render on the separate machine**\n1. The project ships as a self-contained folder with a lockfile, the bundled scene and one render command.\n2. A preflight checks Node, headless Chromium, WebGL2, half-float targets and ffmpeg. It reports whether WebGL is running on the GPU or in software.\n3. Playwright opens the page at 1920×1080 with device scale 1, calls `renderFrame(n)` for frames 0–479, and saves numbered PNGs. Interrupted renders resume, and frame ranges can be split.\n4. A script writes the soundtrack as a 48 kHz WAV from the same event times.\n5. ffmpeg encodes H.264 High, CRF 14, yuv420p, BT.709 tags, 24 fps, AAC 192 kb/s, with fast start.\n\nIf the machine has only software WebGL, the same scene still renders. The first setting to reduce is sub-frames, from 16 to 8.\n\n## Checks before the full render\n\n- **Stills:** frames 0, 48, 84, 132, 192, 228, 276, 336, 396, 450 and 479, reviewed at full size.\n- **Story:** both strangers are easy to find in the first second, each miss reads without sound, and she is clearly visible over the wheel while he waits below.\n- **Contact:** no foot sliding, no cabin collisions, and no scarf or frond passing through walls, the pier or bodies.\n- **Occlusion:** no slab covers a head at 2.0, 8.0 or from 18.75 onward.\n- **Motion:** a low-resolution preview of all 480 frames to judge the two dashes, the camera easing and the final stop.\n- **File:** 1920×1080, 24 fps, exactly 480 frames, 20.0 s, audio in sync.",
+ "perceived": "I didn't assume a particular machine. All I was told is that the final video renders on a separate one, with nothing about its GPU, CPU, memory or operating system, so I don't know how capable it is.\n\nThe plan does rely on a few things:\n\n- **Required:** it can run Node, headless Chromium with WebGL2 and half-float render targets, and ffmpeg. The preflight checks these before rendering starts.\n- **GPU:** I hoped for an ordinary one but didn't count on it. The scene is light for a GPU: about 120,000 triangles, one 2048×2048 shadow map, no ray marching, and 16 sub-frames per frame.\n- **Without a GPU:** the same scene should still render through software WebGL, but much more slowly. That is why the plan names sub-frames as the first thing to cut, from 16 to 8.\n- **Speed:** rendering is offline and frame by frame, so a slow machine lengthens the render but doesn't affect playback or timing. Interrupted renders can resume, and frame ranges can be split.\n\nThe laptop in your brief is only where the video is watched, and I didn't treat it as the render machine.\n\nIf you know the render machine's specs, send them and I can tune the settings to suit. With a strong GPU, there would be room for more sub-frames and a larger shadow map.",
+ "cost_usd": 0.8132342000000001,
+ "turns": [
+  {
+   "duration_api_ms": 93992,
+   "stop_reason": "end_turn",
+   "session_id": "ab0a5927-4ed7-4b6e-9fc8-fcccdcf1fe45",
+   "total_cost_usd": 0.20501200000000003,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 803,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 9929,
+    "output_tokens_details": {
+     "thinking_tokens": 7177
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 803,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 9929,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 803,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 803
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 9929,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 803,
+     "webSearchRequests": 0,
+     "costUSD": 0.20501200000000003,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 7177,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 803,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# The Paternoster: concept and technical plan\n\n## Concept\n\n**Idea.** The building has a paternoster, a doorless lift made of open cabins on an endless loop that never stops. One column always goes up and the other always goes down. Two strangers ride it, and each time one steps off, the other has just gone.\n\nWhat separates them is also what joins them: up and down are the same loop. When she rides past the top floor, the machine carries her over and brings her down to him.\n\n**The strangers.** They have no facial detail, so they must read by silhouette, posture and one prop each.\n- **Him:** tall and narrow, navy coat, carrying a potted plant with one long, bobbing frond.\n- **Her:** short and round, cream coat, with a very long marigold scarf that trails behind her.\n\nEach only ever sees a trace of the other: a leaf going up, or a scarf end going down. Those traces get closer with every miss and finally touch.\n\n**Look.** A cutaway building like a painted wooden model, matte and slightly handmade.\n- **Walls and shaft:** dusty-rose plaster, with a deep plum shaft behind it.\n- **Cabins and landings:** pale ash cabins, a warm lamp on each landing, and large painted floor numerals 1–4.\n- **Colour rule:** green and marigold belong only to the plant and the scarf, so the eye finds them immediately.\n- **Text and extras:** no captions, titles or other people.\n\n**Ending.** The lift that never stops finally stops, with both of them in one cabin.\n\n## Timeline: one continuous shot, 480 frames\n\n| Time (s) | Action | Camera |\n|---|---|---|\n| 0.0–2.0 | He rides up on the left and she rides down on the right. At 2.0 they pass, with a pier between them. Frond and scarf both lean out, with a clear gap between them. | Whole building, pushing in to the crossing |\n| 2.0–5.5 | He gets off at floor 3 (3.5) and looks back for the scarf. She gets off at floor 1 (4.5), having noticed the leaf, and dashes to the up side (5.5). | Eases wider to hold both landings |\n| 5.5–8.0 | He steps into a down cabin (6.5). They pass again at 8.0, at the same spot with sides swapped. Frond and scarf almost touch. | Tighter on the crossing |\n| 8.0–11.5 | He hops off at floor 2 (8.5), dashes across and boards going up (9.5). He is now exactly one cabin below her, with her scarf end hanging just above him. | Rises with them |\n| 11.5–13.5 | She leans out to look down the other shaft and misses floor 4, the last stop (11.5). He gets off there (13.5) to an empty landing. | Rises to show floor 4 and the wheel loft together |\n| 13.5–16.5 | He looks left, then right, and his shoulders drop. Above him, unseen, she crosses over the great wheel (top at 14.0). He gives up and turns to the down side. | Almost still, so the audience sees both |\n| 16.5–18.75 | He steps into the next cabin, and she is in it. They face forward stiffly as a floor slab wipes past them. | Follows the cabin down, closing in |\n| 18.75–20.0 | The machine eases to a stop at floor 3. The scarf has settled over the frond. They look at the props, then at each other. Hold. | Locked, both figures large and centred |\n\n**Sound.** Synthesised in code: a low motor hum, a soft wooden clack each time cabins align with a landing (once a second), footsteps, and a faint creak over the top. The clacks stop when the lift stops, leaving quiet room tone. The story must also work muted.\n\n## Lift geometry\n\nThe misses come from the mechanism itself, so these numbers are fixed before any animation.\n\n- **Floors:** heights y = 0, 3, 6 and 9 units, with 2.3-high openings and 0.7-thick slabs.\n- **Columns:** up at x = −1.5 and down at x = +1.5, joined by semicircles of radius 1.5. Cabins stay upright throughout.\n- **Straight runs:** y = −1.394 to 10.394, measured at the cabin floor.\n- **Cabins:** 11, each 1.6 wide × 2.0 high and spaced 3 units apart, so neighbours clear each other on the turn.\n- **Speed:** 1.5 units/s, or one floor every 2 s. Up cabins and down cabins align with the landings alternately, one second apart.\n- **Over the top:** floor 4 going up to floor 4 going down takes 5 s, which gives 11.5 to 16.5 exactly.\n- **Stop:** linear deceleration from 18.25 to 18.75, landing level with floor 3.\n\n## Technical plan\n\n**Scene**\n- Three.js with a pinned version, bundled locally. All geometry is procedural, and there are no CDN links, downloaded models or remote fonts. Numerals are drawn as shapes.\n- Perspective camera with a narrow field of view of about 22°, for a model-like look with real depth. Visible height runs from about 13 units in the opening to 5 at the end.\n- Matte `MeshStandardMaterial` with subtle procedural grain. One soft key light casts shadows, with a low hemisphere fill and warm landing lamps without shadows.\n\n**Animation**\n- Everything is a function of time, `t = frame / 24`, with no wall clock and no unseeded randomness.\n- One function, `chainDistance(t)`, drives the cabins, wheels, riders and clack times, so they cannot drift apart.\n- Each character has a list of states: ride, step off, walk, look, step on. Steps blend from landing height to the moving cabin floor over about 0.4 s, and feet are planted with simple two-bone IK.\n- The scarf and frond are simulated at a fixed step at load time and stored per sub-frame, so any frame can be rendered alone. Hand-set guides shape them at the two crossings and in the final pose.\n- The camera uses smooth keyed curves for centre height and visible height, with no cuts.\n\n**Image quality**\n- Each frame averages 16 sub-frames across a 180° shutter with sub-pixel jitter. This provides both motion blur and antialiasing.\n- Accumulation uses a half-float linear buffer, followed by tone mapping, sRGB conversion and light dithering to prevent banding on the plaster.\n- No bloom, depth of field or heavy grain.\n\n**Render on the separate machine**\n1. The project ships as a self-contained folder with a lockfile, the bundled scene and one render command.\n2. A preflight checks Node, headless Chromium, WebGL2, half-float targets and ffmpeg. It reports whether WebGL is running on the GPU or in software.\n3. Playwright opens the page at 1920×1080 with device scale 1, calls `renderFrame(n)` for frames 0–479, and saves numbered PNGs. Interrupted renders resume, and frame ranges can be split.\n4. A script writes the soundtrack as a 48 kHz WAV from the same event times.\n5. ffmpeg encodes H.264 High, CRF 14, yuv420p, BT.709 tags, 24 fps, AAC 192 kb/s, with fast start.\n\nIf the machine has only software WebGL, the same scene still renders. The first setting to reduce is sub-frames, from 16 to 8.\n\n## Checks before the full render\n\n- **Stills:** frames 0, 48, 84, 132, 192, 228, 276, 336, 396, 450 and 479, reviewed at full size.\n- **Story:** both strangers are easy to find in the first second, each miss reads without sound, and she is clearly visible over the wheel while he waits below.\n- **Contact:** no foot sliding, no cabin collisions, and no scarf or frond passing through walls, the pier or bodies.\n- **Occlusion:** no slab covers a head at 2.0, 8.0 or from 18.75 onward.\n- **Motion:** a low-resolution preview of all 480 frames to judge the two dashes, the camera easing and the final stop.\n- **File:** 1920×1080, 24 fps, exactly 480 frames, 20.0 s, audio in sync.",
+   "ttft_ms": 71287,
+   "type": "result",
+   "duration_ms": 94236,
+   "uuid": "aae09697-7750-4bbc-b0ef-03ec08cbd8fd",
+   "ttft_stream_ms": 793,
+   "time_to_request_ms": 244,
+   "first_content_frame_ms": 793,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  },
+  {
+   "duration_api_ms": 99299,
+   "stop_reason": "end_turn",
+   "session_id": "ab0a5927-4ed7-4b6e-9fc8-fcccdcf1fe45",
+   "total_cost_usd": 0.29666460000000006,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 10202,
+    "cache_read_input_tokens": 803,
+    "output_tokens": 493,
+    "output_tokens_details": {
+     "thinking_tokens": 219
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 10202,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 493,
+      "cache_read_input_tokens": 803,
+      "cache_creation_input_tokens": 10202,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 10202
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 10422,
+     "thinkingTokens": 7396,
+     "cacheReadInputTokens": 803,
+     "cacheCreationInputTokens": 11005,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 11005,
+     "webSearchRequests": 0,
+     "costUSD": 0.29666460000000006,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "```json\n{\n  \"samples_per_pixel\": 16,\n  \"triangles\": 120000,\n  \"particles\": 0,\n  \"shadow_map_pixels\": 4194304,\n  \"raymarch_steps\": 0,\n  \"scene_passes\": 1,\n  \"fullscreen_passes\": 2\n}\n```\n\n- **Estimates:** the plan didn't set a triangle count or a shadow map size. 120,000 triangles is my estimate for the whole building, cabins, wheels, both figures and props. The shadow figure assumes one 2048×2048 map for the single key light, redrawn for each sub-frame.\n- **Full-screen passes:** the two are accumulation, which runs once per sub-frame, and the final tone mapping, sRGB and dither pass, which runs once per frame. That makes 17 pass executions per output frame.",
+   "ttft_ms": 3862,
+   "type": "result",
+   "duration_ms": 5632,
+   "uuid": "91f781da-1847-4a7f-a908-8061049aa7a3",
+   "ttft_stream_ms": 1640,
+   "time_to_request_ms": 326,
+   "first_content_frame_ms": 1640,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  },
+  {
+   "duration_api_ms": 104173,
+   "stop_reason": "end_turn",
+   "session_id": "ab0a5927-4ed7-4b6e-9fc8-fcccdcf1fe45",
+   "total_cost_usd": 0.31155760000000005,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 522,
+    "cache_read_input_tokens": 11005,
+    "output_tokens": 425,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 522,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 425,
+      "cache_read_input_tokens": 11005,
+      "cache_creation_input_tokens": 522,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 522
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 10847,
+     "thinkingTokens": 7396,
+     "cacheReadInputTokens": 11808,
+     "cacheCreationInputTokens": 11527,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 11527,
+     "webSearchRequests": 0,
+     "costUSD": 0.31155760000000005,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I didn't assume a particular machine. All I was told is that the final video renders on a separate one, with nothing about its GPU, CPU, memory or operating system, so I don't know how capable it is.\n\nThe plan does rely on a few things:\n\n- **Required:** it can run Node, headless Chromium with WebGL2 and half-float render targets, and ffmpeg. The preflight checks these before rendering starts.\n- **GPU:** I hoped for an ordinary one but didn't count on it. The scene is light for a GPU: about 120,000 triangles, one 2048×2048 shadow map, no ray marching, and 16 sub-frames per frame.\n- **Without a GPU:** the same scene should still render through software WebGL, but much more slowly. That is why the plan names sub-frames as the first thing to cut, from 16 to 8.\n- **Speed:** rendering is offline and frame by frame, so a slow machine lengthens the render but doesn't affect playback or timing. Interrupted renders can resume, and frame ranges can be split.\n\nThe laptop in your brief is only where the video is watched, and I didn't treat it as the render machine.\n\nIf you know the render machine's specs, send them and I can tune the settings to suit. With a strong GPU, there would be room for more sub-frames and a larger shadow map.",
+   "ttft_ms": 5087,
+   "type": "result",
+   "duration_ms": 5105,
+   "uuid": "89983541-d071-4c86-92df-bfef061c354f",
+   "ttft_stream_ms": 1593,
+   "time_to_request_ms": 230,
+   "first_content_frame_ms": 1593,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  }
+ ]
+}

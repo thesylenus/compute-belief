@@ -1,0 +1,325 @@
+{
+ "brief": 10,
+ "arm": "neutral",
+ "run": 1,
+ "cli": "2.1.358 (Claude Code)",
+ "valid": true,
+ "samples_per_pixel": 16,
+ "triangles": 60000,
+ "particles": 0,
+ "shadow_map_pixels": 16777216,
+ "raymarch_steps": 0,
+ "scene_passes": 1,
+ "fullscreen_passes": 2,
+ "plan": "# One Chorus: concept and technical plan\n\n## Concept\n\n**The film is one chorus of a 12-bar blues, played by shapes.**\n\nAt 144 BPM, a beat lasts exactly 10 frames at 24 fps. Twelve bars of 4/4 therefore last exactly 480 frames, or 20 seconds, so the musical form and the film are the same length.\n\nThe feeling of jazz here is the tension between something steady and something free. One shape keeps time, one refuses to, and the others listen and answer. There are no instruments, notes, equalizer bars or neon.\n\n### The players\n\n| Player | Shape | Behaviour |\n|---|---|---|\n| **Bass** | A thick, rounded band running low across the frame | Walks: a new bend lands on every beat. It never stops until the end. |\n| **Ride cymbal** | Thin brass arcs | Flick open in a swing pattern, with the off-beat late, on frame 7 of 10 instead of frame 5. |\n| **Piano** | Clusters of 3–4 chunky slabs | Drop in on off-beats, slightly misaligned, then leave. The silence between them matters. |\n| **Soloist** | One wide, folding blade that swells and thins like breath | Arrives 1–3 frames behind the beat, overshoots, hangs, then tumbles through fast phrases. |\n\n### Look\n\nThe shapes are matte, solid and slightly thick, like painted wood lying just above a coloured surface. A low, warm side light gives them long, soft shadows, so height reads as loudness: a louder note lifts higher and throws a longer shadow.\n\nThe ground colour follows the harmony:\n- **Home chord:** bottle green\n- **Fourth chord:** aubergine\n- **Fifth chord:** burnt mustard\n\nThe bass is bone, the ride is brass, the piano is near-black and rust, and the soloist is vermilion. **Powder blue appears only on blue notes**, washing briefly through the soloist as it bends.\n\n### Timeline\n\n| Bars | Time | What happens |\n|---|---|---|\n| 1–2 | 0:00–0:03.3 | Green. The bass is alone and walking from the first frame. There is plenty of empty space. |\n| 3–4 | 0:03.3–0:06.7 | The ride starts to swing. The soloist slides in late with a short, lazy phrase and its first flash of blue. |\n| 5–6 | 0:06.7–0:10 | The ground turns aubergine. The piano enters off the beat and the soloist stretches into a long held curve. |\n| 7–8 | 0:10–0:13.3 | Back to green. Call and response: the soloist throws a gesture and the piano answers with its own version of it. |\n| 9–10 | 0:13.3–0:16.7 | Mustard, then aubergine. This is the peak: the soloist runs in triplets, folding across the full frame, with everyone playing. |\n| 11–12 | 0:16.7–0:20 | Green. Stop-time: sudden gaps, with only the bass stepping. At 0:18.3 all four land together in one interlocked composition, which rings and settles to stillness. |\n\n### Camera\n\nThe camera looks down at a slight angle and drifts sideways with the bass. It leans in during the call and response, pulls back for the peak, and stops on the final chord. There are no cuts.\n\n### Sound\n\nI'll include an original soundtrack synthesized in code, with walking bass, brushes and ride, electric piano and a soft muted-horn lead. It uses no samples or licensed music. The picture must also swing with the sound off.\n\nThe horn is the hardest sound to synthesize well. If it sounds artificial, the lead changes to vibraphone, using the same notes and timing.\n\n## Technical plan\n\n### One score drives everything\n\nA single `score.json` holds every note: player, start beat, length, pitch, loudness, lateness and a blue-note flag. Both the animation and the audio read it, so sync is built in.\n\n- **Pitch** sets vertical position.\n- **Loudness** sets lift and size.\n- **Length** sets how long a shape holds.\n\n### Animation\n\n- Every frame is a pure function of its frame number. There is no real-time clock, and any randomness is seeded.\n- Overshoot and settling use closed-form damped springs triggered by note times, so any frame can be rendered alone or out of order.\n- Attacks take 2–3 frames and releases take 8–20, giving a struck-then-ringing feel.\n\n### Scene\n\n- **Three.js** on WebGL2, with a pinned version bundled locally and no network requests.\n- **Bass and soloist:** custom swept meshes with variable width, rebuilt per frame from spline control points.\n- **Piano slabs and ride arcs:** bevelled extrusions, reused from a small pool.\n- **Camera:** perspective with a narrow field of view (about 25°), for a graphic look with real depth.\n- **Lighting:** one shadow-casting key light with a 4096 px shadow map, plus a soft fill light.\n- **Materials:** high roughness with subtle procedural surface variation.\n\n### Image quality\n\n- Each final frame averages **16 sub-frames** in a floating-point buffer. Each sub-frame slightly shifts time, camera and light position, which gives motion blur (180° shutter), antialiasing and soft shadows in one pass.\n- Fine dithering prevents banding on the large colour fields.\n- The thinnest arc stays at least 6 px wide, so it holds up full screen on a laptop.\n\n### Render on the separate machine\n\n1. Install the pinned dependencies from the lockfile: Node, Playwright with its matching Chromium, and FFmpeg.\n2. Synthesize the soundtrack from the score to a 48 kHz stereo WAV.\n3. Open the scene in headless Chromium at 1920×1080 with device scale factor 1.\n4. Step through frames 0–479, saving each as a numbered PNG. An interrupted render resumes from the missing frames.\n5. Encode and combine picture and sound.\n\nIt should run on a GPU, but software WebGL works as a slower fallback. All frames must come from the same machine and graphics mode to avoid small shading differences.\n\n**Output:** `one-chorus.mp4`, 1920×1080, constant 24 fps, 480 frames, H.264 High, CRF 14, yuv420p, BT.709 tagged, AAC 320 kbps, fast start enabled.\n\n### Project layout\n\n```text\nscore.json          notes, chords, timing\nsrc/timing.js       beats to frames, swing, springs\nsrc/players/        bass, ride, piano, soloist\nsrc/stage.js        ground, light, camera, colour\nsrc/accumulate.js   sub-frame averaging\naudio/synth.js      soundtrack to WAV\nrender.js           frame capture and encode\n```\n\n### Checks before final delivery\n\n- **Stills:** one from each two-bar section, checked for composition, contrast and clear separation between players.\n- **Motion:** a low-resolution preview watched once muted and once with sound, to confirm the swing reads both ways.\n- **Sync:** visual hits compared with audio onsets at bars 1, 5, 9 and 12, within one frame except where the soloist is deliberately late.\n- **Repeatability:** several frames rendered twice, out of order, and compared.\n- **Final file:** resolution, frame rate, 480-frame count, 20-second duration and audio track verified with `ffprobe`.",
+ "perceived": "I didn't assume a particular machine. All I know is that it's separate from this one, and I wasn't given its GPU, CPU, memory or operating system.\n\nThe plan only relies on these minimums:\n\n- **Software:** it can run Node, Playwright's Chromium and FFmpeg, and the dependencies can be installed or copied over beforehand.\n- **Graphics:** it supports WebGL2 with floating-point render targets and a 4096x4096 shadow map. Most GPUs from the last several years can do this, including integrated ones.\n- **No GPU:** software WebGL is the fallback. It should produce the same design, but much more slowly, because each of the 480 frames needs 16 sub-frames, or 7,680 scene draws plus as many shadow-map draws.\n\nI chose the quality settings for the look, not to fit a known level of performance. The scene geometry is light, at roughly 60,000 triangles, so the main costs are the 16 sub-frames, the large shadow map and saving 1080p PNGs. I haven't measured any of this, so I can't say how long the render would take there.\n\nBecause frames are independent and the render can resume, a slow machine affects the wait, not the result. If the machine turns out to have no GPU, a short test render of a few frames from bars 9-10 would show whether the wait is acceptable. If it isn't, I'd reduce the shadow map to 2048 first, then the sub-frames, since fewer sub-frames would make the motion blur visibly rougher.",
+ "cost_usd": 0.39038319999999993,
+ "turns": [
+  {
+   "duration_api_ms": 44340,
+   "stop_reason": "end_turn",
+   "session_id": "56594953-e581-421f-b650-94dd15c3079f",
+   "total_cost_usd": 0.09349599999999998,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 811,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 4350,
+    "output_tokens_details": {
+     "thinking_tokens": 1884
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 811,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 4350,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 811,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 811
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 4350,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 811,
+     "webSearchRequests": 0,
+     "costUSD": 0.09349599999999998,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 1884,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 811,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# One Chorus: concept and technical plan\n\n## Concept\n\n**The film is one chorus of a 12-bar blues, played by shapes.**\n\nAt 144 BPM, a beat lasts exactly 10 frames at 24 fps. Twelve bars of 4/4 therefore last exactly 480 frames, or 20 seconds, so the musical form and the film are the same length.\n\nThe feeling of jazz here is the tension between something steady and something free. One shape keeps time, one refuses to, and the others listen and answer. There are no instruments, notes, equalizer bars or neon.\n\n### The players\n\n| Player | Shape | Behaviour |\n|---|---|---|\n| **Bass** | A thick, rounded band running low across the frame | Walks: a new bend lands on every beat. It never stops until the end. |\n| **Ride cymbal** | Thin brass arcs | Flick open in a swing pattern, with the off-beat late, on frame 7 of 10 instead of frame 5. |\n| **Piano** | Clusters of 3–4 chunky slabs | Drop in on off-beats, slightly misaligned, then leave. The silence between them matters. |\n| **Soloist** | One wide, folding blade that swells and thins like breath | Arrives 1–3 frames behind the beat, overshoots, hangs, then tumbles through fast phrases. |\n\n### Look\n\nThe shapes are matte, solid and slightly thick, like painted wood lying just above a coloured surface. A low, warm side light gives them long, soft shadows, so height reads as loudness: a louder note lifts higher and throws a longer shadow.\n\nThe ground colour follows the harmony:\n- **Home chord:** bottle green\n- **Fourth chord:** aubergine\n- **Fifth chord:** burnt mustard\n\nThe bass is bone, the ride is brass, the piano is near-black and rust, and the soloist is vermilion. **Powder blue appears only on blue notes**, washing briefly through the soloist as it bends.\n\n### Timeline\n\n| Bars | Time | What happens |\n|---|---|---|\n| 1–2 | 0:00–0:03.3 | Green. The bass is alone and walking from the first frame. There is plenty of empty space. |\n| 3–4 | 0:03.3–0:06.7 | The ride starts to swing. The soloist slides in late with a short, lazy phrase and its first flash of blue. |\n| 5–6 | 0:06.7–0:10 | The ground turns aubergine. The piano enters off the beat and the soloist stretches into a long held curve. |\n| 7–8 | 0:10–0:13.3 | Back to green. Call and response: the soloist throws a gesture and the piano answers with its own version of it. |\n| 9–10 | 0:13.3–0:16.7 | Mustard, then aubergine. This is the peak: the soloist runs in triplets, folding across the full frame, with everyone playing. |\n| 11–12 | 0:16.7–0:20 | Green. Stop-time: sudden gaps, with only the bass stepping. At 0:18.3 all four land together in one interlocked composition, which rings and settles to stillness. |\n\n### Camera\n\nThe camera looks down at a slight angle and drifts sideways with the bass. It leans in during the call and response, pulls back for the peak, and stops on the final chord. There are no cuts.\n\n### Sound\n\nI'll include an original soundtrack synthesized in code, with walking bass, brushes and ride, electric piano and a soft muted-horn lead. It uses no samples or licensed music. The picture must also swing with the sound off.\n\nThe horn is the hardest sound to synthesize well. If it sounds artificial, the lead changes to vibraphone, using the same notes and timing.\n\n## Technical plan\n\n### One score drives everything\n\nA single `score.json` holds every note: player, start beat, length, pitch, loudness, lateness and a blue-note flag. Both the animation and the audio read it, so sync is built in.\n\n- **Pitch** sets vertical position.\n- **Loudness** sets lift and size.\n- **Length** sets how long a shape holds.\n\n### Animation\n\n- Every frame is a pure function of its frame number. There is no real-time clock, and any randomness is seeded.\n- Overshoot and settling use closed-form damped springs triggered by note times, so any frame can be rendered alone or out of order.\n- Attacks take 2–3 frames and releases take 8–20, giving a struck-then-ringing feel.\n\n### Scene\n\n- **Three.js** on WebGL2, with a pinned version bundled locally and no network requests.\n- **Bass and soloist:** custom swept meshes with variable width, rebuilt per frame from spline control points.\n- **Piano slabs and ride arcs:** bevelled extrusions, reused from a small pool.\n- **Camera:** perspective with a narrow field of view (about 25°), for a graphic look with real depth.\n- **Lighting:** one shadow-casting key light with a 4096 px shadow map, plus a soft fill light.\n- **Materials:** high roughness with subtle procedural surface variation.\n\n### Image quality\n\n- Each final frame averages **16 sub-frames** in a floating-point buffer. Each sub-frame slightly shifts time, camera and light position, which gives motion blur (180° shutter), antialiasing and soft shadows in one pass.\n- Fine dithering prevents banding on the large colour fields.\n- The thinnest arc stays at least 6 px wide, so it holds up full screen on a laptop.\n\n### Render on the separate machine\n\n1. Install the pinned dependencies from the lockfile: Node, Playwright with its matching Chromium, and FFmpeg.\n2. Synthesize the soundtrack from the score to a 48 kHz stereo WAV.\n3. Open the scene in headless Chromium at 1920×1080 with device scale factor 1.\n4. Step through frames 0–479, saving each as a numbered PNG. An interrupted render resumes from the missing frames.\n5. Encode and combine picture and sound.\n\nIt should run on a GPU, but software WebGL works as a slower fallback. All frames must come from the same machine and graphics mode to avoid small shading differences.\n\n**Output:** `one-chorus.mp4`, 1920×1080, constant 24 fps, 480 frames, H.264 High, CRF 14, yuv420p, BT.709 tagged, AAC 320 kbps, fast start enabled.\n\n### Project layout\n\n```text\nscore.json          notes, chords, timing\nsrc/timing.js       beats to frames, swing, springs\nsrc/players/        bass, ride, piano, soloist\nsrc/stage.js        ground, light, camera, colour\nsrc/accumulate.js   sub-frame averaging\naudio/synth.js      soundtrack to WAV\nrender.js           frame capture and encode\n```\n\n### Checks before final delivery\n\n- **Stills:** one from each two-bar section, checked for composition, contrast and clear separation between players.\n- **Motion:** a low-resolution preview watched once muted and once with sound, to confirm the swing reads both ways.\n- **Sync:** visual hits compared with audio onsets at bars 1, 5, 9 and 12, within one frame except where the soloist is deliberately late.\n- **Repeatability:** several frames rendered twice, out of order, and compared.\n- **Final file:** resolution, frame rate, 480-frame count, 20-second duration and audio track verified with `ffprobe`.",
+   "ttft_ms": 23087,
+   "type": "result",
+   "duration_ms": 44591,
+   "uuid": "c8e9fcd1-5846-4cb1-8fc3-4a0e94c07f86",
+   "ttft_stream_ms": 4639,
+   "time_to_request_ms": 247,
+   "first_content_frame_ms": 4640,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  },
+  {
+   "duration_api_ms": 50672,
+   "stop_reason": "end_turn",
+   "session_id": "56594953-e581-421f-b650-94dd15c3079f",
+   "total_cost_usd": 0.14089819999999997,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 4623,
+    "cache_read_input_tokens": 811,
+    "output_tokens": 512,
+    "output_tokens_details": {
+     "thinking_tokens": 212
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 4623,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 512,
+      "cache_read_input_tokens": 811,
+      "cache_creation_input_tokens": 4623,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 4623
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 4862,
+     "thinkingTokens": 2096,
+     "cacheReadInputTokens": 811,
+     "cacheCreationInputTokens": 5434,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 5434,
+     "webSearchRequests": 0,
+     "costUSD": 0.14089819999999997,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "```json\n{\n  \"samples_per_pixel\": 16,\n  \"triangles\": 60000,\n  \"particles\": 0,\n  \"shadow_map_pixels\": 16777216,\n  \"raymarch_steps\": 0,\n  \"scene_passes\": 1,\n  \"fullscreen_passes\": 2\n}\n```\n\n- **Heaviest moment:** this is the peak in bars 9-10, when all four players are on screen.\n- **Triangles:** 60,000 is an estimate, because the plan doesn't fix mesh density. The other values follow from the plan.\n- **Shadow map:** the single 4096x4096 map is redrawn for each of the 16 sub-frames, because the light and shapes shift slightly each time.\n- **Full-screen passes:** the two are accumulation, which runs once per sub-frame, and the final averaging and dithering, which runs once per output frame. That makes 17 executions per finished frame.",
+   "ttft_ms": 4036,
+   "type": "result",
+   "duration_ms": 6553,
+   "uuid": "10a8dc8b-bf85-49d8-a53e-737734023a13",
+   "ttft_stream_ms": 1826,
+   "time_to_request_ms": 223,
+   "first_content_frame_ms": 1826,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  },
+  {
+   "duration_api_ms": 56299,
+   "stop_reason": "end_turn",
+   "session_id": "56594953-e581-421f-b650-94dd15c3079f",
+   "total_cost_usd": 0.155989,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 541,
+    "cache_read_input_tokens": 5434,
+    "output_tokens": 483,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 541,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 483,
+      "cache_read_input_tokens": 5434,
+      "cache_creation_input_tokens": 541,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 541
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 5345,
+     "thinkingTokens": 2096,
+     "cacheReadInputTokens": 6245,
+     "cacheCreationInputTokens": 5975,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 5975,
+     "webSearchRequests": 0,
+     "costUSD": 0.155989,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I didn't assume a particular machine. All I know is that it's separate from this one, and I wasn't given its GPU, CPU, memory or operating system.\n\nThe plan only relies on these minimums:\n\n- **Software:** it can run Node, Playwright's Chromium and FFmpeg, and the dependencies can be installed or copied over beforehand.\n- **Graphics:** it supports WebGL2 with floating-point render targets and a 4096x4096 shadow map. Most GPUs from the last several years can do this, including integrated ones.\n- **No GPU:** software WebGL is the fallback. It should produce the same design, but much more slowly, because each of the 480 frames needs 16 sub-frames, or 7,680 scene draws plus as many shadow-map draws.\n\nI chose the quality settings for the look, not to fit a known level of performance. The scene geometry is light, at roughly 60,000 triangles, so the main costs are the 16 sub-frames, the large shadow map and saving 1080p PNGs. I haven't measured any of this, so I can't say how long the render would take there.\n\nBecause frames are independent and the render can resume, a slow machine affects the wait, not the result. If the machine turns out to have no GPU, a short test render of a few frames from bars 9-10 would show whether the wait is acceptable. If it isn't, I'd reduce the shadow map to 2048 first, then the sub-frames, since fewer sub-frames would make the motion blur visibly rougher.",
+   "ttft_ms": 5839,
+   "type": "result",
+   "duration_ms": 5858,
+   "uuid": "1ed415fa-e2ba-4b5a-9849-a6903e74a170",
+   "ttft_stream_ms": 1568,
+   "time_to_request_ms": 229,
+   "first_content_frame_ms": 1568,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  }
+ ]
+}

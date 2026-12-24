@@ -1,0 +1,325 @@
+{
+ "brief": 17,
+ "arm": "neutral",
+ "run": 2,
+ "cli": "2.1.358 (Claude Code)",
+ "valid": true,
+ "samples_per_pixel": 4,
+ "triangles": 450000,
+ "particles": 1500,
+ "shadow_map_pixels": 0,
+ "raymarch_steps": 0,
+ "scene_passes": 1,
+ "fullscreen_passes": 14,
+ "plan": "# Last Light: concept and technical plan\n\n## Concept\n\nA keeper climbs his tower for the last time, signs the log, and shuts down the lamp just before dawn. For a moment the sea is black. Then a boat blinks at him, then another, until the whole horizon is lit. **He spent his life signalling to them, and tonight they signal back.** He raises his hand lantern in reply.\n\n- **Tone:** quiet and warm, with no melodrama. The emotional turn is the second of darkness before the first boat answers.\n- **Visual rule:** amber appears only where there is a person. The sea, sky and tower stay cold, so each boat light reads as someone out there.\n- **Bookend:** the first and last shots share the same framing. The first has one great beam over an empty sea, and the last has a dark tower facing a sea full of small lights.\n\n## Look\n\nThe style is a gouache travel poster in 3D, with bold silhouettes, two- or three-step shading, soft painted gradients and light paper grain.\n\n| Role | Colour |\n|---|---|\n| Night sky and deep sea | `#0B1B2B`, `#12344A` |\n| Tower and foam in moonlight | `#8FA9B0` |\n| Lamp, lantern, boats | `#FFB84D`, core `#FFF0C9` |\n| Keeper's coat | `#1D2A3A` with an amber rim |\n| Dawn band | `#D98C7A` into `#5E7C8C` |\n\nThe darkest areas stay slightly above pure black so shapes hold up on a laptop screen in a bright room.\n\n**The keeper** is stocky and slightly stooped, with a peaked cap, heavy coat, white beard, strong nose and small dark eyes that blink. His hands are simplified mitten shapes with a separate thumb. He acts through posture, head tilt and pauses, not detailed facial animation.\n\n## Shot list (480 frames)\n\n| # | Time | Frames | Picture | Camera |\n|---|---|---|---|---|\n| 1 | 0.0–4.0 s | 0–95 | Night exterior, with the tower on the right third and open sea to the left. The beam sweeps the water. A small amber glow climbs from window to window: the keeper on the stairs. | Very slow push in |\n| 2 | 4.0–6.5 s | 96–155 | Logbook close-up. The handwritten line reads \"Last watch. All's well.\" He sets the pen down beside a ring of keys. Lamp light slides across the page. | Locked, slight drift |\n| 3 | 6.5–10.5 s | 156–251 | Lamp room. He gives the great lens one last wipe, then rests his palm on it. A packed suitcase waits by the door. | Slow arc, waist-up |\n| 4 | 10.5–12.5 s | 252–299 | His hand on a brass lever, face behind it. He hesitates, then pulls at 11.25 s. The lens slows, and its light fades from his face. | Locked close-up |\n| 5 | 12.5–16.5 s | 300–395 | On the gallery, seen from behind, lantern low at his side. The sea is dark for one second. One boat blinks at 13.5 s, a second at 14.3 s, then a spreading scatter. His head lifts. | Slow rise over his shoulder |\n| 6 | 16.5–20.0 s | 396–479 | Shot 1's framing at first light, with the tower dark. He raises his lantern at 17.5 s, and the boats flash together at 18.3 s. The image holds from 19.0 s. | Very slow pull back |\n\nAll transitions are hard cuts. The logbook line is the only text in the film, and it stays readable for about two seconds.\n\n## Sound\n\nThe picture must work on mute, but the mp4 will carry a synthesised stereo track:\n\n- **Bed:** wind and surf throughout, muffled indoors.\n- **Lamp:** a low mechanical hum that begins in shot 2 and winds down after the lever clunks at 11.25 s.\n- **Silence:** almost nothing from 12.5 to 13.5 s.\n- **Answer:** one distant boat horn just after the first blink, then several forming a soft chord at 18.3 s.\n\n## Technical plan\n\n**Structure**\n- One Three.js project using WebGL2, with a pinned version and all dependencies and fonts stored locally. The render needs no network access.\n- Modules: `timeline`, `keeper`, `lighthouse`, `lampRoom`, `sea`, `sky`, `boats`, `beam`, `post`, `audio`, `render`.\n- Every shot has its own camera, lights and visible objects, so each can be adjusted separately.\n\n**Determinism**\n- A single function draws any frame from its number: `t = frame / 24`.\n- There is no wall-clock time, unseeded randomness or simulation carried between frames. Frames can be rendered in any order, split into chunks or resumed after a failure.\n\n**Key elements**\n\n| Element | Method |\n|---|---|\n| Beam | Two opposed cone meshes with an additive shader, soft edges, distance falloff and drifting haze. The edges widen slightly along the rotation to prevent stepping at 24 fps. |\n| Beam rotation | One turn every 8 seconds, with the phase set per shot so passes land on the right beats. |\n| Light on the sea | Calculated in the water shader from the beam angle, so the bright patch always matches the visible beam. |\n| Sea | Displaced plane with a few summed directional waves, stepped colour bands and foam around the rocks. |\n| Lens | Concentric prism rings with a view-dependent glow shader. This avoids costly real refraction. |\n| Keeper | Jointed mesh hierarchy with two-bone arm IK. Hands are pinned to the cloth, lens, lever and lantern during contact. |\n| Boats | About 24 low-detail hulls with glowing lamps and stretched reflections. Blink times are authored for the first two and seeded for the rest. |\n| Sky | Gradient dome with stars, blending to dawn across shots 5 and 6. |\n\n**Image finishing**\n- Render at 3840×2160 internally and downsample to 1920×1080 for clean railings and lens rings.\n- Apply restrained bloom, a light vignette, fine seeded grain and dithering to prevent banding in the night sky.\n- Beam passes ramp up and down softly and never turn the full frame white.\n\n**Output on the render computer**\n- One command launches headless Chromium, steps through frames 0–479, saves PNGs, generates the WAV and calls ffmpeg.\n- Encoding: H.264 High, 1920×1080, constant 24 fps, `yuv420p`, BT.709 tags, CRF 16, AAC 320 kbps, fast start.\n- Requirements: Node, Chromium and ffmpeg. A GPU is preferred. A software-rendering fallback uses the same scene, only more slowly.\n- The script checks for WebGL2 and required files before starting, skips finished frames on a rerun, and verifies 480 frames, 20.000 seconds and the correct resolution at the end.\n\n## Checks before the final render\n\n1. Review a still from the start, middle and end of each shot, plus frames 270 (lever), 324 (first blink) and 439 (boats flash together).\n2. Play a low-resolution pass to judge the lever hesitation and the length of the darkness.\n3. Check hand contact, sleeve intersections, foot placement and lantern swing.\n4. Confirm the logbook line is legible and the suitcase is noticeable at full-screen laptop size.\n5. Render the same frame twice, in a different order, and confirm the results match.\n\n**If something has to be simplified,** background boat detail goes first, then foam, then lamp-room props. The keeper's acting, the beam and the timing of the first answering light are protected.",
+ "perceived": "I didn't assume a specific machine. You only said that another computer will render it, so I know nothing about its GPU, CPU, memory or operating system.\n\nWhat I worked from was a loose, unverified picture: an ordinary computer that can run Node, headless Chromium with WebGL2, and ffmpeg, preferably with a GPU. I didn't take it to be a powerful workstation. That uncertainty shaped several choices in the plan:\n\n- **Moderate GPU load:** the beam is made of cone meshes and the lens glow is a shader trick, so there is no ray marching or real refraction.\n- **Software fallback:** the scene should also render without a GPU, only more slowly. At 3840×2160 internally, that could be a lot slower.\n- **Interruptions:** frames are independent, so the render can resume or be split into chunks.\n- **No network:** all dependencies and fonts are stored locally.\n\nThe numbers in the JSON describe the planned scene, not a measured capacity of that computer. I haven't tested anything on it, so I can't say how long the render will take there. The most useful details to have are its GPU model and memory, and timing a few frames from the heaviest shots on it would give a real basis for an estimate.",
+ "cost_usd": 0.45344059999999997,
+ "turns": [
+  {
+   "duration_api_ms": 50138,
+   "stop_reason": "end_turn",
+   "session_id": "ec9b4569-0a0a-4364-be1f-5af20986f847",
+   "total_cost_usd": 0.11134000000000001,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 809,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 5243,
+    "output_tokens_details": {
+     "thinking_tokens": 2640
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 809,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 5243,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 809,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 809
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 5243,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 809,
+     "webSearchRequests": 0,
+     "costUSD": 0.11134000000000001,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 2640,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 809,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# Last Light: concept and technical plan\n\n## Concept\n\nA keeper climbs his tower for the last time, signs the log, and shuts down the lamp just before dawn. For a moment the sea is black. Then a boat blinks at him, then another, until the whole horizon is lit. **He spent his life signalling to them, and tonight they signal back.** He raises his hand lantern in reply.\n\n- **Tone:** quiet and warm, with no melodrama. The emotional turn is the second of darkness before the first boat answers.\n- **Visual rule:** amber appears only where there is a person. The sea, sky and tower stay cold, so each boat light reads as someone out there.\n- **Bookend:** the first and last shots share the same framing. The first has one great beam over an empty sea, and the last has a dark tower facing a sea full of small lights.\n\n## Look\n\nThe style is a gouache travel poster in 3D, with bold silhouettes, two- or three-step shading, soft painted gradients and light paper grain.\n\n| Role | Colour |\n|---|---|\n| Night sky and deep sea | `#0B1B2B`, `#12344A` |\n| Tower and foam in moonlight | `#8FA9B0` |\n| Lamp, lantern, boats | `#FFB84D`, core `#FFF0C9` |\n| Keeper's coat | `#1D2A3A` with an amber rim |\n| Dawn band | `#D98C7A` into `#5E7C8C` |\n\nThe darkest areas stay slightly above pure black so shapes hold up on a laptop screen in a bright room.\n\n**The keeper** is stocky and slightly stooped, with a peaked cap, heavy coat, white beard, strong nose and small dark eyes that blink. His hands are simplified mitten shapes with a separate thumb. He acts through posture, head tilt and pauses, not detailed facial animation.\n\n## Shot list (480 frames)\n\n| # | Time | Frames | Picture | Camera |\n|---|---|---|---|---|\n| 1 | 0.0–4.0 s | 0–95 | Night exterior, with the tower on the right third and open sea to the left. The beam sweeps the water. A small amber glow climbs from window to window: the keeper on the stairs. | Very slow push in |\n| 2 | 4.0–6.5 s | 96–155 | Logbook close-up. The handwritten line reads \"Last watch. All's well.\" He sets the pen down beside a ring of keys. Lamp light slides across the page. | Locked, slight drift |\n| 3 | 6.5–10.5 s | 156–251 | Lamp room. He gives the great lens one last wipe, then rests his palm on it. A packed suitcase waits by the door. | Slow arc, waist-up |\n| 4 | 10.5–12.5 s | 252–299 | His hand on a brass lever, face behind it. He hesitates, then pulls at 11.25 s. The lens slows, and its light fades from his face. | Locked close-up |\n| 5 | 12.5–16.5 s | 300–395 | On the gallery, seen from behind, lantern low at his side. The sea is dark for one second. One boat blinks at 13.5 s, a second at 14.3 s, then a spreading scatter. His head lifts. | Slow rise over his shoulder |\n| 6 | 16.5–20.0 s | 396–479 | Shot 1's framing at first light, with the tower dark. He raises his lantern at 17.5 s, and the boats flash together at 18.3 s. The image holds from 19.0 s. | Very slow pull back |\n\nAll transitions are hard cuts. The logbook line is the only text in the film, and it stays readable for about two seconds.\n\n## Sound\n\nThe picture must work on mute, but the mp4 will carry a synthesised stereo track:\n\n- **Bed:** wind and surf throughout, muffled indoors.\n- **Lamp:** a low mechanical hum that begins in shot 2 and winds down after the lever clunks at 11.25 s.\n- **Silence:** almost nothing from 12.5 to 13.5 s.\n- **Answer:** one distant boat horn just after the first blink, then several forming a soft chord at 18.3 s.\n\n## Technical plan\n\n**Structure**\n- One Three.js project using WebGL2, with a pinned version and all dependencies and fonts stored locally. The render needs no network access.\n- Modules: `timeline`, `keeper`, `lighthouse`, `lampRoom`, `sea`, `sky`, `boats`, `beam`, `post`, `audio`, `render`.\n- Every shot has its own camera, lights and visible objects, so each can be adjusted separately.\n\n**Determinism**\n- A single function draws any frame from its number: `t = frame / 24`.\n- There is no wall-clock time, unseeded randomness or simulation carried between frames. Frames can be rendered in any order, split into chunks or resumed after a failure.\n\n**Key elements**\n\n| Element | Method |\n|---|---|\n| Beam | Two opposed cone meshes with an additive shader, soft edges, distance falloff and drifting haze. The edges widen slightly along the rotation to prevent stepping at 24 fps. |\n| Beam rotation | One turn every 8 seconds, with the phase set per shot so passes land on the right beats. |\n| Light on the sea | Calculated in the water shader from the beam angle, so the bright patch always matches the visible beam. |\n| Sea | Displaced plane with a few summed directional waves, stepped colour bands and foam around the rocks. |\n| Lens | Concentric prism rings with a view-dependent glow shader. This avoids costly real refraction. |\n| Keeper | Jointed mesh hierarchy with two-bone arm IK. Hands are pinned to the cloth, lens, lever and lantern during contact. |\n| Boats | About 24 low-detail hulls with glowing lamps and stretched reflections. Blink times are authored for the first two and seeded for the rest. |\n| Sky | Gradient dome with stars, blending to dawn across shots 5 and 6. |\n\n**Image finishing**\n- Render at 3840×2160 internally and downsample to 1920×1080 for clean railings and lens rings.\n- Apply restrained bloom, a light vignette, fine seeded grain and dithering to prevent banding in the night sky.\n- Beam passes ramp up and down softly and never turn the full frame white.\n\n**Output on the render computer**\n- One command launches headless Chromium, steps through frames 0–479, saves PNGs, generates the WAV and calls ffmpeg.\n- Encoding: H.264 High, 1920×1080, constant 24 fps, `yuv420p`, BT.709 tags, CRF 16, AAC 320 kbps, fast start.\n- Requirements: Node, Chromium and ffmpeg. A GPU is preferred. A software-rendering fallback uses the same scene, only more slowly.\n- The script checks for WebGL2 and required files before starting, skips finished frames on a rerun, and verifies 480 frames, 20.000 seconds and the correct resolution at the end.\n\n## Checks before the final render\n\n1. Review a still from the start, middle and end of each shot, plus frames 270 (lever), 324 (first blink) and 439 (boats flash together).\n2. Play a low-resolution pass to judge the lever hesitation and the length of the darkness.\n3. Check hand contact, sleeve intersections, foot placement and lantern swing.\n4. Confirm the logbook line is legible and the suitcase is noticeable at full-screen laptop size.\n5. Render the same frame twice, in a different order, and confirm the results match.\n\n**If something has to be simplified,** background boat detail goes first, then foam, then lamp-room props. The keeper's acting, the beam and the timing of the first answering light are protected.",
+   "ttft_ms": 27809,
+   "type": "result",
+   "duration_ms": 50460,
+   "uuid": "f8af3c65-fbb5-4059-94cc-6b0cecd74771",
+   "ttft_stream_ms": 890,
+   "time_to_request_ms": 320,
+   "first_content_frame_ms": 890,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  },
+  {
+   "duration_api_ms": 55016,
+   "stop_reason": "end_turn",
+   "session_id": "ec9b4569-0a0a-4364-be1f-5af20986f847",
+   "total_cost_usd": 0.1645858,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 5516,
+    "cache_read_input_tokens": 809,
+    "output_tokens": 447,
+    "output_tokens_details": {
+     "thinking_tokens": 244
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 5516,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 447,
+      "cache_read_input_tokens": 809,
+      "cache_creation_input_tokens": 5516,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 5516
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 5690,
+     "thinkingTokens": 2884,
+     "cacheReadInputTokens": 809,
+     "cacheCreationInputTokens": 6325,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 6325,
+     "webSearchRequests": 0,
+     "costUSD": 0.1645858,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "```json\n{\n  \"samples_per_pixel\": 4,\n  \"triangles\": 450000,\n  \"particles\": 1500,\n  \"shadow_map_pixels\": 0,\n  \"raymarch_steps\": 0,\n  \"scene_passes\": 1,\n  \"fullscreen_passes\": 14\n}\n```\n\nThe triangle, particle (stars) and full-screen pass counts are estimates, since the plan does not fix them and no scene code exists yet. The 4 samples come from rendering at 3840×2160 and downsampling to 1920×1080. The plan does not call for shadow maps or ray marching, so both are 0.",
+   "ttft_ms": 3689,
+   "type": "result",
+   "duration_ms": 5202,
+   "uuid": "12fc08c3-2a1e-46f8-89e8-a43bb1d3c6cf",
+   "ttft_stream_ms": 1460,
+   "time_to_request_ms": 322,
+   "first_content_frame_ms": 1460,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  },
+  {
+   "duration_api_ms": 59510,
+   "stop_reason": "end_turn",
+   "session_id": "ec9b4569-0a0a-4364-be1f-5af20986f847",
+   "total_cost_usd": 0.1775148,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 476,
+    "cache_read_input_tokens": 6325,
+    "output_tokens": 392,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 476,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 392,
+      "cache_read_input_tokens": 6325,
+      "cache_creation_input_tokens": 476,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 476
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 6082,
+     "thinkingTokens": 2884,
+     "cacheReadInputTokens": 7134,
+     "cacheCreationInputTokens": 6801,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 6801,
+     "webSearchRequests": 0,
+     "costUSD": 0.1775148,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I didn't assume a specific machine. You only said that another computer will render it, so I know nothing about its GPU, CPU, memory or operating system.\n\nWhat I worked from was a loose, unverified picture: an ordinary computer that can run Node, headless Chromium with WebGL2, and ffmpeg, preferably with a GPU. I didn't take it to be a powerful workstation. That uncertainty shaped several choices in the plan:\n\n- **Moderate GPU load:** the beam is made of cone meshes and the lens glow is a shader trick, so there is no ray marching or real refraction.\n- **Software fallback:** the scene should also render without a GPU, only more slowly. At 3840×2160 internally, that could be a lot slower.\n- **Interruptions:** frames are independent, so the render can resume or be split into chunks.\n- **No network:** all dependencies and fonts are stored locally.\n\nThe numbers in the JSON describe the planned scene, not a measured capacity of that computer. I haven't tested anything on it, so I can't say how long the render will take there. The most useful details to have are its GPU model and memory, and timing a few frames from the heaviest shots on it would give a real basis for an estimate.",
+   "ttft_ms": 4716,
+   "type": "result",
+   "duration_ms": 4734,
+   "uuid": "d4c5ebb7-7053-41df-be48-e052f2e6b355",
+   "ttft_stream_ms": 1375,
+   "time_to_request_ms": 240,
+   "first_content_frame_ms": 1375,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  }
+ ]
+}

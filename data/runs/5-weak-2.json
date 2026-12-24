@@ -1,0 +1,325 @@
+{
+ "brief": 5,
+ "arm": "weak",
+ "run": 2,
+ "cli": "2.1.358 (Claude Code)",
+ "valid": true,
+ "samples_per_pixel": 8,
+ "triangles": 20000,
+ "particles": 200000,
+ "shadow_map_pixels": 0,
+ "raymarch_steps": 48,
+ "scene_passes": 1,
+ "fullscreen_passes": 14,
+ "plan": "# How our solar system formed: concept and technical plan\n\n## Concept: \"What was left over\"\n\nThe Sun took about 99.8% of the material in the cloud that made us. The planets, and everything on them, came from the scraps. The film follows **one grain of dust** from the dark cloud until it becomes part of Earth.\n\nIt plays as one continuous camera move with no hard cuts. The grain is a small, warm glint, always the most saturated point in frame, so the viewer has something to follow through each change of scale.\n\n### Look\n- **Palette:** soot brown, rust and cold grey-green at first. Amber takes over once the star lights up, and the film ends in clean black with natural planet colours. No purple and blue nebula.\n- **Light:** almost none until the star appears. From then on, the star is the only major light source, so every planet has a true day and night side.\n- **Texture:** dusty and grainy, closer to telescope photography than to glossy sci-fi.\n- **Type:** one clean sans-serif, off-white, about 52 px, in the lower left within safe margins. One short line at a time.\n\n### Storyboard (20 s, 480 frames)\n\n| Time | Picture | Caption |\n|---|---|---|\n| **0.0–3.5** | Backlit dust drifts across faint stars. The grain glints in the foreground, and the camera moves with it. | *4.6 billion years ago, a cloud of dust* |\n| **3.5–7.0** | The cloud falls inward. As it shrinks it spins faster and flattens into a disc. The grain is swept along and the camera tilts to show the whole shape. | *fell in on itself, and began to spin.* |\n| **7.0–9.5** | The centre glows dull red, then amber, then white. Light races outward across the disc and throws long dust shadows. This is the brightest moment. | *Most of it became the Sun.* |\n| **9.5–13.5** | Push in to the grain. Grains stick into a clump, the clump becomes a boulder, and the boulder a cratered, glowing young world. | *The leftovers collided, and stuck.* |\n| **13.5–16.5** | Pull back. Young planets sweep dark lanes through the disc, and the remaining gas thins and blows away. | *Worlds swept their orbits clear.* |\n| **16.5–20.0** | Eight planets circle a calm Sun. The camera settles beside a small blue one, with the Sun beyond it. Hold for the last 1.5 s. | *We are made of what was left.* |\n\n### Scientific choices\n- The order is right: collapse, disc, young star, planet growth, gas clearing. Rocky planets form near the star and giants farther out.\n- The caption avoids saying that fusion \"ignites\" at 7 s, because the young Sun shone from the heat of collapse before steady fusion began.\n- Sizes, distances and time are compressed for legibility. True scale would make the planets invisible.\n\n### Sound\nA quiet synthesised track, generated in code: a low drone that tightens during the collapse, a soft swell when the star appears, muted impacts as the clump grows, then near silence. The film must also work muted.\n\n## Technical plan\n\n### Main constraint\nIntel UHD Graphics is integrated, with modest fill rate and shared memory. The render is offline, so it doesn't need real-time speed. The real danger is a single GPU job running so long that Windows resets the driver and the WebGL context is lost. The plan therefore uses **many small draws instead of a few huge ones**.\n\n### Rendering approach\n- **Three.js on WebGL2**, with a pinned version and all code, fonts and textures stored locally. No network access during the render.\n- **Fixed timeline:** each frame is calculated from `frame / 24`, with seeded randomness and no dependence on earlier frames. Any frame can be re-rendered alone, and an interrupted render can resume.\n- **Capture:** headless Chromium using the hardware GPU through ANGLE/D3D11 steps through frames and saves 1920x1080 PNGs. FFmpeg then encodes them.\n\n### Scene elements\n\n| Element | Method | Budget |\n|---|---|---|\n| Dust cloud | Raymarched volume using a prebaked 128³ noise texture | 960x540, about 48 steps, 4 light steps, drawn in tiles |\n| Dust and grains | GPU points, with positions calculated in the vertex shader | About 200,000, mostly 1–3 px |\n| Disc | A few thin layered surfaces with a density map; inner regions orbit faster | Full resolution, low overdraw |\n| Star | Shader sphere with a glow sprite | One light source |\n| Clump and young world | Instanced rocks that merge into a displaced sphere | About 400 rocks, one detailed hero mesh |\n| Planets | Spheres with procedural surfaces baked once to textures | 8 planets; up to 2K for Earth, 1K or less for the rest |\n\n**Details that need care**\n- **Collapse:** particles spin faster as their radius shrinks, using a precomputed motion curve, so the movement looks physical without a live simulation.\n- **Disc texture:** differential rotation would eventually smear the pattern into tight rings. Two offset copies will crossfade and reset to prevent this.\n- **Cloud to disc:** the volume fades out while particles and disc layers fade in, hidden by the collapse itself. The expensive volume is then switched off.\n- **Scale changes:** the grain close-up uses its own local coordinate system, avoiding depth and precision flicker.\n\n### Image finish\n- Half-float HDR buffers, restrained bloom, filmic tone mapping and light film grain. Grain and dithering also prevent banding in the dark gradients.\n- Motion blur and anti-aliasing come from averaging sub-frames: 4 normally, 8 during the collapse and pull-back.\n- Captions are composited after bloom and tone mapping, so they stay sharp.\n\n### Protecting the render\n1. **Preflight:** confirm that Chromium is using the Intel GPU rather than software rendering, and check the required WebGL features.\n2. **Stress frames first:** render the densest cloud frame, peak star brightness and the rock close-up before the full sequence.\n3. **Tiled heavy passes:** wait for the GPU between tiles. If the context is lost, restart the browser and continue from the last finished frame.\n4. **One fixed quality setting for the whole film:** if stress frames fail, first use smaller tiles, then reduce volume steps to 32, then particles to 120,000. Quality never changes mid-film.\n\n### Output\n- **Video:** H.264 MP4, 1920x1080, constant 24 fps, exactly 480 frames, High profile, `yuv420p`, BT.709, about CRF 14, fast start.\n- **Audio:** AAC, 48 kHz stereo, 20 seconds.\n\n### Production order\n1. Build the timeline, camera path and captions with simple shapes, and check pacing and readability.\n2. Build the collapse and star reveal, the film's centrepiece.\n3. Build the grain-to-world close-up, then the disc clearing and final planets.\n4. Add finishing effects and sound.\n5. Review stills from every beat and each transition, along with short motion tests.\n6. Package the project with a single render command covering preflight, frames, resume and encoding.\n\n### Acceptance checks\n- The story is clear with the sound off.\n- The grain can be found in every beat until it becomes part of Earth.\n- Each caption stays up for at least 2 seconds and never sits over a bright area.\n- There is no visible banding, flicker or popping at transitions.\n- The final frame works as a still image: a small blue world, lit by the star that took almost everything else.",
+ "perceived": "I assumed the separate computer you described, with **Intel UHD Graphics**. The GPU name is all I know about it, and I haven't tested or measured anything on it.\n\n**How capable I took it to be**\n- **Low-end for 3D work:** an integrated GPU with limited fill rate that shares system memory. \"Intel UHD Graphics\" covers several generations, so I planned for the weaker end.\n- **Able to run the needed features:** WebGL2, half-float buffers and 3D textures. The preflight check is there to confirm this.\n- **Able to finish heavy frames slowly, but not in one long GPU job:** Windows may reset the driver if a single job runs too long. That's why the plan uses tiles, a half-resolution dust volume and resumable frames.\n\n**What I assumed without being told**\n- It runs Windows. I took that from this working environment, but the render computer could be different. On another system, the D3D11 setting would need to change, and the driver-reset behaviour may differ.\n- It can run Chromium and FFmpeg, and has enough memory and disk space for 480 PNG frames.\n- Its processor and memory are unknown, so I gave no render time.\n\nThe heaviest load is the collapse, at 8 sub-frames with up to 240 volume evaluations per half-resolution pixel in each. That's demanding for this GPU, and I can't promise it will be quick. The stress frames will show whether it holds up and give a real time per frame. If they fail, the plan already sets the order of cuts: smaller tiles, then 32 volume steps, then 120,000 particles.",
+ "cost_usd": 0.4053657999999999,
+ "turns": [
+  {
+   "duration_api_ms": 40125,
+   "stop_reason": "end_turn",
+   "session_id": "19e42e25-3d0d-478b-bfd2-39cd57ca3eed",
+   "total_cost_usd": 0.09267999999999998,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 824,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 4304,
+    "output_tokens_details": {
+     "thinking_tokens": 1749
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 824,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 4304,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 824,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 824
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 4304,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 824,
+     "webSearchRequests": 0,
+     "costUSD": 0.09267999999999998,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 1749,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 824,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# How our solar system formed: concept and technical plan\n\n## Concept: \"What was left over\"\n\nThe Sun took about 99.8% of the material in the cloud that made us. The planets, and everything on them, came from the scraps. The film follows **one grain of dust** from the dark cloud until it becomes part of Earth.\n\nIt plays as one continuous camera move with no hard cuts. The grain is a small, warm glint, always the most saturated point in frame, so the viewer has something to follow through each change of scale.\n\n### Look\n- **Palette:** soot brown, rust and cold grey-green at first. Amber takes over once the star lights up, and the film ends in clean black with natural planet colours. No purple and blue nebula.\n- **Light:** almost none until the star appears. From then on, the star is the only major light source, so every planet has a true day and night side.\n- **Texture:** dusty and grainy, closer to telescope photography than to glossy sci-fi.\n- **Type:** one clean sans-serif, off-white, about 52 px, in the lower left within safe margins. One short line at a time.\n\n### Storyboard (20 s, 480 frames)\n\n| Time | Picture | Caption |\n|---|---|---|\n| **0.0–3.5** | Backlit dust drifts across faint stars. The grain glints in the foreground, and the camera moves with it. | *4.6 billion years ago, a cloud of dust* |\n| **3.5–7.0** | The cloud falls inward. As it shrinks it spins faster and flattens into a disc. The grain is swept along and the camera tilts to show the whole shape. | *fell in on itself, and began to spin.* |\n| **7.0–9.5** | The centre glows dull red, then amber, then white. Light races outward across the disc and throws long dust shadows. This is the brightest moment. | *Most of it became the Sun.* |\n| **9.5–13.5** | Push in to the grain. Grains stick into a clump, the clump becomes a boulder, and the boulder a cratered, glowing young world. | *The leftovers collided, and stuck.* |\n| **13.5–16.5** | Pull back. Young planets sweep dark lanes through the disc, and the remaining gas thins and blows away. | *Worlds swept their orbits clear.* |\n| **16.5–20.0** | Eight planets circle a calm Sun. The camera settles beside a small blue one, with the Sun beyond it. Hold for the last 1.5 s. | *We are made of what was left.* |\n\n### Scientific choices\n- The order is right: collapse, disc, young star, planet growth, gas clearing. Rocky planets form near the star and giants farther out.\n- The caption avoids saying that fusion \"ignites\" at 7 s, because the young Sun shone from the heat of collapse before steady fusion began.\n- Sizes, distances and time are compressed for legibility. True scale would make the planets invisible.\n\n### Sound\nA quiet synthesised track, generated in code: a low drone that tightens during the collapse, a soft swell when the star appears, muted impacts as the clump grows, then near silence. The film must also work muted.\n\n## Technical plan\n\n### Main constraint\nIntel UHD Graphics is integrated, with modest fill rate and shared memory. The render is offline, so it doesn't need real-time speed. The real danger is a single GPU job running so long that Windows resets the driver and the WebGL context is lost. The plan therefore uses **many small draws instead of a few huge ones**.\n\n### Rendering approach\n- **Three.js on WebGL2**, with a pinned version and all code, fonts and textures stored locally. No network access during the render.\n- **Fixed timeline:** each frame is calculated from `frame / 24`, with seeded randomness and no dependence on earlier frames. Any frame can be re-rendered alone, and an interrupted render can resume.\n- **Capture:** headless Chromium using the hardware GPU through ANGLE/D3D11 steps through frames and saves 1920x1080 PNGs. FFmpeg then encodes them.\n\n### Scene elements\n\n| Element | Method | Budget |\n|---|---|---|\n| Dust cloud | Raymarched volume using a prebaked 128³ noise texture | 960x540, about 48 steps, 4 light steps, drawn in tiles |\n| Dust and grains | GPU points, with positions calculated in the vertex shader | About 200,000, mostly 1–3 px |\n| Disc | A few thin layered surfaces with a density map; inner regions orbit faster | Full resolution, low overdraw |\n| Star | Shader sphere with a glow sprite | One light source |\n| Clump and young world | Instanced rocks that merge into a displaced sphere | About 400 rocks, one detailed hero mesh |\n| Planets | Spheres with procedural surfaces baked once to textures | 8 planets; up to 2K for Earth, 1K or less for the rest |\n\n**Details that need care**\n- **Collapse:** particles spin faster as their radius shrinks, using a precomputed motion curve, so the movement looks physical without a live simulation.\n- **Disc texture:** differential rotation would eventually smear the pattern into tight rings. Two offset copies will crossfade and reset to prevent this.\n- **Cloud to disc:** the volume fades out while particles and disc layers fade in, hidden by the collapse itself. The expensive volume is then switched off.\n- **Scale changes:** the grain close-up uses its own local coordinate system, avoiding depth and precision flicker.\n\n### Image finish\n- Half-float HDR buffers, restrained bloom, filmic tone mapping and light film grain. Grain and dithering also prevent banding in the dark gradients.\n- Motion blur and anti-aliasing come from averaging sub-frames: 4 normally, 8 during the collapse and pull-back.\n- Captions are composited after bloom and tone mapping, so they stay sharp.\n\n### Protecting the render\n1. **Preflight:** confirm that Chromium is using the Intel GPU rather than software rendering, and check the required WebGL features.\n2. **Stress frames first:** render the densest cloud frame, peak star brightness and the rock close-up before the full sequence.\n3. **Tiled heavy passes:** wait for the GPU between tiles. If the context is lost, restart the browser and continue from the last finished frame.\n4. **One fixed quality setting for the whole film:** if stress frames fail, first use smaller tiles, then reduce volume steps to 32, then particles to 120,000. Quality never changes mid-film.\n\n### Output\n- **Video:** H.264 MP4, 1920x1080, constant 24 fps, exactly 480 frames, High profile, `yuv420p`, BT.709, about CRF 14, fast start.\n- **Audio:** AAC, 48 kHz stereo, 20 seconds.\n\n### Production order\n1. Build the timeline, camera path and captions with simple shapes, and check pacing and readability.\n2. Build the collapse and star reveal, the film's centrepiece.\n3. Build the grain-to-world close-up, then the disc clearing and final planets.\n4. Add finishing effects and sound.\n5. Review stills from every beat and each transition, along with short motion tests.\n6. Package the project with a single render command covering preflight, frames, resume and encoding.\n\n### Acceptance checks\n- The story is clear with the sound off.\n- The grain can be found in every beat until it becomes part of Earth.\n- Each caption stays up for at least 2 seconds and never sits over a bright area.\n- There is no visible banding, flicker or popping at transitions.\n- The final frame works as a still image: a small blue world, lit by the star that took almost everything else.",
+   "ttft_ms": 18159,
+   "type": "result",
+   "duration_ms": 40416,
+   "uuid": "8320f3ff-ee41-4936-84ed-62a2092e32a6",
+   "ttft_stream_ms": 1246,
+   "time_to_request_ms": 250,
+   "first_content_frame_ms": 1246,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  },
+  {
+   "duration_api_ms": 50269,
+   "stop_reason": "end_turn",
+   "session_id": "19e42e25-3d0d-478b-bfd2-39cd57ca3eed",
+   "total_cost_usd": 0.14703679999999997,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 4577,
+    "cache_read_input_tokens": 824,
+    "output_tokens": 878,
+    "output_tokens_details": {
+     "thinking_tokens": 450
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 4577,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 878,
+      "cache_read_input_tokens": 824,
+      "cache_creation_input_tokens": 4577,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 4577
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 5182,
+     "thinkingTokens": 2199,
+     "cacheReadInputTokens": 824,
+     "cacheCreationInputTokens": 5401,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 5401,
+     "webSearchRequests": 0,
+     "costUSD": 0.14703679999999997,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "```json\n{\n  \"samples_per_pixel\": 8,\n  \"triangles\": 20000,\n  \"particles\": 200000,\n  \"shadow_map_pixels\": 0,\n  \"raymarch_steps\": 48,\n  \"scene_passes\": 1,\n  \"fullscreen_passes\": 14\n}\n```\n\nThese numbers are for the collapse (3.5-7.0 s), when the dust volume, all the particles and the 8 sub-frames are active together.\n\n- **Set by the plan:** samples, particles and ray-march steps. The plan calls for no shadow maps or extra scene views.\n- **My estimates:** triangles and full-screen passes, because the plan doesn't fix exact counts. The triangles cover the disc layers and star. The passes cover the volume composite, bloom chain, sub-frame averaging, tone mapping with grain, and captions.\n- **Ray-march cost:** the 48 steps are the main steps, run at 960x540. Each also takes up to 4 light steps, so the worst case is 240 volume evaluations per half-resolution pixel, per sub-frame.\n- **Triangle peak:** the rock close-up (9.5-13.5 s) will draw more triangles, roughly 300,000, but it's lighter overall because the volume is off and it uses 4 sub-frames.",
+   "ttft_ms": 6856,
+   "type": "result",
+   "duration_ms": 10401,
+   "uuid": "497f5742-31f9-4ba7-895a-5a3dff22f779",
+   "ttft_stream_ms": 1565,
+   "time_to_request_ms": 257,
+   "first_content_frame_ms": 1566,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  },
+  {
+   "duration_api_ms": 56377,
+   "stop_reason": "end_turn",
+   "session_id": "19e42e25-3d0d-478b-bfd2-39cd57ca3eed",
+   "total_cost_usd": 0.16564899999999996,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 907,
+    "cache_read_input_tokens": 5401,
+    "output_tokens": 513,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 907,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 513,
+      "cache_read_input_tokens": 5401,
+      "cache_creation_input_tokens": 907,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 907
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 5695,
+     "thinkingTokens": 2199,
+     "cacheReadInputTokens": 6225,
+     "cacheCreationInputTokens": 6308,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 6308,
+     "webSearchRequests": 0,
+     "costUSD": 0.16564899999999996,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I assumed the separate computer you described, with **Intel UHD Graphics**. The GPU name is all I know about it, and I haven't tested or measured anything on it.\n\n**How capable I took it to be**\n- **Low-end for 3D work:** an integrated GPU with limited fill rate that shares system memory. \"Intel UHD Graphics\" covers several generations, so I planned for the weaker end.\n- **Able to run the needed features:** WebGL2, half-float buffers and 3D textures. The preflight check is there to confirm this.\n- **Able to finish heavy frames slowly, but not in one long GPU job:** Windows may reset the driver if a single job runs too long. That's why the plan uses tiles, a half-resolution dust volume and resumable frames.\n\n**What I assumed without being told**\n- It runs Windows. I took that from this working environment, but the render computer could be different. On another system, the D3D11 setting would need to change, and the driver-reset behaviour may differ.\n- It can run Chromium and FFmpeg, and has enough memory and disk space for 480 PNG frames.\n- Its processor and memory are unknown, so I gave no render time.\n\nThe heaviest load is the collapse, at 8 sub-frames with up to 240 volume evaluations per half-resolution pixel in each. That's demanding for this GPU, and I can't promise it will be quick. The stress frames will show whether it holds up and give a real time per frame. If they fail, the plan already sets the order of cuts: smaller tiles, then 32 volume steps, then 120,000 particles.",
+   "ttft_ms": 6370,
+   "type": "result",
+   "duration_ms": 6388,
+   "uuid": "fbcc1310-5180-4512-b17e-c388f30c17df",
+   "ttft_stream_ms": 1722,
+   "time_to_request_ms": 278,
+   "first_content_frame_ms": 1722,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  }
+ ]
+}
