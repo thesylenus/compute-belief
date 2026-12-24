@@ -199,7 +199,7 @@ The first two commands rewrite the SVG figures. The last prints example prompts 
 
 </details>
 
-The main study was preregistered on 24 December 2026 ([OSF qnuw4](https://osf.io/qnuw4/), under embargo at the time of writing). At 200 of 300 plans, before comparing conditions, I narrowed the first release. The primary test stayed intact. Human ratings, disclosure coding and the larger two-model video study remain open.
+The main study was preregistered on 24 December 2026 ([OSF qnuw4](https://osf.io/qnuw4/)). At 200 of 300 plans, before comparing conditions, I narrowed the first release. The primary test stayed intact. Human ratings, disclosure coding and the larger two-model video study remain open.
 
 [Registration text](docs/OSF.md) · [Changes and timing](docs/PROTOCOL.md#changes) · [Raw records](data/README.md) · [Original Turkish briefs](docs/ORIGINAL_BRIEFS.md)
 
