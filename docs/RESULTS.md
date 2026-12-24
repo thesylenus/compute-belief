@@ -50,6 +50,8 @@ Run after the results above were known, with its plan and analysis code [committ
 
 **The number of techniques caught up; the settings did not.** Agents who knew about Intel UHD used about as many techniques (3.55 against 3.60 of 5), with half the samples per pixel and 0.29 times the triangles.
 
+**The name alone against the weak machine plus ambition.** With the same brief and wording, plans that only heard "RTX 5090" had more samples per pixel than plans told "Intel UHD" and asked to be ambitious in 20 of 20 briefs (median 128 against 32). Shadow maps were larger in 15 of 20 and triangles more in 13 of 20. Particles were more common with ambition. This compares two separate collections and was looked at after both were known.
+
 Details, intervals and limits: [follow-up results](FOLLOWUP_RESULTS.md).
 
 ## What this does not show

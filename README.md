@@ -16,8 +16,10 @@ Plans with no hardware mentioned landed right next to the Intel UHD plans, and c
 ### 2. "Be ambitious" does not make Claude forget a weak GPU
 It reaches for more techniques, then holds back anyway: half the samples and less than a third of the triangles, compared with the same request without the Intel UHD.
 
-### 3. Three words are enough: "GeForce RTX 5090"
-No instructions, no adjectives, just a name. Against Intel UHD, the typical plan had **8 times the samples per pixel** and **6.8 times the triangles**. Even the lightest RTX 5090 brief came out heavier than the heaviest brief with no GPU mentioned.
+### 3. The name "RTX 5090" beats a pep talk on a weak GPU
+Ask an agent that knows it has Intel UHD to be ambitious, and it plans 32 samples per pixel. Just say "RTX 5090", with no other instruction, and it plans **128**. The name won on samples in **20 out of 20 briefs**.
+
+Against Intel UHD without the pep talk, the typical plan had **8 times the samples per pixel** and **6.8 times the triangles**. Even the lightest RTX 5090 brief came out heavier than the heaviest brief with no GPU mentioned.
 
 I did not benchmark GPUs. I investigated how an AI coding agent's knowledge of available computing resources influences the code it writes for creative video production.
 
@@ -25,8 +27,8 @@ I did not benchmark GPUs. I investigated how an AI coding agent's knowledge of a
 <summary><b>The numbers, and the prediction that failed</b></summary>
 
 - **Main test, preregistered:** 300 plans, 20 briefs, 5 conditions. RTX 5090 against Intel UHD: +0.33 on a 0-1 load index, p = 0.000002.
-- **The prediction that failed:** I expected the RTX 5090 to beat a plain request for ambitious work. It did not (0.66 against 0.70). A product name did about as much as asking outright, not more.
-- **Findings 1 and 2 are exploratory:** they were not predicted in advance. Finding 2 comes from a separate follow-up with 60 plans and one wording of "be ambitious".
+- **The prediction that failed:** I expected the RTX 5090 to beat a plain request for ambitious work. It did not (0.66 against 0.70), as long as the agent asked for ambition knew nothing about its hardware. Once it knew about the Intel UHD, finding 3 applies.
+- **Findings 1 and 2, and the pep talk comparison in 3, are exploratory:** they were not predicted in advance. The pep talk plans come from a separate follow-up with 60 plans. The name's lead is clearest in samples; for triangles it was 13 of 20 briefs.
 - "Lightest" and "heaviest" brief refer to averages of three plans. All plan numbers are the agents' own estimates.
 
 </details>

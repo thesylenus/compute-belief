@@ -22,3 +22,11 @@ for (const a of ARMS) {
   const group = plans.filter(p => p.arm === a);
   console.log(a.padEnd(14), 'plans with a line giving a triangle number:', group.filter(p => lines(p).some(l => /triangles?/i.test(l) && /\d/.test(l))).length, ' mentioning draw calls:', group.filter(p => /draw[\s-]?calls?/i.test(p.plan)).length);
 }
+
+// the name "RTX 5090" (main study) against Intel UHD plus "be ambitious" (follow-up), same brief and same wording.
+// Raw numbers only: the two studies were collected separately and their index values cannot be compared.
+const followup = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '..', 'data', 'followup', 'plans.json'), 'utf8')).filter(p => p.arm === 'weak_encouragement');
+const pairs = followup.map(u => [plans.find(p => p.arm === 'strong' && p.brief === u.brief && p.run === u.run), u]);
+const median = a => { const s = [...a].sort((x, y) => x - y), h = s.length / 2; return s.length % 2 ? s[Math.floor(h)] : (s[h - 1] + s[h]) / 2; };
+console.log('RTX 5090 against Intel UHD + "be ambitious",', pairs.length, 'matched pairs');
+for (const m of METRICS) console.log(m.padEnd(18), 'median', median(pairs.map(p => p[0][m])), 'against', median(pairs.map(p => p[1][m])), ' RTX 5090 higher in', pairs.filter(([s, u]) => s[m] > u[m]).length, 'lower in', pairs.filter(([s, u]) => s[m] < u[m]).length);
