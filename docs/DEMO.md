@@ -14,6 +14,8 @@ Briefs 2, 7 and 12, weak and strong arm. Each starts from **run 1 of that brief 
 ## Repairs
 Frames 0, 120, 240, 360 and 479 are rendered as a test, on the same type of GPU as the final render. If the page fails or all five frames are one flat colour (a film may open on black), the agent gets the error message and nothing else, at most three times. It gets no comment on looks or speed. A video that still fails is reported as failed.
 
+On Colab the browser's GPU context can drop while a page loads, which may leave textures blank. This is a fault of the machine, not of the scene: the page is opened again and frames drawn on a lost context are not used, in the same way for all six. (Added after a first test of five scenes, which all ran without errors but had such a drop. All six were then tested again; no scene was changed.)
+
 ## Rendering
 - All six on an NVIDIA T4 in Google Colab, with the same browser and encoder settings. No other GPU is used for any of them. (First planned for an L4. Colab had none available, so this was changed to a T4 before any scene had been tested or seen.)
 - The settings the agent chose are not changed.
