@@ -9,6 +9,9 @@ Ideas that would enrich the study but are not needed to answer the research ques
 - **A second model:** the same 300 plans with another model, to compare the hardware gap with the model gap.
 - **Direct replication:** the same script, run again by someone else.
 
+## Suggested next experiment
+- **Hardware and ambition fully crossed.** The exploratory [follow-up](docs/FOLLOWUP.md) covers Intel UHD with and without encouragement, with one run per brief. Still open: RTX 5090 plus encouragement, both sentence orders, and more runs, all arms collected in the same shuffled blocks and registered before running.
+
 ## Other ideas
 - **Delayed information:** does revealing the hardware only after the concept is fixed reduce the effect?
 - **Actual hardware varied too (2x2):** does the effect of perceived hardware stay the same on different real machines?
