@@ -1,13 +1,13 @@
 // Tests and renders the scenes on one Colab GPU session, see docs/DEMO.md. Uses compute units; the session is always closed at the end.
-// COLAB=<path to the colab CLI> node demo/render.mjs test|render [2-weak ...] [--gpu L4]
+// COLAB=<path to the colab CLI> node demo/render.mjs test|render [2-weak ...] [--gpu T4]
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFile, execFileSync } from 'node:child_process';
 
 const SESSION = 'compute-belief-demo', FAR = '/content/demo', HOURS = 3, here = import.meta.dirname;
-const args = process.argv.slice(2), mode = args.shift(), g = args.indexOf('--gpu'), GPU = g < 0 ? 'L4' : args.splice(g, 2)[1];
-if (!['test', 'render'].includes(mode) || !process.env.COLAB) throw new Error('usage: COLAB=<cli> node demo/render.mjs test|render [ids] [--gpu L4]');
+const args = process.argv.slice(2), mode = args.shift(), g = args.indexOf('--gpu'), GPU = g < 0 ? 'T4' : args.splice(g, 2)[1];
+if (!['test', 'render'].includes(mode) || !process.env.COLAB) throw new Error('usage: COLAB=<cli> node demo/render.mjs test|render [ids] [--gpu T4]');
 const dir = id => path.join(here, 'videos', id), json = f => JSON.parse(fs.readFileSync(f, 'utf8')), PARTS = ['000', '120', '240', '360'];
 const tested = id => fs.existsSync(path.join(dir(id), 'test.json')) && json(path.join(dir(id), 'test.json')).ok;
 const ids = (args.length ? args : fs.readdirSync(path.join(here, 'videos'))).filter(id => fs.existsSync(path.join(dir(id), 'scene'))).filter(id => mode === 'test' ? !fs.existsSync(path.join(dir(id), 'test.json')) : tested(id) && !fs.existsSync(path.join(dir(id), 'video.mp4')));
@@ -23,7 +23,7 @@ for (const s of ['SIGINT', 'SIGTERM']) process.on(s, async () => { await close()
 
 if ((await cli(['sessions'])).includes(SESSION)) throw new Error(SESSION + ' is already open');
 try {
-  await once(['new', '-s', SESSION, '--gpu', GPU], 180000);
+  await once(['new', '-s', SESSION, '--gpu', GPU], 600000);
   console.log(GPU, 'session open:', mode, ids.join(' '));
   await python('dir.py', `import os; os.makedirs('${FAR}/scenes', exist_ok=True)`);
   const all = execFileSync('tar', ['-czf', '-', ...ids.map(id => id + '/scene')], { cwd: path.join(here, 'videos'), maxBuffer: 1 << 28 }), files = [path.join(here, 'remote.py')];
