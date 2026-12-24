@@ -168,15 +168,7 @@ The experiment used one model and one library. I wrote five briefs. Claude propo
 
 ## What I do differently now
 
-When someone posts “same prompt, same model, one shot,” I have one more question. **What did the agent know about the render machine?**
-
-I still use references, give feedback and iterate. A reference can show Claude how I want the light to look. It can’t tell Claude I have a cloud GPU or that I’m happy to let the laptop run overnight.
-
-Here’s what I now add to a real project with tool access:
-
-> Start with the shot we want. Before settling on a production plan, check which GPU the renderer actually uses. Ask me about cloud rendering. If the shot is too expensive, show me what drives the cost and give me options before cutting detail.
-
-That’s a workflow suggestion. I haven’t tested the combination yet. And if you’re running someone else’s exact code unchanged, check the renderer and its acceleration settings first. This study concerns the choices an agent makes while planning and writing new code.
+When I want a polished video, I give Claude access to a GPU on Google Colab. **Before it starts planning**, I tell it which GPU we’ve got for the final render — a T4 or an L4.
 
 ## Check or repeat it
 
