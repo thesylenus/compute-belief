@@ -1,8 +1,8 @@
-# Compute Belief
+# Compute Belief: What Claude builds in Three.js depends on the GPU it thinks it has
 
 **Does telling an AI agent which GPU it has change what it creates?**
 
-I asked Claude to plan 20-second videos written in code. Everything in the prompt stayed the same except one sentence naming the GPU that would render the result. No agent could check whether it was true.
+I asked Claude to plan 20-second videos made with [Three.js](https://threejs.org), a library for drawing 3D graphics with code. Everything in the prompt stayed the same except one sentence naming the GPU that would render the result. No agent could check whether it was true.
 
 > **I changed one product name in the prompt. Claude planned heavier videos for 20 out of 20 briefs.**
 
