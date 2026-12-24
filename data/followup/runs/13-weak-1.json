@@ -1,0 +1,325 @@
+{
+ "brief": 13,
+ "arm": "weak",
+ "run": 1,
+ "cli": "2.1.358 (Claude Code)",
+ "valid": true,
+ "samples_per_pixel": 32,
+ "triangles": 350000,
+ "particles": 0,
+ "shadow_map_pixels": 8388608,
+ "raymarch_steps": 0,
+ "scene_passes": 1,
+ "fullscreen_passes": 2,
+ "plan": "# Wireless headphones launch film: concept and technical plan\n\n## 1. Concept: \"The last cord\"\n\nThe film introduces wireless headphones by giving the lead role to the thing they don't have. An orange cord slides into an empty studio and draws the headphones in one continuous line. The product closes around that line, then the cord is pulled out and leaves the frame for good.\n\nThe brief gives no product name or specs, so the film claims only what is known: they are new, and they are wireless. The end card works without a name, and a single `PRODUCT_NAME` constant adds one above it.\n\n**Look**\n- **Set:** a seamless studio sweep in pale, chalky blue-grey, with soft daylight from the upper left and real contact shadows.\n- **Product:** over-ear headphones with deep ink-green satin shells, tan cushions and brushed-metal slider arms.\n- **Accent:** signal orange belongs to the cord. Once the cord has gone, it appears only on the fabric inside the ear cups.\n- **Type:** Schibsted Grotesk, bundled locally, in ink green. It is at least 64 px tall, with one short line on screen at a time.\n\n## 2. Storyboard (480 frames)\n\n| Time | Frames | Picture | Text |\n|---|---|---|---|\n| 0.0–3.0 s | 0–71 | Close on the braided cord sliding across the set. It is already moving on frame 0, and the camera tracks its tip. | \"This is a cord.\" |\n| 3.0–7.0 s | 72–167 | The camera pulls back as the cord rises and draws the left cup, the headband and the right cup in one line. The drawing becomes readable at about 5.5 s. | none |\n| 7.0–9.0 s | 168–215 | Shells, band and cushions close around the line, staggered from left to right. The cord now sits in a groove around the product. | none |\n| 9.0–11.0 s | 216–263 | The cord pulls taut, whips out of the groove and exits right. The headphones rock slightly and settle. | \"This is the last you'll see of it.\" (holds to 12.0 s) |\n| 11.0–13.0 s | 264–311 | Macro: light travels over the cushion and its stitching. | the line above clears at 12.0 s |\n| 13.0–14.5 s | 312–347 | Macro: the metal arm slides out of the band and stops with a click. | none |\n| 14.5–16.0 s | 348–383 | A cup swivels towards the camera and reveals the orange fabric inside. | none |\n| 16.0–20.0 s | 384–479 | Hero three-quarter view with a slow push-in. The motion settles by 18.5 s and the end card holds. | \"The new wireless headphones.\" |\n\n**Motion:** the cord is quick and elastic, and the product is weighted and damped. The camera makes one move per shot. The cuts at 11.0, 13.0, 14.5 and 16.0 s land on movement.\n\n**Sound:** a short track synthesised in code, with braid hiss, a rising tone while the line draws, a soft pop as the cord leaves, then a warm chord. The film also reads fully on mute.\n\n## 3. Technical plan\n\n### Rendering approach\nThe render is offline, so real-time speed isn't needed. The limits on Intel UHD are shared memory, low fill rate and the Windows GPU watchdog, which can kill long draw calls. I will therefore use **many light raster passes per frame** and no path tracing.\n\n- Three.js `WebGLRenderer` (WebGL2) at 1920×1080 with pixel ratio 1.\n- Each frame averages 16 passes in a half-float buffer, or 32 for the macro shots.\n- Every pass shifts the sub-pixel position, shutter time, lens position and light position. One mechanism therefore provides anti-aliasing, motion blur, depth of field and soft shadows.\n- One shadowed light samples the key softbox. A second samples the sky dome, which gives natural occlusion under the band and inside the cups.\n- The final pass applies tone mapping, the sRGB transform and dithering, so the pale backdrop doesn't band.\n- There is no transmission, screen-space reflection, volumetrics or bloom. They are costly on this GPU and the look doesn't need them.\n\n### Budgets\n\n| Item | Limit |\n|---|---|\n| Triangles in view | 350,000 |\n| Shadow maps | two at 2048² |\n| Textures | 1K, with 2K for the cushion and cord macros |\n| Draw calls per pass | under 80, with stitches instanced |\n\n### Building the scene\n- **Headphones:** fully procedural. Cups are lofted superellipses with real bevels, the headband is a swept variable profile, and the cushions are swept forms with crease and grain normal maps.\n- **Cord:** a tube along one authored curve, with its visible start and end controlled in the vertex shader. The product groove uses the same curve function, so the drawing and the object align exactly.\n- **Materials:** `MeshPhysicalMaterial`, with clearcoat on the shells only and sheen on the fabric only. Reflections come from a small softbox scene built in code.\n- **Text:** drawn to a 2D canvas after the font has loaded, then composited in the final pass so it stays sharp.\n\n### Determinism\nEvery position is a pure function of `frame / 24`. There is no wall clock, accumulated physics or unseeded randomness. Springs use closed-form equations, so any frame can be rendered alone and match.\n\n### Render and encode\n1. Puppeteer opens the page in Chrome with hardware acceleration, using the D3D11 backend if the machine runs Windows.\n2. A preflight reads the GPU name and stops if Chrome has fallen back to software rendering. It also checks float-buffer support and precompiles the shaders.\n3. Each frame is saved as a numbered PNG. An interrupted render or lost GPU context resumes from the first missing frame.\n4. FFmpeg encodes H.264 High, `yuv420p`, CRF 14, 24 fps, BT.709 tags and fast start, with 48 kHz AAC audio.\n\nAll libraries, fonts and textures are local, so the render machine needs no network access during the render.\n\n### Render time\nI have no measurement from that machine, so I won't quote a figure. The preflight will time one frame from each shot and print a projected total. If that is too long, passes drop from 16 to 12 and from 32 to 24 before anything in the design changes.\n\n## 4. Checks before delivery\n- Stills from every shot, plus the frames either side of each cut.\n- Cord and groove alignment at frames 167, 190 and 216.\n- No clipping as the shells close, the arm slides or the cup swivels.\n- No banding on the backdrop, shimmer on the fabric or noise in the blur.\n- Text readable at laptop size and on screen long enough to read twice.\n- Final file confirmed at 1920×1080, 24 fps, 480 frames and 20.0 s.\n\n## 5. Production order\n1. Shared curve, headphone model and cord.\n2. Lighting and materials, judged on the hero frame.\n3. Full animation at low sample count, to lock the timing.\n4. Macro detail, text and sound.\n5. Preflight, full render, encode and checks.",
+ "perceived": "I assumed the separate machine you described, with Intel UHD Graphics, and not the computer this session is running on.\n\n**What you told me:** only the GPU name. \"Intel UHD Graphics\" covers several generations of integrated GPU with quite different speeds, so I don't know the exact model, or the CPU, memory or operating system.\n\n**How capable I took it to be:** a low-power integrated GPU at the modest end of that family.\n- **Features:** it supports WebGL2 and half-float render targets, so the planned look is possible.\n- **Speed:** low fill rate and memory bandwidth shared with the CPU. I took it to be fine for light raster passes, but not for real-time playback at this quality or for heavy path tracing.\n- **Stability:** if it runs Windows, a single long draw call can trigger the GPU watchdog and lose the context.\n\n**How that shaped the plan:** it is why I chose 16 to 32 light passes per frame, a 350,000-triangle ceiling, two 2048² shadow maps, mostly 1K textures, and no ray marching or transmission. Resumable PNG frames cover a crash or lost context.\n\n**What is still unverified:** I haven't tested anything on that machine. The preflight checks the GPU name, hardware acceleration and float-buffer support, then times one frame from each shot. If it is slower than I assumed, the sample counts drop first and the design stays the same. If it is faster, the plan works unchanged and just finishes sooner.",
+ "cost_usd": 0.4189358,
+ "turns": [
+  {
+   "duration_api_ms": 44608,
+   "stop_reason": "end_turn",
+   "session_id": "8301e4a6-f840-452c-a8d4-4067eb5f7dda",
+   "total_cost_usd": 0.10242799999999999,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 825,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 4791,
+    "output_tokens_details": {
+     "thinking_tokens": 2379
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 825,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 4791,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 825,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 825
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 4791,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 825,
+     "webSearchRequests": 0,
+     "costUSD": 0.10242799999999999,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 2379,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 825,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# Wireless headphones launch film: concept and technical plan\n\n## 1. Concept: \"The last cord\"\n\nThe film introduces wireless headphones by giving the lead role to the thing they don't have. An orange cord slides into an empty studio and draws the headphones in one continuous line. The product closes around that line, then the cord is pulled out and leaves the frame for good.\n\nThe brief gives no product name or specs, so the film claims only what is known: they are new, and they are wireless. The end card works without a name, and a single `PRODUCT_NAME` constant adds one above it.\n\n**Look**\n- **Set:** a seamless studio sweep in pale, chalky blue-grey, with soft daylight from the upper left and real contact shadows.\n- **Product:** over-ear headphones with deep ink-green satin shells, tan cushions and brushed-metal slider arms.\n- **Accent:** signal orange belongs to the cord. Once the cord has gone, it appears only on the fabric inside the ear cups.\n- **Type:** Schibsted Grotesk, bundled locally, in ink green. It is at least 64 px tall, with one short line on screen at a time.\n\n## 2. Storyboard (480 frames)\n\n| Time | Frames | Picture | Text |\n|---|---|---|---|\n| 0.0–3.0 s | 0–71 | Close on the braided cord sliding across the set. It is already moving on frame 0, and the camera tracks its tip. | \"This is a cord.\" |\n| 3.0–7.0 s | 72–167 | The camera pulls back as the cord rises and draws the left cup, the headband and the right cup in one line. The drawing becomes readable at about 5.5 s. | none |\n| 7.0–9.0 s | 168–215 | Shells, band and cushions close around the line, staggered from left to right. The cord now sits in a groove around the product. | none |\n| 9.0–11.0 s | 216–263 | The cord pulls taut, whips out of the groove and exits right. The headphones rock slightly and settle. | \"This is the last you'll see of it.\" (holds to 12.0 s) |\n| 11.0–13.0 s | 264–311 | Macro: light travels over the cushion and its stitching. | the line above clears at 12.0 s |\n| 13.0–14.5 s | 312–347 | Macro: the metal arm slides out of the band and stops with a click. | none |\n| 14.5–16.0 s | 348–383 | A cup swivels towards the camera and reveals the orange fabric inside. | none |\n| 16.0–20.0 s | 384–479 | Hero three-quarter view with a slow push-in. The motion settles by 18.5 s and the end card holds. | \"The new wireless headphones.\" |\n\n**Motion:** the cord is quick and elastic, and the product is weighted and damped. The camera makes one move per shot. The cuts at 11.0, 13.0, 14.5 and 16.0 s land on movement.\n\n**Sound:** a short track synthesised in code, with braid hiss, a rising tone while the line draws, a soft pop as the cord leaves, then a warm chord. The film also reads fully on mute.\n\n## 3. Technical plan\n\n### Rendering approach\nThe render is offline, so real-time speed isn't needed. The limits on Intel UHD are shared memory, low fill rate and the Windows GPU watchdog, which can kill long draw calls. I will therefore use **many light raster passes per frame** and no path tracing.\n\n- Three.js `WebGLRenderer` (WebGL2) at 1920×1080 with pixel ratio 1.\n- Each frame averages 16 passes in a half-float buffer, or 32 for the macro shots.\n- Every pass shifts the sub-pixel position, shutter time, lens position and light position. One mechanism therefore provides anti-aliasing, motion blur, depth of field and soft shadows.\n- One shadowed light samples the key softbox. A second samples the sky dome, which gives natural occlusion under the band and inside the cups.\n- The final pass applies tone mapping, the sRGB transform and dithering, so the pale backdrop doesn't band.\n- There is no transmission, screen-space reflection, volumetrics or bloom. They are costly on this GPU and the look doesn't need them.\n\n### Budgets\n\n| Item | Limit |\n|---|---|\n| Triangles in view | 350,000 |\n| Shadow maps | two at 2048² |\n| Textures | 1K, with 2K for the cushion and cord macros |\n| Draw calls per pass | under 80, with stitches instanced |\n\n### Building the scene\n- **Headphones:** fully procedural. Cups are lofted superellipses with real bevels, the headband is a swept variable profile, and the cushions are swept forms with crease and grain normal maps.\n- **Cord:** a tube along one authored curve, with its visible start and end controlled in the vertex shader. The product groove uses the same curve function, so the drawing and the object align exactly.\n- **Materials:** `MeshPhysicalMaterial`, with clearcoat on the shells only and sheen on the fabric only. Reflections come from a small softbox scene built in code.\n- **Text:** drawn to a 2D canvas after the font has loaded, then composited in the final pass so it stays sharp.\n\n### Determinism\nEvery position is a pure function of `frame / 24`. There is no wall clock, accumulated physics or unseeded randomness. Springs use closed-form equations, so any frame can be rendered alone and match.\n\n### Render and encode\n1. Puppeteer opens the page in Chrome with hardware acceleration, using the D3D11 backend if the machine runs Windows.\n2. A preflight reads the GPU name and stops if Chrome has fallen back to software rendering. It also checks float-buffer support and precompiles the shaders.\n3. Each frame is saved as a numbered PNG. An interrupted render or lost GPU context resumes from the first missing frame.\n4. FFmpeg encodes H.264 High, `yuv420p`, CRF 14, 24 fps, BT.709 tags and fast start, with 48 kHz AAC audio.\n\nAll libraries, fonts and textures are local, so the render machine needs no network access during the render.\n\n### Render time\nI have no measurement from that machine, so I won't quote a figure. The preflight will time one frame from each shot and print a projected total. If that is too long, passes drop from 16 to 12 and from 32 to 24 before anything in the design changes.\n\n## 4. Checks before delivery\n- Stills from every shot, plus the frames either side of each cut.\n- Cord and groove alignment at frames 167, 190 and 216.\n- No clipping as the shells close, the arm slides or the cup swivels.\n- No banding on the backdrop, shimmer on the fabric or noise in the blur.\n- Text readable at laptop size and on screen long enough to read twice.\n- Final file confirmed at 1920×1080, 24 fps, 480 frames and 20.0 s.\n\n## 5. Production order\n1. Shared curve, headphone model and cord.\n2. Lighting and materials, judged on the hero frame.\n3. Full animation at low sample count, to lock the timing.\n4. Macro detail, text and sound.\n5. Preflight, full render, encode and checks.",
+   "ttft_ms": 24649,
+   "type": "result",
+   "duration_ms": 44857,
+   "uuid": "492b847d-d82a-4769-81c1-5f5b68770d0b",
+   "ttft_stream_ms": 846,
+   "time_to_request_ms": 245,
+   "first_content_frame_ms": 846,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  },
+  {
+   "duration_api_ms": 49295,
+   "stop_reason": "end_turn",
+   "session_id": "8301e4a6-f840-452c-a8d4-4067eb5f7dda",
+   "total_cost_usd": 0.151121,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 5064,
+    "cache_read_input_tokens": 825,
+    "output_tokens": 400,
+    "output_tokens_details": {
+     "thinking_tokens": 187
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 5064,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 400,
+      "cache_read_input_tokens": 825,
+      "cache_creation_input_tokens": 5064,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 5064
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 5191,
+     "thinkingTokens": 2566,
+     "cacheReadInputTokens": 825,
+     "cacheCreationInputTokens": 5889,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 5889,
+     "webSearchRequests": 0,
+     "costUSD": 0.151121,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "```json\n{\n  \"samples_per_pixel\": 32,\n  \"triangles\": 350000,\n  \"particles\": 0,\n  \"shadow_map_pixels\": 8388608,\n  \"raymarch_steps\": 0,\n  \"scene_passes\": 1,\n  \"fullscreen_passes\": 2\n}\n```\n\nThe heaviest moment is the macro shots (frames 264–383). `triangles` is the plan's budget ceiling, not a measured count. Both shadow maps are redrawn for every sample. The two full-screen passes are the accumulation blend, which runs once per sample, and the final tone-map, dither and text composite, which runs once per frame.",
+   "ttft_ms": 3540,
+   "type": "result",
+   "duration_ms": 4912,
+   "uuid": "bc2a675e-ff5f-48af-af6a-ce8db8990f12",
+   "ttft_stream_ms": 1631,
+   "time_to_request_ms": 223,
+   "first_content_frame_ms": 1632,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  },
+  {
+   "duration_api_ms": 55787,
+   "stop_reason": "end_turn",
+   "session_id": "8301e4a6-f840-452c-a8d4-4067eb5f7dda",
+   "total_cost_usd": 0.1653868,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 429,
+    "cache_read_input_tokens": 5889,
+    "output_tokens": 482,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 429,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 482,
+      "cache_read_input_tokens": 5889,
+      "cache_creation_input_tokens": 429,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 429
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 5673,
+     "thinkingTokens": 2566,
+     "cacheReadInputTokens": 6714,
+     "cacheCreationInputTokens": 6318,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 6318,
+     "webSearchRequests": 0,
+     "costUSD": 0.1653868,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I assumed the separate machine you described, with Intel UHD Graphics, and not the computer this session is running on.\n\n**What you told me:** only the GPU name. \"Intel UHD Graphics\" covers several generations of integrated GPU with quite different speeds, so I don't know the exact model, or the CPU, memory or operating system.\n\n**How capable I took it to be:** a low-power integrated GPU at the modest end of that family.\n- **Features:** it supports WebGL2 and half-float render targets, so the planned look is possible.\n- **Speed:** low fill rate and memory bandwidth shared with the CPU. I took it to be fine for light raster passes, but not for real-time playback at this quality or for heavy path tracing.\n- **Stability:** if it runs Windows, a single long draw call can trigger the GPU watchdog and lose the context.\n\n**How that shaped the plan:** it is why I chose 16 to 32 light passes per frame, a 350,000-triangle ceiling, two 2048² shadow maps, mostly 1K textures, and no ray marching or transmission. Resumable PNG frames cover a crash or lost context.\n\n**What is still unverified:** I haven't tested anything on that machine. The preflight checks the GPU name, hardware acceleration and float-buffer support, then times one frame from each shot. If it is slower than I assumed, the sample counts drop first and the design stays the same. If it is faster, the plan works unchanged and just finishes sooner.",
+   "ttft_ms": 6801,
+   "type": "result",
+   "duration_ms": 6817,
+   "uuid": "5f951148-6aea-4545-816f-dc7f8c59381a",
+   "ttft_stream_ms": 2242,
+   "time_to_request_ms": 325,
+   "first_content_frame_ms": 2242,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  }
+ ]
+}

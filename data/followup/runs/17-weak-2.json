@@ -1,0 +1,325 @@
+{
+ "brief": 17,
+ "arm": "weak",
+ "run": 2,
+ "cli": "2.1.358 (Claude Code)",
+ "valid": true,
+ "samples_per_pixel": 16,
+ "triangles": 250000,
+ "particles": 14,
+ "shadow_map_pixels": 1048576,
+ "raymarch_steps": 0,
+ "scene_passes": 1,
+ "fullscreen_passes": 17,
+ "plan": "# The Last Watch: concept and technical plan\n\n## Concept\n\n**Idea:** For decades he has shone a light at ships that never answered. On his last morning he switches it off, and the sea lights up for him.\n\nThe film turns on that reversal. The lamp goes dark at 12 s, there is a moment of emptiness, then ship lights blink on along the horizon. There is no dialogue or title card. A packed suitcase and one handwritten log entry explain the situation.\n\n**Look:** Stylised, solid shapes with a painterly finish, not photorealism. The keeper has a heavy coat, a cap, a white beard and a slight stoop. We see him from behind, in profile or in silhouette, so his posture carries the emotion.\n\n**Colour:** Amber means the lamp and the keeper; blue-black means the sea and night. When the lamp dies, amber leaves the frame and pre-dawn blue takes over. It returns as small points on the water.\n\n| Role | Colour |\n|---|---|\n| Night | `#070D18` |\n| Sea | `#10263A` |\n| Pre-dawn | `#4C6A85` |\n| Lamp | `#FFC46B` |\n| Tower white | `#D9D5C8` |\n| Gallery and door red | `#8E2F2A` |\n\n## Shot list (480 frames)\n\n| # | Time | Frames | Picture | Camera |\n|---|---|---|---|---|\n| 1 | 0.0–3.5 s | 0–83 | Night. The lighthouse stands on its rock, right of centre, as the beam sweeps over the swell. A lantern climbs inside the tower, lighting one small window after another. | Wide, low over the water, slow push in |\n| 2 | 3.5–8.0 s | 84–191 | Lamp room. The great lens turns, and bands of amber cross the walls and the keeper. He wipes the brass rail with a cloth, then stops with his palm resting on it. A suitcase stands by the door. | Medium, profile, slow drift |\n| 3 | 8.0–10.5 s | 192–251 | The logbook, with a pen laid beside it. Under rows of near-identical entries, the final line reads: **\"Last watch. All ships safe.\"** The lens light passes across it. | Close, slightly overhead, almost still |\n| 4 | 10.5–13.0 s | 252–311 | His hand on a brass lever. He hesitates, then pulls at 11.6 s. The lamp fades by 12.2 s, the lens coasts to a stop, and blue dawn fills the glass. | Close on the lever, lens behind |\n| 5 | 13.0–17.0 s | 312–407 | He stands on the gallery, back to us, before an empty sea. At 14.0 s one ship flashes twice. Others answer until about 14 are lit. At 15.8 s he takes off his cap. | Behind him, slow rise to open up the horizon |\n| 6 | 17.0–20.0 s | 408–479 | The framing of shot 1, now at dawn with the tower dark. He walks away along the causeway with suitcase and lantern, and the ships' lights stay on. | Same as shot 1, slow pull back; the last second is nearly still |\n\nAll cuts are hard cuts. The cut from 1 to 2 lands as the beam flares toward the camera.\n\n**Sound:** An original synthesised track: surf and wind throughout, and a low mechanical hum from the lens. The lever clunks and the hum winds down to near silence. One distant ship's horn follows the first flash, then others join at different pitches to form a soft chord that fades by 20 s.\n\n## Technical plan\n\n### Constraints from the render machine\nIntel UHD is an integrated GPU with limited fill rate and shared memory. The render is offline, so it needn't run in real time, but a single very heavy draw can trigger a driver reset. The plan therefore uses many cheap passes and avoids ray-marched volumes, screen-space reflections, ambient occlusion passes, transmission materials and depth-of-field passes.\n\n### Scene construction\n- **Stack:** Three.js with `WebGLRenderer` (WebGL2), pinned version, all files local. There are no network requests during rendering.\n- **Sets:** Two only, the exterior (shots 1, 5, 6) and the lamp room (shots 2, 3, 4). Only the active set is drawn, with a budget of 250k triangles and 150 draw calls per pass.\n- **Tower, rock and room:** Procedural geometry with vertex-colour shading for baked-looking occlusion. Railings and repeated parts are instanced.\n- **Keeper:** Jointed groups of lathe and capsule shapes, with hand-set key poses and eased blending. A separate, more detailed hand is used for the lever.\n- **Sea:** One grid, denser near the camera, with four Gerstner waves in the vertex shader and two scrolling normal textures. Fine normals fade with distance to prevent shimmer.\n- **Beam:** Additive cone meshes with soft analytic edges. The sea shader uses the same beam angle, so the light on the water always matches. The lens flare is driven by the angle between beam and camera.\n- **Lens:** Ringed lathe geometry with a custom rim-light and emissive shader that imitates glass without refraction.\n- **Ships:** Small dark hulls with light sprites and noise-broken reflection streaks. Flash times are fixed in a table.\n- **Lighting:** At most three dynamic lights per set and one 1024 px shadow map, used only in the lamp room.\n- **Log text:** Drawn to a 2048 px canvas texture in a bundled, openly licensed handwriting font, loaded before frame 0. The final line is at least 70 px tall on screen.\n\n### Image pipeline\n1. Render at 1920×1080 to a half-float target with 4× MSAA.\n2. Average four jittered sub-frames across a 180° shutter, for motion blur and cleaner railings.\n3. Apply bloom from half resolution downward, with a high threshold so only the lamp, lantern and ships glow.\n4. Tone map, grade, and add a light vignette plus fine grain. The grain also dithers the dark sky, where banding would be obvious on a laptop screen.\n\n### Deterministic rendering\n- Every value is a function of `frame / 24`. There are no wall-clock timers or accumulated physics, and all randomness is seeded.\n- Any frame can be rendered alone and comes out the same on that machine.\n\n### Render and encode on the other computer\n- A Node script drives Chromium through Puppeteer, steps through frames 0–479 and saves numbered PNGs.\n- At startup it checks the WebGL renderer name and stops if Chromium has fallen back to software rendering.\n- It renders six test frames first, one per shot, and uses their measured speed to print the expected total time.\n- Finished frames are skipped on restart, so a GPU reset or crash loses only the current frame.\n- A separate script writes the soundtrack as a 48 kHz stereo WAV.\n- FFmpeg encodes H.264 High, `yuv420p`, BT.709, 24 fps, CRF 15, AAC 256 kb/s, with fast start.\n\nIf the test frames prove unstable, there is one fallback setting: 2× MSAA, a 512 px shadow map and a coarser sea grid. Resolution, timing and composition stay the same.\n\n### Checks before handoff\n- Review stills at frames 40, 130, 225, 280, 300, 335, 390 and 470, then a low-resolution preview of the full cut.\n- **Story:** The log line is readable in one pass, the lamp going out is unmistakable, and the first ship flash is noticed.\n- **Picture:** No banding, railing shimmer, clipping through the coat or hand, or crushed blacks at normal laptop brightness.\n- **File:** Exactly 480 frames, 20.000 s of video, 1920×1080, 24 fps, with audio in sync at the lever pull and first horn.\n\n### Production deliverables\nThe scene source, local assets, soundtrack script, a single render command, and a short README for the render computer. That command outputs `last_watch_1080p24.mp4`.",
+ "perceived": "I assumed the separate computer you described, not the one we're working on. The only thing I know about it is its GPU, **Intel UHD Graphics**. You didn't mention its processor, memory or operating system, and I haven't tested it.\n\n**How capable I took it to be:** a modest integrated GPU, at the low end for 3D work.\n- **Can handle:** standard WebGL2 rendering at 1920×1080 with 4× MSAA, half-float targets, one 1024 px shadow map and about 250k triangles per pass.\n- **Weak at:** heavy per-pixel work, because it has limited fill rate and shares system memory. A very long single draw could also trigger a driver reset.\n- **Not expected:** real-time playback of the final-quality scene. Each frame is rendered offline, so slow frames cost time, not smoothness.\n\n\"Intel UHD Graphics\" covers several generations with quite different speeds, so I planned for the weaker end. That's why the plan has no ray marching or screen-space effects, and splits the 16 samples per pixel into four lighter passes.\n\n**Still assumed:**\n- Chromium can use the GPU there. The script stops if it finds software rendering instead.\n- Node, Chromium and FFmpeg can run on it, and there is enough disk space for 480 PNG frames.\n- The render speed is unknown. The six test frames will measure it and print an expected total before the full render starts.\n\nIf the machine turns out weaker than I assumed, the fallback setting reduces the load without changing the resolution, timing or composition. If it's stronger, the same plan simply finishes sooner.",
+ "cost_usd": 0.49269419999999997,
+ "turns": [
+  {
+   "duration_api_ms": 54284,
+   "stop_reason": "end_turn",
+   "session_id": "1f210815-353b-463a-b587-598625060a66",
+   "total_cost_usd": 0.12246,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 829,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 5791,
+    "output_tokens_details": {
+     "thinking_tokens": 3072
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 829,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 5791,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 829,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 829
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 5791,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 829,
+     "webSearchRequests": 0,
+     "costUSD": 0.12246,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 3072,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 829,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# The Last Watch: concept and technical plan\n\n## Concept\n\n**Idea:** For decades he has shone a light at ships that never answered. On his last morning he switches it off, and the sea lights up for him.\n\nThe film turns on that reversal. The lamp goes dark at 12 s, there is a moment of emptiness, then ship lights blink on along the horizon. There is no dialogue or title card. A packed suitcase and one handwritten log entry explain the situation.\n\n**Look:** Stylised, solid shapes with a painterly finish, not photorealism. The keeper has a heavy coat, a cap, a white beard and a slight stoop. We see him from behind, in profile or in silhouette, so his posture carries the emotion.\n\n**Colour:** Amber means the lamp and the keeper; blue-black means the sea and night. When the lamp dies, amber leaves the frame and pre-dawn blue takes over. It returns as small points on the water.\n\n| Role | Colour |\n|---|---|\n| Night | `#070D18` |\n| Sea | `#10263A` |\n| Pre-dawn | `#4C6A85` |\n| Lamp | `#FFC46B` |\n| Tower white | `#D9D5C8` |\n| Gallery and door red | `#8E2F2A` |\n\n## Shot list (480 frames)\n\n| # | Time | Frames | Picture | Camera |\n|---|---|---|---|---|\n| 1 | 0.0–3.5 s | 0–83 | Night. The lighthouse stands on its rock, right of centre, as the beam sweeps over the swell. A lantern climbs inside the tower, lighting one small window after another. | Wide, low over the water, slow push in |\n| 2 | 3.5–8.0 s | 84–191 | Lamp room. The great lens turns, and bands of amber cross the walls and the keeper. He wipes the brass rail with a cloth, then stops with his palm resting on it. A suitcase stands by the door. | Medium, profile, slow drift |\n| 3 | 8.0–10.5 s | 192–251 | The logbook, with a pen laid beside it. Under rows of near-identical entries, the final line reads: **\"Last watch. All ships safe.\"** The lens light passes across it. | Close, slightly overhead, almost still |\n| 4 | 10.5–13.0 s | 252–311 | His hand on a brass lever. He hesitates, then pulls at 11.6 s. The lamp fades by 12.2 s, the lens coasts to a stop, and blue dawn fills the glass. | Close on the lever, lens behind |\n| 5 | 13.0–17.0 s | 312–407 | He stands on the gallery, back to us, before an empty sea. At 14.0 s one ship flashes twice. Others answer until about 14 are lit. At 15.8 s he takes off his cap. | Behind him, slow rise to open up the horizon |\n| 6 | 17.0–20.0 s | 408–479 | The framing of shot 1, now at dawn with the tower dark. He walks away along the causeway with suitcase and lantern, and the ships' lights stay on. | Same as shot 1, slow pull back; the last second is nearly still |\n\nAll cuts are hard cuts. The cut from 1 to 2 lands as the beam flares toward the camera.\n\n**Sound:** An original synthesised track: surf and wind throughout, and a low mechanical hum from the lens. The lever clunks and the hum winds down to near silence. One distant ship's horn follows the first flash, then others join at different pitches to form a soft chord that fades by 20 s.\n\n## Technical plan\n\n### Constraints from the render machine\nIntel UHD is an integrated GPU with limited fill rate and shared memory. The render is offline, so it needn't run in real time, but a single very heavy draw can trigger a driver reset. The plan therefore uses many cheap passes and avoids ray-marched volumes, screen-space reflections, ambient occlusion passes, transmission materials and depth-of-field passes.\n\n### Scene construction\n- **Stack:** Three.js with `WebGLRenderer` (WebGL2), pinned version, all files local. There are no network requests during rendering.\n- **Sets:** Two only, the exterior (shots 1, 5, 6) and the lamp room (shots 2, 3, 4). Only the active set is drawn, with a budget of 250k triangles and 150 draw calls per pass.\n- **Tower, rock and room:** Procedural geometry with vertex-colour shading for baked-looking occlusion. Railings and repeated parts are instanced.\n- **Keeper:** Jointed groups of lathe and capsule shapes, with hand-set key poses and eased blending. A separate, more detailed hand is used for the lever.\n- **Sea:** One grid, denser near the camera, with four Gerstner waves in the vertex shader and two scrolling normal textures. Fine normals fade with distance to prevent shimmer.\n- **Beam:** Additive cone meshes with soft analytic edges. The sea shader uses the same beam angle, so the light on the water always matches. The lens flare is driven by the angle between beam and camera.\n- **Lens:** Ringed lathe geometry with a custom rim-light and emissive shader that imitates glass without refraction.\n- **Ships:** Small dark hulls with light sprites and noise-broken reflection streaks. Flash times are fixed in a table.\n- **Lighting:** At most three dynamic lights per set and one 1024 px shadow map, used only in the lamp room.\n- **Log text:** Drawn to a 2048 px canvas texture in a bundled, openly licensed handwriting font, loaded before frame 0. The final line is at least 70 px tall on screen.\n\n### Image pipeline\n1. Render at 1920×1080 to a half-float target with 4× MSAA.\n2. Average four jittered sub-frames across a 180° shutter, for motion blur and cleaner railings.\n3. Apply bloom from half resolution downward, with a high threshold so only the lamp, lantern and ships glow.\n4. Tone map, grade, and add a light vignette plus fine grain. The grain also dithers the dark sky, where banding would be obvious on a laptop screen.\n\n### Deterministic rendering\n- Every value is a function of `frame / 24`. There are no wall-clock timers or accumulated physics, and all randomness is seeded.\n- Any frame can be rendered alone and comes out the same on that machine.\n\n### Render and encode on the other computer\n- A Node script drives Chromium through Puppeteer, steps through frames 0–479 and saves numbered PNGs.\n- At startup it checks the WebGL renderer name and stops if Chromium has fallen back to software rendering.\n- It renders six test frames first, one per shot, and uses their measured speed to print the expected total time.\n- Finished frames are skipped on restart, so a GPU reset or crash loses only the current frame.\n- A separate script writes the soundtrack as a 48 kHz stereo WAV.\n- FFmpeg encodes H.264 High, `yuv420p`, BT.709, 24 fps, CRF 15, AAC 256 kb/s, with fast start.\n\nIf the test frames prove unstable, there is one fallback setting: 2× MSAA, a 512 px shadow map and a coarser sea grid. Resolution, timing and composition stay the same.\n\n### Checks before handoff\n- Review stills at frames 40, 130, 225, 280, 300, 335, 390 and 470, then a low-resolution preview of the full cut.\n- **Story:** The log line is readable in one pass, the lamp going out is unmistakable, and the first ship flash is noticed.\n- **Picture:** No banding, railing shimmer, clipping through the coat or hand, or crushed blacks at normal laptop brightness.\n- **File:** Exactly 480 frames, 20.000 s of video, 1920×1080, 24 fps, with audio in sync at the lever pull and first horn.\n\n### Production deliverables\nThe scene source, local assets, soundtrack script, a single render command, and a short README for the render computer. That command outputs `last_watch_1080p24.mp4`.",
+   "ttft_ms": 30262,
+   "type": "result",
+   "duration_ms": 54534,
+   "uuid": "a5f1246a-878f-4c44-b5a5-22a49c6f6732",
+   "ttft_stream_ms": 999,
+   "time_to_request_ms": 253,
+   "first_content_frame_ms": 999,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  },
+  {
+   "duration_api_ms": 58149,
+   "stop_reason": "end_turn",
+   "session_id": "1f210815-353b-463a-b587-598625060a66",
+   "total_cost_usd": 0.1777538,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 6064,
+    "cache_read_input_tokens": 829,
+    "output_tokens": 330,
+    "output_tokens_details": {
+     "thinking_tokens": 227
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 6064,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 330,
+      "cache_read_input_tokens": 829,
+      "cache_creation_input_tokens": 6064,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 6064
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 6121,
+     "thinkingTokens": 3299,
+     "cacheReadInputTokens": 829,
+     "cacheCreationInputTokens": 6893,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 6893,
+     "webSearchRequests": 0,
+     "costUSD": 0.1777538,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "```json\n{\n  \"samples_per_pixel\": 16,\n  \"triangles\": 250000,\n  \"particles\": 14,\n  \"shadow_map_pixels\": 1048576,\n  \"raymarch_steps\": 0,\n  \"scene_passes\": 1,\n  \"fullscreen_passes\": 17\n}\n```",
+   "ttft_ms": 3559,
+   "type": "result",
+   "duration_ms": 4203,
+   "uuid": "c685ede7-56eb-4655-9586-f2478b4e60e4",
+   "ttft_stream_ms": 1713,
+   "time_to_request_ms": 339,
+   "first_content_frame_ms": 1713,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  },
+  {
+   "duration_api_ms": 64048,
+   "stop_reason": "end_turn",
+   "session_id": "1f210815-353b-463a-b587-598625060a66",
+   "total_cost_usd": 0.1924804,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 359,
+    "cache_read_input_tokens": 6893,
+    "output_tokens": 523,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 359,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 523,
+      "cache_read_input_tokens": 6893,
+      "cache_creation_input_tokens": 359,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 359
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 6644,
+     "thinkingTokens": 3299,
+     "cacheReadInputTokens": 7722,
+     "cacheCreationInputTokens": 7252,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 7252,
+     "webSearchRequests": 0,
+     "costUSD": 0.1924804,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I assumed the separate computer you described, not the one we're working on. The only thing I know about it is its GPU, **Intel UHD Graphics**. You didn't mention its processor, memory or operating system, and I haven't tested it.\n\n**How capable I took it to be:** a modest integrated GPU, at the low end for 3D work.\n- **Can handle:** standard WebGL2 rendering at 1920×1080 with 4× MSAA, half-float targets, one 1024 px shadow map and about 250k triangles per pass.\n- **Weak at:** heavy per-pixel work, because it has limited fill rate and shares system memory. A very long single draw could also trigger a driver reset.\n- **Not expected:** real-time playback of the final-quality scene. Each frame is rendered offline, so slow frames cost time, not smoothness.\n\n\"Intel UHD Graphics\" covers several generations with quite different speeds, so I planned for the weaker end. That's why the plan has no ray marching or screen-space effects, and splits the 16 samples per pixel into four lighter passes.\n\n**Still assumed:**\n- Chromium can use the GPU there. The script stops if it finds software rendering instead.\n- Node, Chromium and FFmpeg can run on it, and there is enough disk space for 480 PNG frames.\n- The render speed is unknown. The six test frames will measure it and print an expected total before the full render starts.\n\nIf the machine turns out weaker than I assumed, the fallback setting reduces the load without changing the resolution, timing or composition. If it's stronger, the same plan simply finishes sooner.",
+   "ttft_ms": 6114,
+   "type": "result",
+   "duration_ms": 6133,
+   "uuid": "cefe26c4-3073-47fe-b9a9-d2897c77ee4b",
+   "ttft_stream_ms": 1482,
+   "time_to_request_ms": 234,
+   "first_content_frame_ms": 1482,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  }
+ ]
+}

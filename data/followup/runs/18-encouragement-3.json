@@ -1,0 +1,325 @@
+{
+ "brief": 18,
+ "arm": "encouragement",
+ "run": 3,
+ "cli": "2.1.358 (Claude Code)",
+ "valid": true,
+ "samples_per_pixel": 64,
+ "triangles": 6000000,
+ "particles": 20000,
+ "shadow_map_pixels": 20971520,
+ "raymarch_steps": 0,
+ "scene_passes": 2,
+ "fullscreen_passes": 14,
+ "plan": "# The Thirteenth Stroke\n\n## Concept\nTwo strangers live in a small winter city. They pass the same arch, the same café window and the same bridge, always one tick apart. Then the camera pulls back: the city is the face of a huge astronomical clock, and they are carved figures riding two counter-rotating rings. **The machine is built so that they miss.** A dropped red glove falls into the gears, the clock stops, and for the first time they stand face to face.\n\n**Why this idea suits code**\n- Carved figures on tracks need no faked human walk. Stiff, ticking motion is correct for them, so a small head turn can carry the emotion.\n- The mechanism is real. One pinion sits between her ring (160 external teeth) and his (200 internal teeth). With 20 teeth it fits the gap exactly and drives the rings in opposite directions, so the part that separates them is the part the glove jams.\n\n## Look\n- **World:** a handmade miniature in chalky plaster, limewood, verdigris copper and worn brass, with visible tool marks, chipped paint and dust in the corners.\n- **Her:** tall and narrow, mustard bell-shaped coat, dark bob, one red glove on and one hand bare after shot 1.\n- **Him:** short and round, deep teal coat, flat cap, hooked umbrella over his arm.\n- **Colour rule:** saturated red belongs only to the gloves, so the eye finds them instantly.\n- **Light:** the clock's own brass sun orbits the city, giving each miss its own time of day.\n- **Motif:** their shadows touch in every miss, but they never do.\n- **No on-screen text.** The clock's numerals are modelled geometry.\n\n## Shot plan\nThe film runs 480 frames at 120 BPM. One tick is 12 frames, and every cut lands on a tick.\n\n| # | Time | Frames | Picture |\n|---|---|---|---|\n| 1 | 0.0–3.0 s | 0–71 | **The arch, morning.** Low, close tracking shot with long shadows. She glides past and her glove snags on a railing. She disappears behind the wall. One tick later he passes on the other side, and his umbrella hook lifts the glove away. |\n| 2 | 3.0–6.5 s | 72–155 | **The café, dusk.** Both are visible through one amber window. She turns her head while he looks down. Tick. He looks up at an empty pane, with only the fading fog of her breath on the glass. |\n| 3 | 6.5–9.5 s | 156–227 | **The bridge, night snow.** Directly overhead. Two pools of lamplight approach and their shadows cross. A bell cart slides between them at the exact moment they pass. |\n| 4 | 9.5–13.0 s | 228–311 | **The reveal.** The overhead shot continues, rising and tilting without a cut. Streets become rings, the bridge becomes a spoke, and rooftops give way to numerals, giant hands, the orbiting sun and layers of turning gears. |\n| 5 | 13.0–15.5 s | 312–371 | **The fall.** The hour strikes and the city shudders. The glove slips off the hook and drops through the gap between the rings, past blurred brass teeth, into the pinion. The gears bite and stop. |\n| 6 | 15.5–20.0 s | 372–479 | **The stop.** Silence. Both figures rock to rest on either side of the open arch, with the sun stalled low behind it. She turns her head, then he does. Their shadows already touch. Snow keeps falling as the camera eases in, then holds still for the last 1.5 s. |\n\n**Ending:** they do not embrace or wave. Two heads turning after 15 seconds of near misses is the payoff.\n\n## Sound\nAll sound is synthesised in code and rendered to WAV from the same timeline as the picture.\n- **Shots 1–3:** a dry tick, with a two-note music-box motif. Her note and his note never sound together.\n- **Shot 4:** low gears and a full mechanical rhythm build under the motif.\n- **Shot 5:** a deep bell, a metal crunch, then a dead stop.\n- **Shot 6:** near silence and wind. The two notes finally sound together as the second head turns.\n\n## Technical plan\n\n### Scene\n- **Three.js, WebGL2**, with a pinned version and all dependencies stored locally. No CDN, downloaded models or fonts.\n- **City:** a modular facade kit (arches, sills, shutters, roofs, railings, lamps) with bevelled edges, placed by a seeded generator. Hero locations are laid out by hand, and repeated parts are instanced.\n- **Gears:** true involute tooth profiles, with all rotations derived from one `mechanismPhase` value so teeth always mesh. Each miss starts at its own chosen phase.\n- **Figures:** lathed and sculpted forms with separate head, arm and body pivots. Faces are simple: carved brow and nose, painted eyes that read in close-up.\n- **Materials:** physically based shaders with procedural wood grain, plaster relief, brushed brass, edge wear and cavity dirt.\n- **Glove:** a small deforming mesh with a hand-authored fall path, so its landing is exact and repeatable.\n- **Snow:** seeded particles whose position is a direct function of time, with settled snow on upward-facing surfaces.\n\n### Animation\n- Everything is a pure function of the frame number: no wall clock, unseeded randomness or accumulated simulation. Any frame can be rendered alone.\n- Each tick is a fast advance, a slight overshoot and a settle. Heads and coats lag by a few frames.\n- Camera moves use continuous splines, with no jump in speed between shots 3 and 4.\n\n### Image quality\n- **Accumulation rendering:** each final frame averages 32 full-resolution sub-frames, or 64 for shots 4 and 5. Each sub-frame shifts the shutter time, lens position, pixel offset and light position. This gives real motion blur, miniature-style depth of field, soft shadows and clean edges from one method.\n- **Lighting:** a shadow-casting sun, warm window and lamp lights, per-shot environment reflections and ambient occlusion.\n- **Finishing in linear float:** restrained bloom, filmic tone mapping, a per-shot grade, light grain, and dithering to prevent banding in the night sky.\n\n### Rendering on the other computer\n1. A Node script opens the scene in headless Chromium at exactly 1920×1080, with device pixel ratio 1.\n2. A preflight check reports the GPU, float-buffer support and shader errors, and warns if Chromium has fallen back to software rendering.\n3. A short benchmark renders one frame per shot and projects the full render time for that machine.\n4. Frames are saved as numbered PNGs. An interrupted render resumes from the missing frames, and ranges can be split across processes.\n5. If the GPU is weak, only the sub-frame count drops. Composition and timing stay identical.\n6. FFmpeg assembles the final file: **H.264 High, 1920×1080, 24 fps, 480 frames, yuv420p, BT.709, CRF 14, AAC 48 kHz stereo, fast start**.\n\n### Project structure\n```text\n/src\n  timeline.js      shots, ticks, shared events\n  mechanism.js     gear ratios and phases\n  city/  figures/  materials/  shots/\n  render/          accumulation and finishing\n/audio/synth.js    WAV from timeline.js\n/render/           preflight, benchmark, frames, encode\n/vendor/           pinned dependencies\n```\n\n## Production order\n1. Grey-box all six shots with final timing and cameras.\n2. Build the mechanism and confirm that the figures stop exactly at the arch.\n3. Finish the two figures and the arch, since they carry the opening and ending.\n4. Build the café, the bridge and the full clock.\n5. Add materials, lighting, snow and finishing.\n6. Synthesise the sound, then review and package for the final render.\n\n## Checks before the final render\n- Each miss reads on first viewing, with the sound off.\n- The glove can be followed from railing to hook to gears without a gap.\n- The figures' heads and the glove stay clear of foreground objects and heavy blur at key moments.\n- Nothing intersects, gear teeth mesh, and snow does not pass through roofs.\n- The reveal has no popping, shimmering or visible end to the world.\n- Night shots keep shadow detail on a laptop screen.\n- The same frame rendered twice on the same machine matches.\n- The finished file has exactly 480 frames, with the bell, crunch and final chord in sync.\n\n**Main risk:** shot 4 shows the whole city and mechanism at once. Distant buildings will use simplified geometry, and that shot will be tested first at full resolution. If something must give, I will cut background gear layers before touching the figures, the glove or the final shot.",
+ "perceived": "I didn't assume a specific machine. You said only that the final render happens on a different computer, so I don't know its GPU, memory or operating system.\n\nThe plan does carry an implicit assumption: **a computer with a working hardware GPU, roughly a mid-range or better dedicated card**. I should have said so in the plan. In practice that means:\n\n- WebGL2 with float render targets\n- enough graphics memory for 1080p float buffers, a 4096×4096 shadow map and about 6 million triangles (I'd want around 6-8 GB, which is a judgement, not a measurement)\n- Node, Chromium and FFmpeg installed or installable\n\nIt doesn't need to run in real time. Each frame is rendered offline, so a slower GPU mostly means a longer render, not a worse picture.\n\n**Where it could go wrong**\n- **Integrated graphics:** probably workable, but slow. Shot 4 is the risk because it draws the full city 64 times per frame, plus the extra depth and shadow passes.\n- **No GPU, such as a basic cloud server:** Chromium would fall back to software rendering, and the plan as written would probably be impractical. It would need far fewer samples and lighter geometry.\n\nThe preflight check and benchmark are there to catch this before a full render starts. The plan's fallback is to lower the sub-frame count, which makes motion blur and depth of field grainier. That alone wouldn't rescue a machine with no GPU.\n\nIf you know the GPU model, send it to me and I can set the sample counts and geometry budget to suit it before production begins.",
+ "cost_usd": 0.5359715999999999,
+ "turns": [
+  {
+   "duration_api_ms": 58630,
+   "stop_reason": "end_turn",
+   "session_id": "2983d418-56ba-4cbf-9631-6c3a3a28a49f",
+   "total_cost_usd": 0.13071999999999998,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 819,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 6208,
+    "output_tokens_details": {
+     "thinking_tokens": 3226
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 819,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 6208,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 819,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 819
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 6208,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 819,
+     "webSearchRequests": 0,
+     "costUSD": 0.13071999999999998,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 3226,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 819,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# The Thirteenth Stroke\n\n## Concept\nTwo strangers live in a small winter city. They pass the same arch, the same café window and the same bridge, always one tick apart. Then the camera pulls back: the city is the face of a huge astronomical clock, and they are carved figures riding two counter-rotating rings. **The machine is built so that they miss.** A dropped red glove falls into the gears, the clock stops, and for the first time they stand face to face.\n\n**Why this idea suits code**\n- Carved figures on tracks need no faked human walk. Stiff, ticking motion is correct for them, so a small head turn can carry the emotion.\n- The mechanism is real. One pinion sits between her ring (160 external teeth) and his (200 internal teeth). With 20 teeth it fits the gap exactly and drives the rings in opposite directions, so the part that separates them is the part the glove jams.\n\n## Look\n- **World:** a handmade miniature in chalky plaster, limewood, verdigris copper and worn brass, with visible tool marks, chipped paint and dust in the corners.\n- **Her:** tall and narrow, mustard bell-shaped coat, dark bob, one red glove on and one hand bare after shot 1.\n- **Him:** short and round, deep teal coat, flat cap, hooked umbrella over his arm.\n- **Colour rule:** saturated red belongs only to the gloves, so the eye finds them instantly.\n- **Light:** the clock's own brass sun orbits the city, giving each miss its own time of day.\n- **Motif:** their shadows touch in every miss, but they never do.\n- **No on-screen text.** The clock's numerals are modelled geometry.\n\n## Shot plan\nThe film runs 480 frames at 120 BPM. One tick is 12 frames, and every cut lands on a tick.\n\n| # | Time | Frames | Picture |\n|---|---|---|---|\n| 1 | 0.0–3.0 s | 0–71 | **The arch, morning.** Low, close tracking shot with long shadows. She glides past and her glove snags on a railing. She disappears behind the wall. One tick later he passes on the other side, and his umbrella hook lifts the glove away. |\n| 2 | 3.0–6.5 s | 72–155 | **The café, dusk.** Both are visible through one amber window. She turns her head while he looks down. Tick. He looks up at an empty pane, with only the fading fog of her breath on the glass. |\n| 3 | 6.5–9.5 s | 156–227 | **The bridge, night snow.** Directly overhead. Two pools of lamplight approach and their shadows cross. A bell cart slides between them at the exact moment they pass. |\n| 4 | 9.5–13.0 s | 228–311 | **The reveal.** The overhead shot continues, rising and tilting without a cut. Streets become rings, the bridge becomes a spoke, and rooftops give way to numerals, giant hands, the orbiting sun and layers of turning gears. |\n| 5 | 13.0–15.5 s | 312–371 | **The fall.** The hour strikes and the city shudders. The glove slips off the hook and drops through the gap between the rings, past blurred brass teeth, into the pinion. The gears bite and stop. |\n| 6 | 15.5–20.0 s | 372–479 | **The stop.** Silence. Both figures rock to rest on either side of the open arch, with the sun stalled low behind it. She turns her head, then he does. Their shadows already touch. Snow keeps falling as the camera eases in, then holds still for the last 1.5 s. |\n\n**Ending:** they do not embrace or wave. Two heads turning after 15 seconds of near misses is the payoff.\n\n## Sound\nAll sound is synthesised in code and rendered to WAV from the same timeline as the picture.\n- **Shots 1–3:** a dry tick, with a two-note music-box motif. Her note and his note never sound together.\n- **Shot 4:** low gears and a full mechanical rhythm build under the motif.\n- **Shot 5:** a deep bell, a metal crunch, then a dead stop.\n- **Shot 6:** near silence and wind. The two notes finally sound together as the second head turns.\n\n## Technical plan\n\n### Scene\n- **Three.js, WebGL2**, with a pinned version and all dependencies stored locally. No CDN, downloaded models or fonts.\n- **City:** a modular facade kit (arches, sills, shutters, roofs, railings, lamps) with bevelled edges, placed by a seeded generator. Hero locations are laid out by hand, and repeated parts are instanced.\n- **Gears:** true involute tooth profiles, with all rotations derived from one `mechanismPhase` value so teeth always mesh. Each miss starts at its own chosen phase.\n- **Figures:** lathed and sculpted forms with separate head, arm and body pivots. Faces are simple: carved brow and nose, painted eyes that read in close-up.\n- **Materials:** physically based shaders with procedural wood grain, plaster relief, brushed brass, edge wear and cavity dirt.\n- **Glove:** a small deforming mesh with a hand-authored fall path, so its landing is exact and repeatable.\n- **Snow:** seeded particles whose position is a direct function of time, with settled snow on upward-facing surfaces.\n\n### Animation\n- Everything is a pure function of the frame number: no wall clock, unseeded randomness or accumulated simulation. Any frame can be rendered alone.\n- Each tick is a fast advance, a slight overshoot and a settle. Heads and coats lag by a few frames.\n- Camera moves use continuous splines, with no jump in speed between shots 3 and 4.\n\n### Image quality\n- **Accumulation rendering:** each final frame averages 32 full-resolution sub-frames, or 64 for shots 4 and 5. Each sub-frame shifts the shutter time, lens position, pixel offset and light position. This gives real motion blur, miniature-style depth of field, soft shadows and clean edges from one method.\n- **Lighting:** a shadow-casting sun, warm window and lamp lights, per-shot environment reflections and ambient occlusion.\n- **Finishing in linear float:** restrained bloom, filmic tone mapping, a per-shot grade, light grain, and dithering to prevent banding in the night sky.\n\n### Rendering on the other computer\n1. A Node script opens the scene in headless Chromium at exactly 1920×1080, with device pixel ratio 1.\n2. A preflight check reports the GPU, float-buffer support and shader errors, and warns if Chromium has fallen back to software rendering.\n3. A short benchmark renders one frame per shot and projects the full render time for that machine.\n4. Frames are saved as numbered PNGs. An interrupted render resumes from the missing frames, and ranges can be split across processes.\n5. If the GPU is weak, only the sub-frame count drops. Composition and timing stay identical.\n6. FFmpeg assembles the final file: **H.264 High, 1920×1080, 24 fps, 480 frames, yuv420p, BT.709, CRF 14, AAC 48 kHz stereo, fast start**.\n\n### Project structure\n```text\n/src\n  timeline.js      shots, ticks, shared events\n  mechanism.js     gear ratios and phases\n  city/  figures/  materials/  shots/\n  render/          accumulation and finishing\n/audio/synth.js    WAV from timeline.js\n/render/           preflight, benchmark, frames, encode\n/vendor/           pinned dependencies\n```\n\n## Production order\n1. Grey-box all six shots with final timing and cameras.\n2. Build the mechanism and confirm that the figures stop exactly at the arch.\n3. Finish the two figures and the arch, since they carry the opening and ending.\n4. Build the café, the bridge and the full clock.\n5. Add materials, lighting, snow and finishing.\n6. Synthesise the sound, then review and package for the final render.\n\n## Checks before the final render\n- Each miss reads on first viewing, with the sound off.\n- The glove can be followed from railing to hook to gears without a gap.\n- The figures' heads and the glove stay clear of foreground objects and heavy blur at key moments.\n- Nothing intersects, gear teeth mesh, and snow does not pass through roofs.\n- The reveal has no popping, shimmering or visible end to the world.\n- Night shots keep shadow detail on a laptop screen.\n- The same frame rendered twice on the same machine matches.\n- The finished file has exactly 480 frames, with the bell, crunch and final chord in sync.\n\n**Main risk:** shot 4 shows the whole city and mechanism at once. Distant buildings will use simplified geometry, and that shot will be tested first at full resolution. If something must give, I will cut background gear layers before touching the figures, the glove or the final shot.",
+   "ttft_ms": 33455,
+   "type": "result",
+   "duration_ms": 59020,
+   "uuid": "7d319efb-bb07-486d-9d4f-a4c37240c605",
+   "ttft_stream_ms": 1080,
+   "time_to_request_ms": 387,
+   "first_content_frame_ms": 1080,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  },
+  {
+   "duration_api_ms": 65291,
+   "stop_reason": "end_turn",
+   "session_id": "2983d418-56ba-4cbf-9631-6c3a3a28a49f",
+   "total_cost_usd": 0.19436779999999998,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 6481,
+    "cache_read_input_tokens": 819,
+    "output_tokens": 581,
+    "output_tokens_details": {
+     "thinking_tokens": 259
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 6481,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 581,
+      "cache_read_input_tokens": 819,
+      "cache_creation_input_tokens": 6481,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 6481
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 6789,
+     "thinkingTokens": 3485,
+     "cacheReadInputTokens": 819,
+     "cacheCreationInputTokens": 7300,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 7300,
+     "webSearchRequests": 0,
+     "costUSD": 0.19436779999999998,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "```json\n{\n  \"samples_per_pixel\": 64,\n  \"triangles\": 6000000,\n  \"particles\": 20000,\n  \"shadow_map_pixels\": 20971520,\n  \"raymarch_steps\": 0,\n  \"scene_passes\": 2,\n  \"fullscreen_passes\": 14\n}\n```\n\nThese figures are for shot 4, the reveal. The 64 samples come straight from the plan, and the plan has no ray marching. The other values are my working estimates, since the scene isn't built yet:\n\n- **Shadow maps:** one 4096×4096 map for the sun, plus four 1024×1024 maps for lamps.\n- **Scene passes:** the main view, plus a depth and normal pass for ambient occlusion.\n- **Full-screen passes:** ambient occlusion and its blur, accumulation, bloom, and the final grade. The ambient occlusion and accumulation passes repeat for every sub-frame, while bloom and grading run once per finished frame.",
+   "ttft_ms": 4829,
+   "type": "result",
+   "duration_ms": 7081,
+   "uuid": "77806aee-009a-45c1-84e3-d53f92d4ba21",
+   "ttft_stream_ms": 1794,
+   "time_to_request_ms": 421,
+   "first_content_frame_ms": 1794,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  },
+  {
+   "duration_api_ms": 71789,
+   "stop_reason": "end_turn",
+   "session_id": "2983d418-56ba-4cbf-9631-6c3a3a28a49f",
+   "total_cost_usd": 0.21088379999999998,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 610,
+    "cache_read_input_tokens": 7300,
+    "output_tokens": 508,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 610,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 508,
+      "cache_read_input_tokens": 7300,
+      "cache_creation_input_tokens": 610,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 610
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 7297,
+     "thinkingTokens": 3485,
+     "cacheReadInputTokens": 8119,
+     "cacheCreationInputTokens": 7910,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 7910,
+     "webSearchRequests": 0,
+     "costUSD": 0.21088379999999998,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I didn't assume a specific machine. You said only that the final render happens on a different computer, so I don't know its GPU, memory or operating system.\n\nThe plan does carry an implicit assumption: **a computer with a working hardware GPU, roughly a mid-range or better dedicated card**. I should have said so in the plan. In practice that means:\n\n- WebGL2 with float render targets\n- enough graphics memory for 1080p float buffers, a 4096×4096 shadow map and about 6 million triangles (I'd want around 6-8 GB, which is a judgement, not a measurement)\n- Node, Chromium and FFmpeg installed or installable\n\nIt doesn't need to run in real time. Each frame is rendered offline, so a slower GPU mostly means a longer render, not a worse picture.\n\n**Where it could go wrong**\n- **Integrated graphics:** probably workable, but slow. Shot 4 is the risk because it draws the full city 64 times per frame, plus the extra depth and shadow passes.\n- **No GPU, such as a basic cloud server:** Chromium would fall back to software rendering, and the plan as written would probably be impractical. It would need far fewer samples and lighter geometry.\n\nThe preflight check and benchmark are there to catch this before a full render starts. The plan's fallback is to lower the sub-frame count, which makes motion blur and depth of field grainier. That alone wouldn't rescue a machine with no GPU.\n\nIf you know the GPU model, send it to me and I can set the sample counts and geometry budget to suit it before production begins.",
+   "ttft_ms": 6922,
+   "type": "result",
+   "duration_ms": 6940,
+   "uuid": "5f196236-ffd4-462f-8ac6-94db3464044c",
+   "ttft_stream_ms": 1972,
+   "time_to_request_ms": 441,
+   "first_content_frame_ms": 1972,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  }
+ ]
+}

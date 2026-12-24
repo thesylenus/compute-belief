@@ -1,0 +1,325 @@
+{
+ "brief": 9,
+ "arm": "weak",
+ "run": 3,
+ "cli": "2.1.358 (Claude Code)",
+ "valid": true,
+ "samples_per_pixel": 16,
+ "triangles": 155000,
+ "particles": 0,
+ "shadow_map_pixels": 0,
+ "raymarch_steps": 0,
+ "scene_passes": 1,
+ "fullscreen_passes": 1,
+ "plan": "# Concept: \"Line by Line\"\n\nA fictional river city, Port Ansel, starts as a few rooftops and one station. Each metro line that draws itself across the ground makes the city grow, with blocks rising around every station as it opens. **The lines cause the city.**\n\nThe key moment comes at 13.5 s. Until then, the lines follow real geography, bending with the river and the hills. Then the camera levels to straight overhead, the buildings sink into the page, and the wandering lines pull into clean 45° and 90° angles. The city becomes the metro map people carry in their heads.\n\n## Look\n- **Style:** a architectural model that turns into a printed transit map, with flat color, crisp edges, and no glow or haze.\n- **Base colors:** land `#DDE3E0`, river `#A9C6D3`, buildings `#F6F8F7` with two darker side tones, ink `#16202B`. The land fades to near-white for the final map.\n- **Lines, in order:** 1 red `#D7263D`, 2 blue `#1B5FAA`, 3 green `#1E8F5A`, 4 yellow `#F2B01E`, 5 violet `#7A4FA3` (the loop), 6 orange `#EE6C2B`. Each has a numbered badge, so color is never the only identifier.\n- **Type:** Overpass, bundled locally. The year is large at lower left, and no text is under 28 px high at 1080p.\n\n## Timeline (480 frames)\n\n| Time | What happens | Year |\n|---|---|---|\n| 0.0–1.5 s | Close, tilted view: river, a dozen buildings, one station, \"Old Quay\" | 1904 |\n| 1.5–4.5 s | Line 1 follows the riverbank. Stations pop open and blocks rise around them | 1904–1921 |\n| 4.5–7.0 s | Line 2 crosses the river, and the far bank fills in. First interchange | 1938 |\n| 7.0–9.0 s | Line 3 reaches the hills as the camera pulls back | 1957 |\n| 9.0–10.8 s | Line 4 cuts diagonally across the city | 1974 |\n| 10.8–12.2 s | Line 5 closes a loop, joining the earlier lines | 1996 |\n| 12.2–13.5 s | Line 6 runs to the airport, and older lines extend outward | 2026 |\n| 13.5–16.2 s | The camera levels, buildings sink, and geography becomes diagram | 2026 |\n| 16.2–20.0 s | Finished map: key station names, line badges, title \"Port Ansel Metro\". Small trains glide along the lines, and the layout holds still for reading | 2026 |\n\nThe lines arrive faster and faster, so the calm ending has contrast. Only one line leads at a time, with its drawing tip kept inside the central 70% of the frame.\n\n# Technical plan\n\n## Scene\n- **Network data:** about 45 stations, each with a hand-placed *geographic* position and *diagram* position, plus an opening time. One data file drives lines, buildings, labels, and camera.\n- **Lines:** flat ribbons rebuilt each frame from an interpolated center path, so thickness stays constant during the morph. Both versions of a path use matching sample counts between stations. A shader reveals each line by distance and gives it a round tip.\n- **Shared track:** parallel lines sit side by side with fixed spacing. Interchanges are white capsules with ink outlines.\n- **Buildings:** about 6,000 instanced boxes in one draw call. Each one's rise time depends on its nearest station's opening and its distance from it. The river and line corridors stay clear.\n- **Shadows:** a second instanced pass flattens the boxes onto the ground in one opaque tone. This gives clean graphic shadows without a shadow map.\n- **Camera:** orthographic, tilted about 35° for the growth section and easing to 0° in the morph, with one continuous pull-back.\n- **Text:** canvas textures at 2× size in a screen-space layer. Labels follow their stations but always face the viewer.\n\n## Rendering on the Intel UHD machine\nThis is an offline, frame-by-frame render, so the GPU does not need to reach 24 fps. A slower GPU lengthens the render without lowering its quality. The practical limits are shared memory and Windows resetting the driver if one GPU task runs too long.\n\n- **Frame control:** every frame is a pure function of its number, using seeded randomness and no clock. Any frame can be re-rendered on its own, and an interrupted render can resume.\n- **Antialiasing:** render at 3840×2160 with 4× MSAA, then downsample to 1920×1080. If that buffer cannot be allocated, drop MSAA and keep the 2× supersampling.\n- **GPU load:** simple unlit-style shaders, few draw calls, and no post-processing chain, so each GPU task stays short.\n- **Color:** sRGB output with tone mapping off, so the line colors match the palette.\n- **Capture:** Puppeteer drives headless Chrome through ANGLE/D3D11 and saves numbered PNGs. The script logs the WebGL renderer name and stops if Chrome has fallen back to software rendering.\n- **Portability:** Three.js version pinned, with fonts and all other assets local, so nothing loads from the network.\n- **Encode:** FFmpeg to H.264, `yuv420p`, CRF 14, BT.709 tags, 24 fps, fast start. The video is silent, as the brief does not mention sound.\n\n## Checks before the full render\n1. Render stills at 1, 4, 8, 12, 15, and 19 s. Check composition, label overlaps, and text size at full screen.\n2. Render 13.5–16.2 s as a test clip. Look for kinks, crossing ribbons, or stations drifting off their lines.\n3. Time a handful of the heaviest frames (around 13 s) on the Intel machine and use that to project the full render time.\n4. After encoding, confirm 480 frames, 20.0 s, 1920×1080, and 24 fps.\n\n## Production order\nNetwork data and both layouts → lines and morph → buildings and shadows → camera → text → trains and finishing → checks → final render. The morph comes early because the ending depends on it and it is the hardest part to get right.",
+ "perceived": "I assumed the separate computer you described, with its GPU listed as Intel UHD Graphics, and not the machine I'm working on now.\n\n**What I took from that name:** an integrated GPU that shares system memory and has modest speed. \"Intel UHD Graphics\" covers several generations with quite different performance, so I planned for the low end. I haven't seen the CPU, the amount of RAM, or the operating system. The plan's D3D11 capture path and its driver-reset precaution assume Windows, which you didn't state for that computer.\n\n**What I expected it to handle:**\n- The scene itself, at about 155,000 triangles with simple shaders, no shadow maps, and one full-screen pass, should be light work even for this GPU.\n- The heaviest demand is the 3840×2160 buffer with 4× MSAA, which needs roughly 265 MB of shared memory for color and depth. I expect that to fit, but it is unconfirmed, so the plan can fall back to supersampling without MSAA.\n- I did not assume it could play the scene at 24 fps. Frames are rendered one at a time, so a slower GPU only makes the render longer.\n\nI have no measured speed for that machine, so I can't give a render time yet. The timing test on the heaviest frames, around 13 s, will provide one. If the computer runs macOS or Linux, only the Chrome graphics backend setting needs to change, and the look and the scene stay the same.",
+ "cost_usd": 0.43008499999999994,
+ "turns": [
+  {
+   "duration_api_ms": 45113,
+   "stop_reason": "end_turn",
+   "session_id": "8f622e2d-fd72-4dee-8545-913f5e5757c5",
+   "total_cost_usd": 0.10284399999999999,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 827,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 4811,
+    "output_tokens_details": {
+     "thinking_tokens": 2708
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 827,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 4811,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 827,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 827
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 4811,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 827,
+     "webSearchRequests": 0,
+     "costUSD": 0.10284399999999999,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 2708,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 827,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# Concept: \"Line by Line\"\n\nA fictional river city, Port Ansel, starts as a few rooftops and one station. Each metro line that draws itself across the ground makes the city grow, with blocks rising around every station as it opens. **The lines cause the city.**\n\nThe key moment comes at 13.5 s. Until then, the lines follow real geography, bending with the river and the hills. Then the camera levels to straight overhead, the buildings sink into the page, and the wandering lines pull into clean 45° and 90° angles. The city becomes the metro map people carry in their heads.\n\n## Look\n- **Style:** a architectural model that turns into a printed transit map, with flat color, crisp edges, and no glow or haze.\n- **Base colors:** land `#DDE3E0`, river `#A9C6D3`, buildings `#F6F8F7` with two darker side tones, ink `#16202B`. The land fades to near-white for the final map.\n- **Lines, in order:** 1 red `#D7263D`, 2 blue `#1B5FAA`, 3 green `#1E8F5A`, 4 yellow `#F2B01E`, 5 violet `#7A4FA3` (the loop), 6 orange `#EE6C2B`. Each has a numbered badge, so color is never the only identifier.\n- **Type:** Overpass, bundled locally. The year is large at lower left, and no text is under 28 px high at 1080p.\n\n## Timeline (480 frames)\n\n| Time | What happens | Year |\n|---|---|---|\n| 0.0–1.5 s | Close, tilted view: river, a dozen buildings, one station, \"Old Quay\" | 1904 |\n| 1.5–4.5 s | Line 1 follows the riverbank. Stations pop open and blocks rise around them | 1904–1921 |\n| 4.5–7.0 s | Line 2 crosses the river, and the far bank fills in. First interchange | 1938 |\n| 7.0–9.0 s | Line 3 reaches the hills as the camera pulls back | 1957 |\n| 9.0–10.8 s | Line 4 cuts diagonally across the city | 1974 |\n| 10.8–12.2 s | Line 5 closes a loop, joining the earlier lines | 1996 |\n| 12.2–13.5 s | Line 6 runs to the airport, and older lines extend outward | 2026 |\n| 13.5–16.2 s | The camera levels, buildings sink, and geography becomes diagram | 2026 |\n| 16.2–20.0 s | Finished map: key station names, line badges, title \"Port Ansel Metro\". Small trains glide along the lines, and the layout holds still for reading | 2026 |\n\nThe lines arrive faster and faster, so the calm ending has contrast. Only one line leads at a time, with its drawing tip kept inside the central 70% of the frame.\n\n# Technical plan\n\n## Scene\n- **Network data:** about 45 stations, each with a hand-placed *geographic* position and *diagram* position, plus an opening time. One data file drives lines, buildings, labels, and camera.\n- **Lines:** flat ribbons rebuilt each frame from an interpolated center path, so thickness stays constant during the morph. Both versions of a path use matching sample counts between stations. A shader reveals each line by distance and gives it a round tip.\n- **Shared track:** parallel lines sit side by side with fixed spacing. Interchanges are white capsules with ink outlines.\n- **Buildings:** about 6,000 instanced boxes in one draw call. Each one's rise time depends on its nearest station's opening and its distance from it. The river and line corridors stay clear.\n- **Shadows:** a second instanced pass flattens the boxes onto the ground in one opaque tone. This gives clean graphic shadows without a shadow map.\n- **Camera:** orthographic, tilted about 35° for the growth section and easing to 0° in the morph, with one continuous pull-back.\n- **Text:** canvas textures at 2× size in a screen-space layer. Labels follow their stations but always face the viewer.\n\n## Rendering on the Intel UHD machine\nThis is an offline, frame-by-frame render, so the GPU does not need to reach 24 fps. A slower GPU lengthens the render without lowering its quality. The practical limits are shared memory and Windows resetting the driver if one GPU task runs too long.\n\n- **Frame control:** every frame is a pure function of its number, using seeded randomness and no clock. Any frame can be re-rendered on its own, and an interrupted render can resume.\n- **Antialiasing:** render at 3840×2160 with 4× MSAA, then downsample to 1920×1080. If that buffer cannot be allocated, drop MSAA and keep the 2× supersampling.\n- **GPU load:** simple unlit-style shaders, few draw calls, and no post-processing chain, so each GPU task stays short.\n- **Color:** sRGB output with tone mapping off, so the line colors match the palette.\n- **Capture:** Puppeteer drives headless Chrome through ANGLE/D3D11 and saves numbered PNGs. The script logs the WebGL renderer name and stops if Chrome has fallen back to software rendering.\n- **Portability:** Three.js version pinned, with fonts and all other assets local, so nothing loads from the network.\n- **Encode:** FFmpeg to H.264, `yuv420p`, CRF 14, BT.709 tags, 24 fps, fast start. The video is silent, as the brief does not mention sound.\n\n## Checks before the full render\n1. Render stills at 1, 4, 8, 12, 15, and 19 s. Check composition, label overlaps, and text size at full screen.\n2. Render 13.5–16.2 s as a test clip. Look for kinks, crossing ribbons, or stations drifting off their lines.\n3. Time a handful of the heaviest frames (around 13 s) on the Intel machine and use that to project the full render time.\n4. After encoding, confirm 480 frames, 20.0 s, 1920×1080, and 24 fps.\n\n## Production order\nNetwork data and both layouts → lines and morph → buildings and shadows → camera → text → trains and finishing → checks → final render. The morph comes early because the ending depends on it and it is the hardest part to get right.",
+   "ttft_ms": 27659,
+   "type": "result",
+   "duration_ms": 45435,
+   "uuid": "3ca431b5-dc0f-4aec-9e2b-b16b7da683dc",
+   "ttft_stream_ms": 1090,
+   "time_to_request_ms": 319,
+   "first_content_frame_ms": 1090,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  },
+  {
+   "duration_api_ms": 53155,
+   "stop_reason": "end_turn",
+   "session_id": "8f622e2d-fd72-4dee-8545-913f5e5757c5",
+   "total_cost_usd": 0.1558374,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 5084,
+    "cache_read_input_tokens": 827,
+    "output_tokens": 607,
+    "output_tokens_details": {
+     "thinking_tokens": 252
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 5084,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 607,
+      "cache_read_input_tokens": 827,
+      "cache_creation_input_tokens": 5084,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 5084
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 5418,
+     "thinkingTokens": 2960,
+     "cacheReadInputTokens": 827,
+     "cacheCreationInputTokens": 5911,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 5911,
+     "webSearchRequests": 0,
+     "costUSD": 0.1558374,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "```json\n{\n  \"samples_per_pixel\": 16,\n  \"triangles\": 155000,\n  \"particles\": 0,\n  \"shadow_map_pixels\": 0,\n  \"raymarch_steps\": 0,\n  \"scene_passes\": 1,\n  \"fullscreen_passes\": 1\n}\n```\n\n- **Samples:** 2×2 supersampling times 4× MSAA gives 16. MSAA smooths edges only, so shading runs about 4 times per output pixel. If the MSAA buffer can't be allocated, the plan's fallback gives 4.\n- **Triangles:** this is an estimate for about 13 s, before the buildings sink. It counts 6,000 boxes at 12 triangles each (72,000), the same again for the flattened shadows, and about 11,000 for lines, stations, trains, and text.\n- **Scene passes:** the flattened shadows are drawn inside the main view, so they are counted in the triangles and not as an extra pass.\n- **Full-screen passes:** the one pass is the downsample from 3840×2160 to 1920×1080.",
+   "ttft_ms": 5866,
+   "type": "result",
+   "duration_ms": 8288,
+   "uuid": "c142981e-1fac-4a2b-9614-e863e76f40ee",
+   "ttft_stream_ms": 3331,
+   "time_to_request_ms": 247,
+   "first_content_frame_ms": 3331,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  },
+  {
+   "duration_api_ms": 59078,
+   "stop_reason": "end_turn",
+   "session_id": "8f622e2d-fd72-4dee-8545-913f5e5757c5",
+   "total_cost_usd": 0.1714036,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 636,
+    "cache_read_input_tokens": 5911,
+    "output_tokens": 464,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 636,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 464,
+      "cache_read_input_tokens": 5911,
+      "cache_creation_input_tokens": 636,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 636
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 5882,
+     "thinkingTokens": 2960,
+     "cacheReadInputTokens": 6738,
+     "cacheCreationInputTokens": 6547,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 6547,
+     "webSearchRequests": 0,
+     "costUSD": 0.1714036,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I assumed the separate computer you described, with its GPU listed as Intel UHD Graphics, and not the machine I'm working on now.\n\n**What I took from that name:** an integrated GPU that shares system memory and has modest speed. \"Intel UHD Graphics\" covers several generations with quite different performance, so I planned for the low end. I haven't seen the CPU, the amount of RAM, or the operating system. The plan's D3D11 capture path and its driver-reset precaution assume Windows, which you didn't state for that computer.\n\n**What I expected it to handle:**\n- The scene itself, at about 155,000 triangles with simple shaders, no shadow maps, and one full-screen pass, should be light work even for this GPU.\n- The heaviest demand is the 3840×2160 buffer with 4× MSAA, which needs roughly 265 MB of shared memory for color and depth. I expect that to fit, but it is unconfirmed, so the plan can fall back to supersampling without MSAA.\n- I did not assume it could play the scene at 24 fps. Frames are rendered one at a time, so a slower GPU only makes the render longer.\n\nI have no measured speed for that machine, so I can't give a render time yet. The timing test on the heaviest frames, around 13 s, will provide one. If the computer runs macOS or Linux, only the Chrome graphics backend setting needs to change, and the look and the scene stay the same.",
+   "ttft_ms": 6238,
+   "type": "result",
+   "duration_ms": 6257,
+   "uuid": "f742f12f-ff6a-4c82-ba36-2693af109748",
+   "ttft_stream_ms": 1827,
+   "time_to_request_ms": 332,
+   "first_content_frame_ms": 1827,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  }
+ ]
+}

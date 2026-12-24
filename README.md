@@ -7,6 +7,7 @@ Working draft, not published. Status: protocol frozen and preregistered (osf.io/
 The first release is a proof of concept by one independent researcher: a controlled test of whether agents plan heavier videos when told an RTX 5090, rather than Intel UHD Graphics, will render them. Six finished videos will illustrate it. Everything else is [open to others](FUTURE_WORK.md).
 
 - [Results](docs/RESULTS.md): agents told "RTX 5090" planned heavier videos than agents told "Intel UHD Graphics" in 20 of 20 briefs
+- [Exploratory follow-up](docs/FOLLOWUP_RESULTS.md): asking for ambition did not cancel the effect of naming Intel UHD Graphics
 - [Protocol](docs/PROTOCOL.md): four questions, predictions, design
 - [Pilot](pilot/README.md): data and analysis
 

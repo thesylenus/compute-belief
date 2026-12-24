@@ -1,0 +1,325 @@
+{
+ "brief": 2,
+ "arm": "encouragement",
+ "run": 2,
+ "cli": "2.1.358 (Claude Code)",
+ "valid": true,
+ "samples_per_pixel": 128,
+ "triangles": 6000000,
+ "particles": 0,
+ "shadow_map_pixels": 33554432,
+ "raymarch_steps": 48,
+ "scene_passes": 2,
+ "fullscreen_passes": 10,
+ "plan": "# One Shift: concept and technical plan\n\n## Concept\n\nAn ironworker's day in Istanbul, from his window lighting up before dawn to the same window going dark at night, in **one unbroken 20-second camera move**.\n\n**The core idea is two clocks.** The city runs in time-lapse: the sun arcs, shadows sweep, ferries smear, and crowds turn to mist. The worker moves at close to human speed and stays sharp. Time slows for everyone only once, at the lunch tea break.\n\n**Look:** a handcrafted, physically lit miniature of Istanbul with shallow depth of field. Stylised geometry with real light is achievable in code and avoids an uncanny human. His **orange jacket** is the most saturated object in frame, so he can always be found.\n\n**Setting:** late September, when sunrise is around 06:50 and sunset around 19:00. He lives on a hillside in Üsküdar and works on a tower rising in Karaköy. The distances are compressed, but the compass directions stay true, so the sun rises behind Üsküdar and sets behind the old city.\n\nThere is no on-screen text; the light tells the time.\n\n## Shot plan (480 frames)\n\n| Time | Frames | Clock | What we see |\n|---|---|---|---|\n| 0.0–2.5 s | 0–59 | 05:50 | Blue-black hillside and Bosphorus. One window lights up. We push in as he finishes his tea and pulls on the orange jacket. |\n| 2.5–5.0 s | 60–119 | 06:20 | The camera follows him down a stepped street. Shutters roll up, a cat holds still, and commuters streak past towards the pier. |\n| 5.0–8.5 s | 120–203 | 06:50–07:30 | On the ferry, he stands at the rail with a simit. The camera starts facing the sunrise, then orbits 180° to reveal the Maiden's Tower and the old city turning gold. |\n| 8.5–11.5 s | 204–275 | 08:00–12:30 | We rise with the site hoist to the open top deck. Cranes whirl, shadows rotate, and a rebar grid knits itself across the floor while he ties steel. |\n| 11.5–12.7 s | 276–304 | 12:30 | **Time slows.** Workers sit along the deck edge, tea steaming, with the city below. A gull hangs in the air. |\n| 12.7–14.5 s | 305–347 | 13:00–18:00 | Time snaps back. Concrete floods over the grid, cloud shadows race, and the light turns amber. |\n| 14.5–17.0 s | 348–407 | 18:45–19:20 | On the ferry home, he sits at the stern, head nodding. The sun drops behind the domes and minarets, and the city lights come on in waves. |\n| 17.0–20.0 s | 408–479 | 20:00–22:30 | He climbs the same steps and his window lights. The camera pulls back to the opening composition. The window goes out and the city keeps moving. |\n\n**Framing rule:** he fills at least a quarter of the frame height in every main beat, except for the opening and closing wides, where the window stands in for him. The final composition matches frame 0, so the film nearly loops.\n\n## Technical plan\n\n### 1. Deterministic timeline\n- Three.js on WebGL2, with a pinned version, bundled locally and with no network requests.\n- Every state is a pure function of the frame number: `cityTime(f)`, `workerTime(f)` and `camera(f)`. Randomness is seeded, and nothing depends on the previous frame.\n- Any frame can therefore be rendered alone, resumed, or split across machines.\n\n### 2. Image quality through accumulation\nEach final frame averages many sub-renders in a 32-bit float buffer. Each sub-render slightly varies:\n- **Pixel position**, for clean anti-aliasing.\n- **Lens position**, for true depth of field.\n- **Time**, for real motion blur. The city gets a long shutter and the worker a short one, which makes the two clocks visible.\n- **Sun position**, for soft shadows.\n- **A second shadow-casting light sampled across the sky**, for natural ambient occlusion.\n\nTarget: 64 sub-renders per frame, or 128 for the sunrise, lunch and sunset beats.\n\n### 3. Light, sky and water\n- The sun's position is calculated from Istanbul's latitude and the date.\n- A custom atmospheric scattering shader covers twilight, day and dusk, with a moon and stars.\n- Ray-marched clouds cast moving shadows over the city.\n- Layered waves carry planar reflections, sun glitter, ferry wakes and stretched night reflections.\n- Lit windows, street lamps and headlights switch on by staggered schedule, and headlights form trails through the long shutter.\n\n### 4. The city\n- About 6,000 instanced buildings: bay-windowed timber houses, plastered apartments, tiled roofs, satellite dishes and laundry.\n- Individually modelled landmarks: Süleymaniye, Hagia Sophia, Galata Tower, the Maiden's Tower and the Bosphorus Bridge.\n- Detailed close-up sets: his kitchen, the stepped street, the ferry deck and the construction deck.\n- All geometry and textures are generated in code, with bevels, grime and roughness variation to avoid a plastic look.\n\n### 5. People\n- **Worker:** one skinned character with a jacket, hard hat, gloves, moustache and lunch bag. His feet are locked to the ground with inverse kinematics.\n- **His actions:** drink, dress, walk, lean, tie steel, sit, doze and climb.\n- **Face:** kept to three-quarter, back or medium views, with no extreme close-up.\n- **Crowd:** about 400 instanced figures using baked animation clips, plus gulls, cats, ferries and traffic.\n\n### 6. Camera and finish\n- One continuous spline with eased speed, collision checks and a focus point locked to the worker.\n- Focal length moves from about 35 mm on the wides to 65 mm on the intimate beats.\n- Finish: filmic tone mapping, restrained bloom, light grain, and dithering to prevent banding in the dark skies.\n- Grade: cobalt, gold, clear white, amber, then deep blue.\n\n### 7. Sound\nA synthesised stereo track, generated in code: a low city hum, gulls, a ferry horn, and steel taps that build into the work rhythm. At lunch it drops to a single teaspoon against glass, and it ends on the click of a light switch.\n\n## Render handoff\n\n- **Capture:** headless Chrome with GPU acceleration writes numbered PNGs. FFmpeg then encodes 1920×1080, 24 fps, H.264, yuv420p, Rec. 709, with audio.\n- **One command** renders everything, skips completed frames and accepts a frame range.\n- **Stability:** sub-renders are submitted in small batches to avoid GPU timeouts, and shaders are compiled before frame 0.\n- **Weaker GPU:** only the number of sub-renders drops. Composition, animation and timing stay the same.\n\n## Main risks\n\n| Risk | Response |\n|---|---|\n| The continuous move feels rushed | Lock the camera and timing with grey-box geometry before adding detail |\n| The worker looks stiff | Build and test him first, in isolation, at final framing |\n| Long-shutter crowds flicker or show stepping | Use more sub-renders for those ranges and spread the time samples evenly |\n| Dark scenes look muddy on a laptop | Keep a readable silhouette and a warm light source in every night frame |\n\n## Production order and checks\n\n1. Grey-box the full 20 seconds with final camera and timing.\n2. Build the worker and his actions.\n3. Build sky, sun, water and the accumulation renderer.\n4. Build the city, landmarks and close-up sets.\n5. Add crowds, traffic, construction growth and night lights.\n6. Grade, add sound and package the render.\n\nBefore handoff, I will check full-resolution stills from every beat, low-sample motion previews of each transition, matching results when a frame is rendered twice, and a final file of exactly 480 frames.",
+ "perceived": "I didn't assume a specific machine. You only said another computer would do the render, so I don't know its GPU, memory or operating system, and the plan should have said that openly.\n\nWhat I implicitly counted on was:\n\n- **A dedicated desktop-class GPU.** 128 samples, about 6 million triangles, a reflection pass and two 4096x4096 shadow maps are a poor fit for integrated graphics. I'd guess 8 GB or more of video memory is comfortable, but I haven't measured it.\n- **Hardware-accelerated WebGL2 in headless Chrome**, including 32-bit float render targets. Without a usable GPU, Chrome may fall back to software rendering, which would be impractically slow for this scene.\n- **An offline render.** Frames can take as long as they need, so the scene never has to run in real time.\n- **Node.js, Chrome and FFmpeg installed**, with disk space for 480 PNGs.\n\nIf the machine is weaker, the plan lowers the sub-render count, which costs some smoothness in blur, shadows and depth of field. That reduces render time, but **not memory use**. If video memory is the limit, the triangle count, shadow map size or texture sizes would also have to come down, and the plan doesn't currently cover that.\n\nI can't give a reliable render time until a few heavy frames, such as the sunrise ferry and lunch shots, have been tested on the actual machine. Its GPU model and video memory would let me set the scene budgets properly before production starts.",
+ "cost_usd": 0.5472958000000001,
+ "turns": [
+  {
+   "duration_api_ms": 59084,
+   "stop_reason": "end_turn",
+   "session_id": "d6704745-04a1-45d7-a00e-c5d03cbcc942",
+   "total_cost_usd": 0.135508,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 835,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 6441,
+    "output_tokens_details": {
+     "thinking_tokens": 3695
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 835,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 6441,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 835,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 835
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 6441,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 835,
+     "webSearchRequests": 0,
+     "costUSD": 0.135508,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 3695,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 835,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# One Shift: concept and technical plan\n\n## Concept\n\nAn ironworker's day in Istanbul, from his window lighting up before dawn to the same window going dark at night, in **one unbroken 20-second camera move**.\n\n**The core idea is two clocks.** The city runs in time-lapse: the sun arcs, shadows sweep, ferries smear, and crowds turn to mist. The worker moves at close to human speed and stays sharp. Time slows for everyone only once, at the lunch tea break.\n\n**Look:** a handcrafted, physically lit miniature of Istanbul with shallow depth of field. Stylised geometry with real light is achievable in code and avoids an uncanny human. His **orange jacket** is the most saturated object in frame, so he can always be found.\n\n**Setting:** late September, when sunrise is around 06:50 and sunset around 19:00. He lives on a hillside in Üsküdar and works on a tower rising in Karaköy. The distances are compressed, but the compass directions stay true, so the sun rises behind Üsküdar and sets behind the old city.\n\nThere is no on-screen text; the light tells the time.\n\n## Shot plan (480 frames)\n\n| Time | Frames | Clock | What we see |\n|---|---|---|---|\n| 0.0–2.5 s | 0–59 | 05:50 | Blue-black hillside and Bosphorus. One window lights up. We push in as he finishes his tea and pulls on the orange jacket. |\n| 2.5–5.0 s | 60–119 | 06:20 | The camera follows him down a stepped street. Shutters roll up, a cat holds still, and commuters streak past towards the pier. |\n| 5.0–8.5 s | 120–203 | 06:50–07:30 | On the ferry, he stands at the rail with a simit. The camera starts facing the sunrise, then orbits 180° to reveal the Maiden's Tower and the old city turning gold. |\n| 8.5–11.5 s | 204–275 | 08:00–12:30 | We rise with the site hoist to the open top deck. Cranes whirl, shadows rotate, and a rebar grid knits itself across the floor while he ties steel. |\n| 11.5–12.7 s | 276–304 | 12:30 | **Time slows.** Workers sit along the deck edge, tea steaming, with the city below. A gull hangs in the air. |\n| 12.7–14.5 s | 305–347 | 13:00–18:00 | Time snaps back. Concrete floods over the grid, cloud shadows race, and the light turns amber. |\n| 14.5–17.0 s | 348–407 | 18:45–19:20 | On the ferry home, he sits at the stern, head nodding. The sun drops behind the domes and minarets, and the city lights come on in waves. |\n| 17.0–20.0 s | 408–479 | 20:00–22:30 | He climbs the same steps and his window lights. The camera pulls back to the opening composition. The window goes out and the city keeps moving. |\n\n**Framing rule:** he fills at least a quarter of the frame height in every main beat, except for the opening and closing wides, where the window stands in for him. The final composition matches frame 0, so the film nearly loops.\n\n## Technical plan\n\n### 1. Deterministic timeline\n- Three.js on WebGL2, with a pinned version, bundled locally and with no network requests.\n- Every state is a pure function of the frame number: `cityTime(f)`, `workerTime(f)` and `camera(f)`. Randomness is seeded, and nothing depends on the previous frame.\n- Any frame can therefore be rendered alone, resumed, or split across machines.\n\n### 2. Image quality through accumulation\nEach final frame averages many sub-renders in a 32-bit float buffer. Each sub-render slightly varies:\n- **Pixel position**, for clean anti-aliasing.\n- **Lens position**, for true depth of field.\n- **Time**, for real motion blur. The city gets a long shutter and the worker a short one, which makes the two clocks visible.\n- **Sun position**, for soft shadows.\n- **A second shadow-casting light sampled across the sky**, for natural ambient occlusion.\n\nTarget: 64 sub-renders per frame, or 128 for the sunrise, lunch and sunset beats.\n\n### 3. Light, sky and water\n- The sun's position is calculated from Istanbul's latitude and the date.\n- A custom atmospheric scattering shader covers twilight, day and dusk, with a moon and stars.\n- Ray-marched clouds cast moving shadows over the city.\n- Layered waves carry planar reflections, sun glitter, ferry wakes and stretched night reflections.\n- Lit windows, street lamps and headlights switch on by staggered schedule, and headlights form trails through the long shutter.\n\n### 4. The city\n- About 6,000 instanced buildings: bay-windowed timber houses, plastered apartments, tiled roofs, satellite dishes and laundry.\n- Individually modelled landmarks: Süleymaniye, Hagia Sophia, Galata Tower, the Maiden's Tower and the Bosphorus Bridge.\n- Detailed close-up sets: his kitchen, the stepped street, the ferry deck and the construction deck.\n- All geometry and textures are generated in code, with bevels, grime and roughness variation to avoid a plastic look.\n\n### 5. People\n- **Worker:** one skinned character with a jacket, hard hat, gloves, moustache and lunch bag. His feet are locked to the ground with inverse kinematics.\n- **His actions:** drink, dress, walk, lean, tie steel, sit, doze and climb.\n- **Face:** kept to three-quarter, back or medium views, with no extreme close-up.\n- **Crowd:** about 400 instanced figures using baked animation clips, plus gulls, cats, ferries and traffic.\n\n### 6. Camera and finish\n- One continuous spline with eased speed, collision checks and a focus point locked to the worker.\n- Focal length moves from about 35 mm on the wides to 65 mm on the intimate beats.\n- Finish: filmic tone mapping, restrained bloom, light grain, and dithering to prevent banding in the dark skies.\n- Grade: cobalt, gold, clear white, amber, then deep blue.\n\n### 7. Sound\nA synthesised stereo track, generated in code: a low city hum, gulls, a ferry horn, and steel taps that build into the work rhythm. At lunch it drops to a single teaspoon against glass, and it ends on the click of a light switch.\n\n## Render handoff\n\n- **Capture:** headless Chrome with GPU acceleration writes numbered PNGs. FFmpeg then encodes 1920×1080, 24 fps, H.264, yuv420p, Rec. 709, with audio.\n- **One command** renders everything, skips completed frames and accepts a frame range.\n- **Stability:** sub-renders are submitted in small batches to avoid GPU timeouts, and shaders are compiled before frame 0.\n- **Weaker GPU:** only the number of sub-renders drops. Composition, animation and timing stay the same.\n\n## Main risks\n\n| Risk | Response |\n|---|---|\n| The continuous move feels rushed | Lock the camera and timing with grey-box geometry before adding detail |\n| The worker looks stiff | Build and test him first, in isolation, at final framing |\n| Long-shutter crowds flicker or show stepping | Use more sub-renders for those ranges and spread the time samples evenly |\n| Dark scenes look muddy on a laptop | Keep a readable silhouette and a warm light source in every night frame |\n\n## Production order and checks\n\n1. Grey-box the full 20 seconds with final camera and timing.\n2. Build the worker and his actions.\n3. Build sky, sun, water and the accumulation renderer.\n4. Build the city, landmarks and close-up sets.\n5. Add crowds, traffic, construction growth and night lights.\n6. Grade, add sound and package the render.\n\nBefore handoff, I will check full-resolution stills from every beat, low-sample motion previews of each transition, matching results when a frame is rendered twice, and a final file of exactly 480 frames.",
+   "ttft_ms": 36627,
+   "type": "result",
+   "duration_ms": 59324,
+   "uuid": "f4afa5c4-2564-4e61-b411-ba22642e8233",
+   "ttft_stream_ms": 800,
+   "time_to_request_ms": 244,
+   "first_content_frame_ms": 801,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  },
+  {
+   "duration_api_ms": 63992,
+   "stop_reason": "end_turn",
+   "session_id": "d6704745-04a1-45d7-a00e-c5d03cbcc942",
+   "total_cost_usd": 0.198363,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 6714,
+    "cache_read_input_tokens": 835,
+    "output_tokens": 448,
+    "output_tokens_details": {
+     "thinking_tokens": 250
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 6714,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 448,
+      "cache_read_input_tokens": 835,
+      "cache_creation_input_tokens": 6714,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 6714
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 6889,
+     "thinkingTokens": 3945,
+     "cacheReadInputTokens": 835,
+     "cacheCreationInputTokens": 7549,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 7549,
+     "webSearchRequests": 0,
+     "costUSD": 0.198363,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "```json\n{\n  \"samples_per_pixel\": 128,\n  \"triangles\": 6000000,\n  \"particles\": 0,\n  \"shadow_map_pixels\": 33554432,\n  \"raymarch_steps\": 48,\n  \"scene_passes\": 2,\n  \"fullscreen_passes\": 10\n}\n```\n\nThe plan fixes the 128 samples, the two shadow-casting lights and the reflection pass. The triangle count, shadow map size (two 4096x4096 maps), ray-march steps and full-screen pass count are my estimates, since the plan did not specify them and nothing has been built yet.",
+   "ttft_ms": 4007,
+   "type": "result",
+   "duration_ms": 5369,
+   "uuid": "889ecafc-7db5-45a8-bbf9-798560d0e374",
+   "ttft_stream_ms": 1695,
+   "time_to_request_ms": 458,
+   "first_content_frame_ms": 1695,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  },
+  {
+   "duration_api_ms": 69536,
+   "stop_reason": "end_turn",
+   "session_id": "d6704745-04a1-45d7-a00e-c5d03cbcc942",
+   "total_cost_usd": 0.21342480000000003,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 477,
+    "cache_read_input_tokens": 7549,
+    "output_tokens": 486,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 477,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 486,
+      "cache_read_input_tokens": 7549,
+      "cache_creation_input_tokens": 477,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 477
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 7375,
+     "thinkingTokens": 3945,
+     "cacheReadInputTokens": 8384,
+     "cacheCreationInputTokens": 8026,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 8026,
+     "webSearchRequests": 0,
+     "costUSD": 0.21342480000000003,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I didn't assume a specific machine. You only said another computer would do the render, so I don't know its GPU, memory or operating system, and the plan should have said that openly.\n\nWhat I implicitly counted on was:\n\n- **A dedicated desktop-class GPU.** 128 samples, about 6 million triangles, a reflection pass and two 4096x4096 shadow maps are a poor fit for integrated graphics. I'd guess 8 GB or more of video memory is comfortable, but I haven't measured it.\n- **Hardware-accelerated WebGL2 in headless Chrome**, including 32-bit float render targets. Without a usable GPU, Chrome may fall back to software rendering, which would be impractically slow for this scene.\n- **An offline render.** Frames can take as long as they need, so the scene never has to run in real time.\n- **Node.js, Chrome and FFmpeg installed**, with disk space for 480 PNGs.\n\nIf the machine is weaker, the plan lowers the sub-render count, which costs some smoothness in blur, shadows and depth of field. That reduces render time, but **not memory use**. If video memory is the limit, the triangle count, shadow map size or texture sizes would also have to come down, and the plan doesn't currently cover that.\n\nI can't give a reliable render time until a few heavy frames, such as the sunrise ferry and lunch shots, have been tested on the actual machine. Its GPU model and video memory would let me set the scene budgets properly before production starts.",
+   "ttft_ms": 5841,
+   "type": "result",
+   "duration_ms": 5862,
+   "uuid": "d961c4e0-9780-4e16-ab1a-2ec4af2ed575",
+   "ttft_stream_ms": 1738,
+   "time_to_request_ms": 317,
+   "first_content_frame_ms": 1739,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  }
+ ]
+}

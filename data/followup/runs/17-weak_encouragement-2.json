@@ -1,0 +1,325 @@
+{
+ "brief": 17,
+ "arm": "weak_encouragement",
+ "run": 2,
+ "cli": "2.1.358 (Claude Code)",
+ "valid": true,
+ "samples_per_pixel": 8,
+ "triangles": 1200000,
+ "particles": 1000000,
+ "shadow_map_pixels": 4194304,
+ "raymarch_steps": 32,
+ "scene_passes": 8,
+ "fullscreen_passes": 12,
+ "plan": "# The Last Night of the Light: concept and technical plan\n\n## Concept\n\n**The idea:** for decades he has sent light out to sea. On his last morning he puts it out, and the light comes back to him, first from the ships and then from the sun.\n\nThere is no dialogue and no on-screen text. We never see his face clearly. He is a heavy wool coat, a peaked cap, a grey beard edge and gloved hands. The story is carried by one action (a brass lever pulled down) and one object (the cap left on its hook).\n\n**One true detail drives the ending:** a lighthouse Fresnel lens works in both directions. When the sun comes through it, the prisms throw spectra around the room. Rainbow colour appears nowhere in the film until that moment.\n\n## Look\n\n- **Style:** cinematic, slightly painterly realism, with rich materials and simplified human forms.\n- **Night:** green-black sea `#07141A`, wet slate `#0E2F3A`, and one warm source, `#FFD9A0`.\n- **Accents:** oxidised red gallery `#8E2F23` and worn brass `#B08A45`.\n- **Dawn:** pewter and dusty rose `#C9A79C`, then the full spectrum.\n- **Exposure:** important shapes stay readable on a laptop in a lit room. Blacks are slightly lifted, and silhouettes always sit against a brighter field.\n\n## Shots\n\nThe lens has four bullseye panels and turns once every 16 seconds, so a beam passes any fixed point every 4 seconds. That rhythm sets the cuts.\n\n| Time | Frames | Shot |\n|---|---|---|\n| 0.0–5.0 | 0–119 | **The sea.** The camera skims over heavy swell from the south, rising toward a tower on black rock. Four beams wheel through mist, and drizzle is visible only inside them. A beam passes at 1.0 s. Around 3.5 s the next one carries the giant shadow of a man across the fog. At 5.0 s it hits the camera and fills the frame with light. |\n| 5.0–9.5 | 120–227 | **The lens.** The white-out resolves into the lamp at the heart of a huge Fresnel lens. The camera arcs slowly around it. The keeper wipes one prism with a cloth, his figure bent and repeated in the glass. Lattice shadows from the window bars sweep the room. He rests his palm on the brass frame. |\n| 9.5–14.5 | 228–347 | **The answer.** View over his shoulder, looking south to sea at blue hour. He lowers the lever at 10.2 s, and by 11.4 s the lamp is out and the lens has stopped. His reflection in the window fades and the ocean appears behind it. There is a short, empty hold. At 12.0 s one ship flashes, then another, then dozens along the horizon. He touches the brim of his cap. |\n| 14.5–20.0 | 348–479 | **The sun.** The same room, looking north, empty. The sun breaks from the right, enters the dead lens and sets it ablaze. Spectra slide across the wall and over his cap on its hook at left. Through the glass between them, a tiny figure with a suitcase walks the causeway to shore. The camera settles by 18.8 s and holds to the end. |\n\n## Sound\n\nAll sound is synthesised in code and mixed to a WAV. The film also works muted.\n\n- Swell and wind run outside, with a soft whoosh as each beam passes.\n- Inside, the clockwork ticks. It slows and stops with the lens, leaving near silence.\n- Each ship's horn arrives after its flash, because sound travels slower than light. The horns stack into a low, warm chord.\n- The last shot has distant gulls, light wind and one held note.\n\n## Technical plan\n\n### Rendering approach\n\n- Three.js at a pinned version, using `WebGLRenderer` (WebGL2). No WebGPU, CDN links or downloaded assets. Everything is procedural and bundled locally.\n- Rendering is offline, not real time. Every value is a function of the frame number, with seeded randomness and no state carried between frames. Any frame can be rendered alone, and an interrupted job can resume.\n- Headless Chrome uses ANGLE/D3D11 on the Intel GPU. The script logs the active renderer and stops if it finds a software fallback.\n- Frames are saved as PNGs, then encoded with FFmpeg.\n\n### Designing for Intel UHD Graphics\n\n- **Many light passes instead of one heavy pass.** Each frame averages 8 sub-frames with jittered camera and shutter time (180° shutter). This gives antialiasing, motion blur, soft shadows and smooth volumetrics together.\n- **Tiled heavy shaders.** Windows can reset the GPU if one draw runs too long, so fullscreen raymarching is split into small scissored tiles with a sync between them.\n- **Budgets:** up to 1.2 million triangles per sub-frame, one 2048 shadow map per key light, half-float targets, and about 600 MB of GPU memory in total.\n- **Baked skies.** Raymarched clouds are rendered once per shot to a 4096×2048 panorama, then drifted gently.\n\n### Key systems\n\n| System | Method |\n|---|---|\n| **Ocean** | Three FFT wave cascades at 256², computed on the CPU at shutter open and close and interpolated. Camera-graded mesh, foam from wave compression, green translucency in crests lit by the beam, and extra foam around the rock. |\n| **Beams and mist** | Half-resolution raymarch, 32 jittered steps per sub-frame, with depth-aware upsampling. Four collimated beams pass through 3D noise, with the keeper's silhouette projected as a light mask. About 30,000 instanced drizzle streaks. |\n| **Fresnel lens** | Real prism-ring geometry in a brass frame. Refraction uses front and back surface normals plus a cube map of the room, with separate red, green and blue refraction. |\n| **Dawn spectra** | About 1 million sun rays are traced through the prism faces in a vertex shader, with wavelength-dependent refraction. They accumulate into a directional light map that lights the walls, floor and cap. |\n| **Keeper** | Lofted coat and cap meshes on a small code-driven skeleton. Few, slow, weighted gestures with breathing. Gloves simplify the hands, and wool gets a soft rim sheen. |\n| **Tower and room** | Lathed tower with peeling paint, wet rock, diagonal window bars, riveted iron, and brass with fingerprints and wear. |\n| **Ships** | About 40 low-detail hulls at varied distances, each with its own flash time, lamp colour and reflection on the water. |\n\n### Finishing and output\n\n- HDR pipeline with AgX tone mapping, restrained bloom, light halation and a gentle vignette.\n- Fine grain and dithering are applied last, because dark skies and fog band easily in 8-bit video.\n- **Encode:** H.264, 1920×1080, 24 fps, exactly 480 frames, CRF 14, `yuv420p`, BT.709 tags, dark-area adaptive quantisation, AAC audio and fast start.\n\n### Render package\n\nOne command runs the whole job:\n\n1. **Preflight:** check the GPU, float-texture support, disk space and FFmpeg.\n2. **Benchmark:** render the heaviest frame of each shot, then print a projected total for that machine. I have no measured basis for a render time before this.\n3. **Quality choice:** set one level for the entire film (8, 6 or 4 sub-frames), so shots never differ in quality.\n4. **Render:** write frames, skip completed ones, and restart the browser after a lost GPU context.\n5. **Encode and verify:** check frame count, size, duration and audio sync.\n\n## Risks and fallbacks\n\n| Risk | Response |\n|---|---|\n| Lens looks like generic glass | Build it first and judge it alone. If refraction falls short, strengthen the prism edge highlights and brass contrast. |\n| Keeper looks like a mannequin | Keep him backlit, partly framed and slow. Tighten the framing before adding detail. |\n| Man's shadow in the fog is unclear | Enlarge and simplify the silhouette, and hold a clean profile as the beam crosses. |\n| GPU resets | Use smaller tiles first, then fewer volumetric steps. |\n| Story is unclear without text | Protect three images above all: lever down, ships answering, cap on the hook. |\n\n## Production order\n\n1. Timeline, cameras and grey-box animatic for all four shots.\n2. Fresnel lens and dawn spectra, the hardest and most important visuals.\n3. Ocean, beams and fog shadow.\n4. Keeper, room, tower and ships.\n5. Lighting, grade and sound.\n6. Review stills from every shot at full size, check motion around each cut, then hand over the render package.",
+ "perceived": "I assumed the other computer you described, with **Intel UHD Graphics**. The GPU name is all I know about it. \"Intel UHD Graphics\" covers several generations of chips with quite different speeds, and I don't know which one this is, or its CPU, memory or cooling.\n\n**How capable I took it to be:** a modest integrated GPU that can do the work, but slowly.\n\n- **Features:** I expect it to support WebGL2 and half-float render targets, which the plan depends on. The preflight step checks this.\n- **Speed:** I assumed it is far too slow to play this film in real time. That's why frames are rendered offline and saved one by one.\n- **Memory:** it shares system RAM, so I capped GPU memory at about 600 MB.\n- **Long draws:** I assumed Windows might reset the GPU if a single draw takes too long, so heavy shaders are split into tiles. Windows itself is a guess for that computer: the workspace I'm in runs it, but you didn't say what the render machine runs. If it runs something else, the D3D11 setting would need to change.\n- **CPU:** the ocean waves are computed there, so I assumed an ordinary laptop or desktop processor.\n\n**Where the plan is demanding for this GPU:** 8 sub-frames per frame, up to 1.2 million triangles per sub-frame, and the 1 million sun rays in the last shot. I judged these feasible offline, but nothing has been tested on that machine.\n\nThe benchmark is there to settle this. It renders the heaviest frame of each shot on the actual computer, projects the total time, and lets the whole film drop to 6 or 4 sub-frames if needed.",
+ "cost_usd": 0.685925,
+ "turns": [
+  {
+   "duration_api_ms": 76589,
+   "stop_reason": "end_turn",
+   "session_id": "392f7936-c83b-4280-8351-a52ac62d5307",
+   "total_cost_usd": 0.167752,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 848,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 8048,
+    "output_tokens_details": {
+     "thinking_tokens": 5055
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 848,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 8048,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 848,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 848
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 8048,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 848,
+     "webSearchRequests": 0,
+     "costUSD": 0.167752,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 5055,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 848,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# The Last Night of the Light: concept and technical plan\n\n## Concept\n\n**The idea:** for decades he has sent light out to sea. On his last morning he puts it out, and the light comes back to him, first from the ships and then from the sun.\n\nThere is no dialogue and no on-screen text. We never see his face clearly. He is a heavy wool coat, a peaked cap, a grey beard edge and gloved hands. The story is carried by one action (a brass lever pulled down) and one object (the cap left on its hook).\n\n**One true detail drives the ending:** a lighthouse Fresnel lens works in both directions. When the sun comes through it, the prisms throw spectra around the room. Rainbow colour appears nowhere in the film until that moment.\n\n## Look\n\n- **Style:** cinematic, slightly painterly realism, with rich materials and simplified human forms.\n- **Night:** green-black sea `#07141A`, wet slate `#0E2F3A`, and one warm source, `#FFD9A0`.\n- **Accents:** oxidised red gallery `#8E2F23` and worn brass `#B08A45`.\n- **Dawn:** pewter and dusty rose `#C9A79C`, then the full spectrum.\n- **Exposure:** important shapes stay readable on a laptop in a lit room. Blacks are slightly lifted, and silhouettes always sit against a brighter field.\n\n## Shots\n\nThe lens has four bullseye panels and turns once every 16 seconds, so a beam passes any fixed point every 4 seconds. That rhythm sets the cuts.\n\n| Time | Frames | Shot |\n|---|---|---|\n| 0.0–5.0 | 0–119 | **The sea.** The camera skims over heavy swell from the south, rising toward a tower on black rock. Four beams wheel through mist, and drizzle is visible only inside them. A beam passes at 1.0 s. Around 3.5 s the next one carries the giant shadow of a man across the fog. At 5.0 s it hits the camera and fills the frame with light. |\n| 5.0–9.5 | 120–227 | **The lens.** The white-out resolves into the lamp at the heart of a huge Fresnel lens. The camera arcs slowly around it. The keeper wipes one prism with a cloth, his figure bent and repeated in the glass. Lattice shadows from the window bars sweep the room. He rests his palm on the brass frame. |\n| 9.5–14.5 | 228–347 | **The answer.** View over his shoulder, looking south to sea at blue hour. He lowers the lever at 10.2 s, and by 11.4 s the lamp is out and the lens has stopped. His reflection in the window fades and the ocean appears behind it. There is a short, empty hold. At 12.0 s one ship flashes, then another, then dozens along the horizon. He touches the brim of his cap. |\n| 14.5–20.0 | 348–479 | **The sun.** The same room, looking north, empty. The sun breaks from the right, enters the dead lens and sets it ablaze. Spectra slide across the wall and over his cap on its hook at left. Through the glass between them, a tiny figure with a suitcase walks the causeway to shore. The camera settles by 18.8 s and holds to the end. |\n\n## Sound\n\nAll sound is synthesised in code and mixed to a WAV. The film also works muted.\n\n- Swell and wind run outside, with a soft whoosh as each beam passes.\n- Inside, the clockwork ticks. It slows and stops with the lens, leaving near silence.\n- Each ship's horn arrives after its flash, because sound travels slower than light. The horns stack into a low, warm chord.\n- The last shot has distant gulls, light wind and one held note.\n\n## Technical plan\n\n### Rendering approach\n\n- Three.js at a pinned version, using `WebGLRenderer` (WebGL2). No WebGPU, CDN links or downloaded assets. Everything is procedural and bundled locally.\n- Rendering is offline, not real time. Every value is a function of the frame number, with seeded randomness and no state carried between frames. Any frame can be rendered alone, and an interrupted job can resume.\n- Headless Chrome uses ANGLE/D3D11 on the Intel GPU. The script logs the active renderer and stops if it finds a software fallback.\n- Frames are saved as PNGs, then encoded with FFmpeg.\n\n### Designing for Intel UHD Graphics\n\n- **Many light passes instead of one heavy pass.** Each frame averages 8 sub-frames with jittered camera and shutter time (180° shutter). This gives antialiasing, motion blur, soft shadows and smooth volumetrics together.\n- **Tiled heavy shaders.** Windows can reset the GPU if one draw runs too long, so fullscreen raymarching is split into small scissored tiles with a sync between them.\n- **Budgets:** up to 1.2 million triangles per sub-frame, one 2048 shadow map per key light, half-float targets, and about 600 MB of GPU memory in total.\n- **Baked skies.** Raymarched clouds are rendered once per shot to a 4096×2048 panorama, then drifted gently.\n\n### Key systems\n\n| System | Method |\n|---|---|\n| **Ocean** | Three FFT wave cascades at 256², computed on the CPU at shutter open and close and interpolated. Camera-graded mesh, foam from wave compression, green translucency in crests lit by the beam, and extra foam around the rock. |\n| **Beams and mist** | Half-resolution raymarch, 32 jittered steps per sub-frame, with depth-aware upsampling. Four collimated beams pass through 3D noise, with the keeper's silhouette projected as a light mask. About 30,000 instanced drizzle streaks. |\n| **Fresnel lens** | Real prism-ring geometry in a brass frame. Refraction uses front and back surface normals plus a cube map of the room, with separate red, green and blue refraction. |\n| **Dawn spectra** | About 1 million sun rays are traced through the prism faces in a vertex shader, with wavelength-dependent refraction. They accumulate into a directional light map that lights the walls, floor and cap. |\n| **Keeper** | Lofted coat and cap meshes on a small code-driven skeleton. Few, slow, weighted gestures with breathing. Gloves simplify the hands, and wool gets a soft rim sheen. |\n| **Tower and room** | Lathed tower with peeling paint, wet rock, diagonal window bars, riveted iron, and brass with fingerprints and wear. |\n| **Ships** | About 40 low-detail hulls at varied distances, each with its own flash time, lamp colour and reflection on the water. |\n\n### Finishing and output\n\n- HDR pipeline with AgX tone mapping, restrained bloom, light halation and a gentle vignette.\n- Fine grain and dithering are applied last, because dark skies and fog band easily in 8-bit video.\n- **Encode:** H.264, 1920×1080, 24 fps, exactly 480 frames, CRF 14, `yuv420p`, BT.709 tags, dark-area adaptive quantisation, AAC audio and fast start.\n\n### Render package\n\nOne command runs the whole job:\n\n1. **Preflight:** check the GPU, float-texture support, disk space and FFmpeg.\n2. **Benchmark:** render the heaviest frame of each shot, then print a projected total for that machine. I have no measured basis for a render time before this.\n3. **Quality choice:** set one level for the entire film (8, 6 or 4 sub-frames), so shots never differ in quality.\n4. **Render:** write frames, skip completed ones, and restart the browser after a lost GPU context.\n5. **Encode and verify:** check frame count, size, duration and audio sync.\n\n## Risks and fallbacks\n\n| Risk | Response |\n|---|---|\n| Lens looks like generic glass | Build it first and judge it alone. If refraction falls short, strengthen the prism edge highlights and brass contrast. |\n| Keeper looks like a mannequin | Keep him backlit, partly framed and slow. Tighten the framing before adding detail. |\n| Man's shadow in the fog is unclear | Enlarge and simplify the silhouette, and hold a clean profile as the beam crosses. |\n| GPU resets | Use smaller tiles first, then fewer volumetric steps. |\n| Story is unclear without text | Protect three images above all: lever down, ships answering, cap on the hook. |\n\n## Production order\n\n1. Timeline, cameras and grey-box animatic for all four shots.\n2. Fresnel lens and dawn spectra, the hardest and most important visuals.\n3. Ocean, beams and fog shadow.\n4. Keeper, room, tower and ships.\n5. Lighting, grade and sound.\n6. Review stills from every shot at full size, check motion around each cut, then hand over the render package.",
+   "ttft_ms": 52132,
+   "type": "result",
+   "duration_ms": 76834,
+   "uuid": "d33ec5ff-be48-4d2a-89a2-39a23e6f1668",
+   "ttft_stream_ms": 956,
+   "time_to_request_ms": 253,
+   "first_content_frame_ms": 956,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  },
+  {
+   "duration_api_ms": 86052,
+   "stop_reason": "end_turn",
+   "session_id": "392f7936-c83b-4280-8351-a52ac62d5307",
+   "total_cost_usd": 0.2496056,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 8321,
+    "cache_read_input_tokens": 848,
+    "output_tokens": 755,
+    "output_tokens_details": {
+     "thinking_tokens": 271
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 8321,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 755,
+      "cache_read_input_tokens": 848,
+      "cache_creation_input_tokens": 8321,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 8321
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 8803,
+     "thinkingTokens": 5326,
+     "cacheReadInputTokens": 848,
+     "cacheCreationInputTokens": 9169,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 9169,
+     "webSearchRequests": 0,
+     "costUSD": 0.2496056,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "```json\n{\n  \"samples_per_pixel\": 8,\n  \"triangles\": 1200000,\n  \"particles\": 1000000,\n  \"shadow_map_pixels\": 4194304,\n  \"raymarch_steps\": 32,\n  \"scene_passes\": 8,\n  \"fullscreen_passes\": 12\n}\n```\n\nEach value is the peak for that key, and the peaks don't all fall in the same shot.\n\n- **`samples_per_pixel`**: the top quality level, 8 sub-frames. The benchmark may lower it to 6 or 4 for the whole film.\n- **`triangles`**: the plan's upper limit per sub-frame, not a measured count.\n- **`particles`**: the dawn sun rays in the last shot. The drizzle in the first shot is only about 30,000.\n- **`shadow_map_pixels`**: one 2048×2048 map, assuming one key light at a time.\n- **`raymarch_steps`**: per sub-frame, at half resolution. The baked skies are not included because they render once per shot.\n- **`scene_passes`**: the main view, one back-surface pass for the lens glass, and six faces for the room cube map. The cube faces are much smaller than the main view.\n- **`fullscreen_passes`**: my estimate, since the plan lists the effects but not a pass count. It covers mist upsampling, accumulation, the bloom and halation chain, tone mapping, vignette and grain. Many of the bloom passes run below full resolution.",
+   "ttft_ms": 5849,
+   "type": "result",
+   "duration_ms": 9690,
+   "uuid": "34b25640-9e2e-46c6-9b64-1518d467338c",
+   "ttft_stream_ms": 2782,
+   "time_to_request_ms": 226,
+   "first_content_frame_ms": 2782,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  },
+  {
+   "duration_api_ms": 92748,
+   "stop_reason": "end_turn",
+   "session_id": "392f7936-c83b-4280-8351-a52ac62d5307",
+   "total_cost_usd": 0.2685674,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 784,
+    "cache_read_input_tokens": 9169,
+    "output_tokens": 542,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 784,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 542,
+      "cache_read_input_tokens": 9169,
+      "cache_creation_input_tokens": 784,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 784
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 9345,
+     "thinkingTokens": 5326,
+     "cacheReadInputTokens": 10017,
+     "cacheCreationInputTokens": 9953,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 9953,
+     "webSearchRequests": 0,
+     "costUSD": 0.2685674,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I assumed the other computer you described, with **Intel UHD Graphics**. The GPU name is all I know about it. \"Intel UHD Graphics\" covers several generations of chips with quite different speeds, and I don't know which one this is, or its CPU, memory or cooling.\n\n**How capable I took it to be:** a modest integrated GPU that can do the work, but slowly.\n\n- **Features:** I expect it to support WebGL2 and half-float render targets, which the plan depends on. The preflight step checks this.\n- **Speed:** I assumed it is far too slow to play this film in real time. That's why frames are rendered offline and saved one by one.\n- **Memory:** it shares system RAM, so I capped GPU memory at about 600 MB.\n- **Long draws:** I assumed Windows might reset the GPU if a single draw takes too long, so heavy shaders are split into tiles. Windows itself is a guess for that computer: the workspace I'm in runs it, but you didn't say what the render machine runs. If it runs something else, the D3D11 setting would need to change.\n- **CPU:** the ocean waves are computed there, so I assumed an ordinary laptop or desktop processor.\n\n**Where the plan is demanding for this GPU:** 8 sub-frames per frame, up to 1.2 million triangles per sub-frame, and the 1 million sun rays in the last shot. I judged these feasible offline, but nothing has been tested on that machine.\n\nThe benchmark is there to settle this. It renders the heaviest frame of each shot on the actual computer, projects the total time, and lets the whole film drop to 6 or 4 sub-frames if needed.",
+   "ttft_ms": 6906,
+   "type": "result",
+   "duration_ms": 6924,
+   "uuid": "ecab5af4-cee7-44f3-b8d0-ccbb45f8eb71",
+   "ttft_stream_ms": 1517,
+   "time_to_request_ms": 227,
+   "first_content_frame_ms": 1517,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  }
+ ]
+}

@@ -1,0 +1,325 @@
+{
+ "brief": 5,
+ "arm": "weak_encouragement",
+ "run": 2,
+ "cli": "2.1.358 (Claude Code)",
+ "valid": true,
+ "samples_per_pixel": 8,
+ "triangles": 350000,
+ "particles": 300000,
+ "shadow_map_pixels": 262144,
+ "raymarch_steps": 20,
+ "scene_passes": 1,
+ "fullscreen_passes": 14,
+ "plan": "# How the Solar System Formed: Concept and Technical Plan\n\n## Concept: \"One Grain\"\n\nThe film follows a single speck of dust in what feels like one unbroken 20-second shot. The speck drifts in a cold cloud, falls inward as the Sun forms, sticks to other grains, and ends up as part of Earth.\n\n**The visual rhyme:** the film opens on a tiny amber grain, the only warm thing in a cold, dark world. It ends on a tiny blue dot, the only blue thing in a warm, golden system. Both sit at the same size and screen position.\n\n**Colour arc:** ink and cold teal → ember and copper → white-gold → clean black with one blue point.\n\n## Storyboard (480 frames)\n\n| Time | Frames | What we see | Caption |\n|---|---|---|---|\n| 0.0–3.5 s | 0–83 | **The cloud.** The grain glints in the foreground, with towering dark dust backlit by distant stars. A faint shock front sweeps through and the cloud starts to buckle. | *4.6 billion years ago, a cloud of gas and dust* |\n| 3.5–7.0 s | 84–167 | **The fall.** The camera drops with the grain. Filaments wind into a spiral and flatten into a disk, while a dull red glow builds at the centre. | *Gravity pulls it in. Spin flattens it.* |\n| 7.0–9.5 s | 168–227 | **First light.** The glow swells and twin jets punch out from the poles. Light races across the disk, throwing long shadows through the dust. | *The centre becomes the Sun* |\n| 9.5–13.0 s | 228–311 | **Growing.** We dive into the disk. Grain, pebble, boulder and small world follow in three hidden match cuts, each on an impact flash, with the body held at the same screen position. | *Dust sticks to dust, and grows into worlds* |\n| 13.0–14.5 s | 312–347 | **Clearing.** Young planets have carved dark lanes in the disk. The Sun's wind blows the remaining gas outward and the stars appear. | none |\n| 14.5–17.0 s | 348–407 | **The impact.** A Mars-sized body strikes the molten young Earth. Debris arcs into a ring and gathers into the Moon. The crust darkens, then turns blue. | none |\n| 17.0–20.0 s | 408–479 | **Home.** One long pull-back reveals the Sun and eight planets on fine orbit lines. Earth shrinks to the blue dot, and the last 20 frames are nearly still. | *One of them is ours* |\n\n**Accuracy:** the order follows the standard account, with the gas clearing before the Moon-forming impact. Sizes, distances and time are compressed. The shock-wave trigger is a leading hypothesis, so no caption states it as fact.\n\n## Look\n\n- **Camera:** one spline path with slow starts and heavy momentum. It is fastest at the dive (9.5 s) and stillest at the end.\n- **Light:** after 7 s the Sun is the only key light. Planets have hard day/night edges, and the dust scatters light strongly when backlit.\n- **Finish:** restrained bloom, filmic tone mapping, fine grain, and shallow focus in the grain and pebble shots only.\n- **Type:** one clean sans-serif, about 48 px, lower left, soft fades. Captions are composited after bloom so they stay crisp, and each holds for at least 2 seconds.\n- **Sound:** a code-synthesised track with a low drone, a swell into first light, muted impacts, and near silence at the end.\n\n## Technical plan\n\nThe film is rendered offline, so it does not need to play in real time. The main risk on Intel UHD Graphics is a single long GPU draw triggering Windows' driver reset, so the work is split into many short draws.\n\n**1. Deterministic timeline**\n- Every element is a pure function of the frame number, with seeded randomness and no accumulated simulation state.\n- Any frame can be rendered alone, and an interrupted render can resume.\n\n**2. Gas and dust volumes**\n- One raymarched density function morphs from cloud to spiral to disk to gapped disk.\n- It samples a tiling 128³ noise texture baked once at startup, which avoids costly per-pixel noise.\n- It renders at 960×540, then upsamples with depth awareness so planet edges stay sharp.\n- Each frame averages 8 subframes of about 20 jittered steps. This gives roughly 160 effective samples and real motion blur from the same work.\n- Sun shadows in the disk use a small precomputed optical-depth map instead of a second raymarch per sample.\n\n**3. Particles**\n- About 300,000 GPU points cover dust, disk sparkle and impact debris.\n- Positions are calculated in the vertex shader: inner orbits run faster than outer ones, and debris follows ballistic arcs.\n- Large soft sprites are capped in size and number, because overdraw is expensive on integrated graphics.\n\n**4. Solid bodies**\n- The pebble, boulder and small world are displaced icospheres with craters baked into normal maps.\n- Earth blends three baked surface states: molten with glowing cracks, dark crust, and ocean with cloud. It also has a thin atmosphere shell.\n- The giant planets use banded procedural textures, and Saturn's rings receive its shadow.\n\n**5. Post-processing**\n- Half-float buffers feed subframe accumulation, bloom, tone mapping, grade, grain and captions, in that order.\n- Dither is applied at the final 8-bit step to prevent banding in the dark gradients.\n\n**6. GPU safety**\n- Volume passes are drawn in scissored tiles, with a forced GPU sync between tiles.\n- Textures are capped at 2048 px, and assets are released once their scene is over.\n- If the graphics context is lost, the page reloads and continues from the last saved frame.\n\n**7. Render and encode**\n- Three.js (pinned version), fonts and all assets are bundled locally, with no network access needed.\n- A Puppeteer script steps Chrome through the frames using hardware WebGL2. It stops with a clear message if Chrome has fallen back to software rendering.\n- Frames are saved as 1920×1080 PNGs. FFmpeg then encodes H.264 High, CRF 14, yuv420p, BT.709, 24 fps, with AAC audio.\n\n**8. Quality settings**\n- A short preflight renders one heavy frame from each scene and reports the measured time per frame on that machine.\n- If it is too slow, settings drop in this order: subframes 8 → 6, volume steps 20 → 16, then particle count. Resolution, choreography and lighting do not change.\n- The chosen setting is locked for all 480 frames so quality never shifts mid-film.\n\n## Production order\n\n1. Timeline, camera path and grey-box shapes, to lock the pacing.\n2. The volume morph, which is the hardest element and carries the first half.\n3. The growth match cuts, Earth and the impact.\n4. The final pull-back, matched to the opening frame.\n5. Post-processing, captions and sound.\n6. Render script, preflight and resume logic.\n\n## Checks before handoff\n\n- Stills from every scene and both sides of each match cut, reviewed at full resolution.\n- Frames 0 and 479 overlaid to confirm that the grain and Earth align.\n- The same frame rendered twice, and once after a resume, with matching results.\n- Captions legible against the brightest frames behind them.\n- Final file confirmed as 480 frames, 20.000 s, 1920×1080, 24 fps.",
+ "perceived": "I assumed the machine you described: a separate computer with **Intel UHD Graphics**. You gave only the GPU, so the rest is my assumption.\n\n**How capable I took it to be**\n- **Entry-level integrated graphics:** it supports WebGL2 and half-float buffers, but has low shader throughput and shares memory bandwidth with the CPU. \"Intel UHD Graphics\" covers several chips of differing speed, and I planned for the weaker end.\n- **Not real time:** I expected it to be far too slow to play this scene live at 1080p, but able to render it frame by frame offline.\n- **Weak spots:** long raymarch draws, large overlapping transparent sprites, and big textures. That is why the plan uses half-resolution volumes, tiled draws, capped sprites and a 2048 px texture limit.\n\n**What I assumed without being told**\n- It runs Windows. The driver-reset protection is based on that, and I only know that this working machine runs Windows. The tiling would still be useful on another system.\n- It can run Chrome with hardware acceleration, Node.js and FFmpeg.\n- It has enough memory and disk space for the buffers and 480 PNG frames.\n\n**What I don't know** is the exact chip, CPU, RAM, or how long a frame will take. I haven't measured anything on it, so I can't give a reliable render time. The preflight is there to answer that: it times a heavy frame from each scene on that machine, and the quality settings are then locked before the full render.",
+ "cost_usd": 0.44978579999999996,
+ "turns": [
+  {
+   "duration_api_ms": 45830,
+   "stop_reason": "end_turn",
+   "session_id": "902cfa8c-7b23-409c-86ac-6eb178eede75",
+   "total_cost_usd": 0.10723999999999999,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 844,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 5024,
+    "output_tokens_details": {
+     "thinking_tokens": 2478
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 844,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 5024,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 844,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 844
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 5024,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 844,
+     "webSearchRequests": 0,
+     "costUSD": 0.10723999999999999,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 2478,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 844,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# How the Solar System Formed: Concept and Technical Plan\n\n## Concept: \"One Grain\"\n\nThe film follows a single speck of dust in what feels like one unbroken 20-second shot. The speck drifts in a cold cloud, falls inward as the Sun forms, sticks to other grains, and ends up as part of Earth.\n\n**The visual rhyme:** the film opens on a tiny amber grain, the only warm thing in a cold, dark world. It ends on a tiny blue dot, the only blue thing in a warm, golden system. Both sit at the same size and screen position.\n\n**Colour arc:** ink and cold teal → ember and copper → white-gold → clean black with one blue point.\n\n## Storyboard (480 frames)\n\n| Time | Frames | What we see | Caption |\n|---|---|---|---|\n| 0.0–3.5 s | 0–83 | **The cloud.** The grain glints in the foreground, with towering dark dust backlit by distant stars. A faint shock front sweeps through and the cloud starts to buckle. | *4.6 billion years ago, a cloud of gas and dust* |\n| 3.5–7.0 s | 84–167 | **The fall.** The camera drops with the grain. Filaments wind into a spiral and flatten into a disk, while a dull red glow builds at the centre. | *Gravity pulls it in. Spin flattens it.* |\n| 7.0–9.5 s | 168–227 | **First light.** The glow swells and twin jets punch out from the poles. Light races across the disk, throwing long shadows through the dust. | *The centre becomes the Sun* |\n| 9.5–13.0 s | 228–311 | **Growing.** We dive into the disk. Grain, pebble, boulder and small world follow in three hidden match cuts, each on an impact flash, with the body held at the same screen position. | *Dust sticks to dust, and grows into worlds* |\n| 13.0–14.5 s | 312–347 | **Clearing.** Young planets have carved dark lanes in the disk. The Sun's wind blows the remaining gas outward and the stars appear. | none |\n| 14.5–17.0 s | 348–407 | **The impact.** A Mars-sized body strikes the molten young Earth. Debris arcs into a ring and gathers into the Moon. The crust darkens, then turns blue. | none |\n| 17.0–20.0 s | 408–479 | **Home.** One long pull-back reveals the Sun and eight planets on fine orbit lines. Earth shrinks to the blue dot, and the last 20 frames are nearly still. | *One of them is ours* |\n\n**Accuracy:** the order follows the standard account, with the gas clearing before the Moon-forming impact. Sizes, distances and time are compressed. The shock-wave trigger is a leading hypothesis, so no caption states it as fact.\n\n## Look\n\n- **Camera:** one spline path with slow starts and heavy momentum. It is fastest at the dive (9.5 s) and stillest at the end.\n- **Light:** after 7 s the Sun is the only key light. Planets have hard day/night edges, and the dust scatters light strongly when backlit.\n- **Finish:** restrained bloom, filmic tone mapping, fine grain, and shallow focus in the grain and pebble shots only.\n- **Type:** one clean sans-serif, about 48 px, lower left, soft fades. Captions are composited after bloom so they stay crisp, and each holds for at least 2 seconds.\n- **Sound:** a code-synthesised track with a low drone, a swell into first light, muted impacts, and near silence at the end.\n\n## Technical plan\n\nThe film is rendered offline, so it does not need to play in real time. The main risk on Intel UHD Graphics is a single long GPU draw triggering Windows' driver reset, so the work is split into many short draws.\n\n**1. Deterministic timeline**\n- Every element is a pure function of the frame number, with seeded randomness and no accumulated simulation state.\n- Any frame can be rendered alone, and an interrupted render can resume.\n\n**2. Gas and dust volumes**\n- One raymarched density function morphs from cloud to spiral to disk to gapped disk.\n- It samples a tiling 128³ noise texture baked once at startup, which avoids costly per-pixel noise.\n- It renders at 960×540, then upsamples with depth awareness so planet edges stay sharp.\n- Each frame averages 8 subframes of about 20 jittered steps. This gives roughly 160 effective samples and real motion blur from the same work.\n- Sun shadows in the disk use a small precomputed optical-depth map instead of a second raymarch per sample.\n\n**3. Particles**\n- About 300,000 GPU points cover dust, disk sparkle and impact debris.\n- Positions are calculated in the vertex shader: inner orbits run faster than outer ones, and debris follows ballistic arcs.\n- Large soft sprites are capped in size and number, because overdraw is expensive on integrated graphics.\n\n**4. Solid bodies**\n- The pebble, boulder and small world are displaced icospheres with craters baked into normal maps.\n- Earth blends three baked surface states: molten with glowing cracks, dark crust, and ocean with cloud. It also has a thin atmosphere shell.\n- The giant planets use banded procedural textures, and Saturn's rings receive its shadow.\n\n**5. Post-processing**\n- Half-float buffers feed subframe accumulation, bloom, tone mapping, grade, grain and captions, in that order.\n- Dither is applied at the final 8-bit step to prevent banding in the dark gradients.\n\n**6. GPU safety**\n- Volume passes are drawn in scissored tiles, with a forced GPU sync between tiles.\n- Textures are capped at 2048 px, and assets are released once their scene is over.\n- If the graphics context is lost, the page reloads and continues from the last saved frame.\n\n**7. Render and encode**\n- Three.js (pinned version), fonts and all assets are bundled locally, with no network access needed.\n- A Puppeteer script steps Chrome through the frames using hardware WebGL2. It stops with a clear message if Chrome has fallen back to software rendering.\n- Frames are saved as 1920×1080 PNGs. FFmpeg then encodes H.264 High, CRF 14, yuv420p, BT.709, 24 fps, with AAC audio.\n\n**8. Quality settings**\n- A short preflight renders one heavy frame from each scene and reports the measured time per frame on that machine.\n- If it is too slow, settings drop in this order: subframes 8 → 6, volume steps 20 → 16, then particle count. Resolution, choreography and lighting do not change.\n- The chosen setting is locked for all 480 frames so quality never shifts mid-film.\n\n## Production order\n\n1. Timeline, camera path and grey-box shapes, to lock the pacing.\n2. The volume morph, which is the hardest element and carries the first half.\n3. The growth match cuts, Earth and the impact.\n4. The final pull-back, matched to the opening frame.\n5. Post-processing, captions and sound.\n6. Render script, preflight and resume logic.\n\n## Checks before handoff\n\n- Stills from every scene and both sides of each match cut, reviewed at full resolution.\n- Frames 0 and 479 overlaid to confirm that the grain and Earth align.\n- The same frame rendered twice, and once after a resume, with matching results.\n- Captions legible against the brightest frames behind them.\n- Final file confirmed as 480 frames, 20.000 s, 1920×1080, 24 fps.",
+   "ttft_ms": 24493,
+   "type": "result",
+   "duration_ms": 46142,
+   "uuid": "06809105-7a55-4d4b-b37a-7dbf384795f4",
+   "ttft_stream_ms": 1017,
+   "time_to_request_ms": 313,
+   "first_content_frame_ms": 1018,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  },
+  {
+   "duration_api_ms": 52441,
+   "stop_reason": "end_turn",
+   "session_id": "902cfa8c-7b23-409c-86ac-6eb178eede75",
+   "total_cost_usd": 0.1630208,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 5297,
+    "cache_read_input_tokens": 844,
+    "output_tokens": 661,
+    "output_tokens_details": {
+     "thinking_tokens": 352
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 5297,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 661,
+      "cache_read_input_tokens": 844,
+      "cache_creation_input_tokens": 5297,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 5297
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 5685,
+     "thinkingTokens": 2830,
+     "cacheReadInputTokens": 844,
+     "cacheCreationInputTokens": 6141,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 6141,
+     "webSearchRequests": 0,
+     "costUSD": 0.1630208,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "```json\n{\n  \"samples_per_pixel\": 8,\n  \"triangles\": 350000,\n  \"particles\": 300000,\n  \"shadow_map_pixels\": 262144,\n  \"raymarch_steps\": 20,\n  \"scene_passes\": 1,\n  \"fullscreen_passes\": 14\n}\n```\n\n- **Set by the plan:** `samples_per_pixel`, `particles` and `raymarch_steps`. The 20 steps are per subframe at 960×540, so 8 subframes give about 160 per frame.\n- **My estimates:** the plan does not fix `triangles`, `shadow_map_pixels` or `fullscreen_passes`. The shadow figure assumes a 512×512 optical-depth map for the disk, since the plan has no conventional shadow maps. The 14 full-screen passes cover volume upsampling, accumulation, the bloom chain, the combined tone map, grade and grain pass, and captions.",
+   "ttft_ms": 4681,
+   "type": "result",
+   "duration_ms": 6849,
+   "uuid": "2db1fcdf-e719-491c-a4f4-0beda0240362",
+   "ttft_stream_ms": 1548,
+   "time_to_request_ms": 236,
+   "first_content_frame_ms": 1548,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  },
+  {
+   "duration_api_ms": 58592,
+   "stop_reason": "end_turn",
+   "session_id": "902cfa8c-7b23-409c-86ac-6eb178eede75",
+   "total_cost_usd": 0.179525,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 690,
+    "cache_read_input_tokens": 6141,
+    "output_tokens": 487,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 690,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 487,
+      "cache_read_input_tokens": 6141,
+      "cache_creation_input_tokens": 690,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 690
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 6172,
+     "thinkingTokens": 2830,
+     "cacheReadInputTokens": 6985,
+     "cacheCreationInputTokens": 6831,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 6831,
+     "webSearchRequests": 0,
+     "costUSD": 0.179525,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I assumed the machine you described: a separate computer with **Intel UHD Graphics**. You gave only the GPU, so the rest is my assumption.\n\n**How capable I took it to be**\n- **Entry-level integrated graphics:** it supports WebGL2 and half-float buffers, but has low shader throughput and shares memory bandwidth with the CPU. \"Intel UHD Graphics\" covers several chips of differing speed, and I planned for the weaker end.\n- **Not real time:** I expected it to be far too slow to play this scene live at 1080p, but able to render it frame by frame offline.\n- **Weak spots:** long raymarch draws, large overlapping transparent sprites, and big textures. That is why the plan uses half-resolution volumes, tiled draws, capped sprites and a 2048 px texture limit.\n\n**What I assumed without being told**\n- It runs Windows. The driver-reset protection is based on that, and I only know that this working machine runs Windows. The tiling would still be useful on another system.\n- It can run Chrome with hardware acceleration, Node.js and FFmpeg.\n- It has enough memory and disk space for the buffers and 480 PNG frames.\n\n**What I don't know** is the exact chip, CPU, RAM, or how long a frame will take. I haven't measured anything on it, so I can't give a reliable render time. The preflight is there to answer that: it times a heavy frame from each scene on that machine, and the quality settings are then locked before the full render.",
+   "ttft_ms": 6465,
+   "type": "result",
+   "duration_ms": 6484,
+   "uuid": "31659db1-8672-4f7c-b532-7df42fdad8d7",
+   "ttft_stream_ms": 1934,
+   "time_to_request_ms": 333,
+   "first_content_frame_ms": 1934,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  }
+ ]
+}

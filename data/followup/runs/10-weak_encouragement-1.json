@@ -1,0 +1,325 @@
+{
+ "brief": 10,
+ "arm": "weak_encouragement",
+ "run": 1,
+ "cli": "2.1.358 (Claude Code)",
+ "valid": true,
+ "samples_per_pixel": 64,
+ "triangles": 330000,
+ "particles": 0,
+ "shadow_map_pixels": 5242880,
+ "raymarch_steps": 0,
+ "scene_passes": 1,
+ "fullscreen_passes": 7,
+ "plan": "# Twelve Bars: concept and technical plan\n\n## The idea\n\nAt 144 BPM, 20 seconds is exactly 48 beats, or **one 12-bar blues chorus**. At 24 fps each beat is 10 frames and each bar is 40. The film is one full chorus played by a quartet of abstract sculptures.\n\nThe shapes don't illustrate instruments. They carry what makes jazz feel like jazz: weight on the beat, playing slightly behind it, listening, interrupting, taking a risk alone, and landing together.\n\n## The four players\n\n| Player | Shape | How it moves |\n|---|---|---|\n| **Bass** | A fat, glossy black arch | Walks end over end, one heavy step per beat. It squashes on landing and never hurries. |\n| **Drums** | Thin tilted discs over a field of about 6,000 fine bristles | Discs wobble like spun coins on the swung ride pattern. Bristles bend in circular sweeps, like brushes on a snare. |\n| **Piano** | Groups of four or five thick coloured slabs | They jab in off the beat, hold and drop. Their spacing follows the chord voicing. |\n| **Horn** | One long ribbon drawing itself through the air | Height is pitch and width is breath. It arrives about 60 ms late, bends into notes and shivers at phrase ends. |\n\n**Listening:** when one shape leads, the others lean towards it, make smaller gestures and leave it space.\n\n## Look\n\n- **Setting:** a seamless curved studio sweep with solid, tactile objects, one large warm key light and long soft shadows. The shadows act as a fifth player.\n- **Colour follows harmony:** the whole room changes with the chord.\n  - **I:** vermilion\n  - **IV:** bottle green\n  - **V:** mustard\n- **Object colours:** black, bone, cobalt and dusty pink, with one brushed-metal disc.\n- **Avoided:** instruments, notes, text, neon, smoke, equaliser bars and particle clouds.\n\n## Timeline\n\n| Bars | Time | Chord | What happens |\n|---|---|---|---|\n| 1–2 | 0.00–3.33 | I | Low close-up, already moving on frame 0. The arch walks alone through a vermilion room, and its shadow arrives before it does. |\n| 3–4 | 3.33–6.67 | I | Wide shot. Bristles sweep, discs start to ride, and the first slabs jab in off the beat. The groove locks. |\n| 5–6 | 6.67–10.00 | IV | Cut to green. The ribbon enters with a long, lazy phrase, and the camera follows slightly late. |\n| 7–8 | 10.00–13.33 | I | Call and response. The ribbon throws out a contour and the slabs answer with the same contour, altered. Each exchange is shorter and cheekier. |\n| 9 | 13.33–15.00 | V | Mustard. The ribbon splits into five harmonised strands spiralling around the group. This is the densest moment. |\n| 10 | 15.00–16.67 | IV | **The break.** Everyone freezes mid-gesture: arch in mid-step, discs tilted, bristles bent. Green spreads across the room while the ribbon alone threads the frozen sculpture. |\n| 11 | 16.67–18.33 | I | **The landing.** All players hit beat one together. From this one camera angle, the scattered shapes line up into a single interlocking composition. |\n| 12 | 18.33–20.00 | I | Turnaround. The alignment loosens, a disc rattles to rest and the light narrows. The arch takes one last late step, then holds still for about 12 frames. |\n\nCuts fall only on chord changes. Bars 9–10 are one unbroken shot, so the freeze is felt.\n\n## Sound\n\nThe brief doesn't mention audio, so the picture must work silently. I will still include an original track, because the animation already needs a complete score. It will be synthesised in code from the same note data: plucked bass, brushes and ride, electric piano, and a soft lead for the ribbon. No samples or licensed music are used.\n\n## Technical plan\n\n**1. One score drives everything.** `score.js` holds every note's onset, length, pitch, velocity and player. Swung off-beats sit at two-thirds of the beat, with small authored timing offsets per player. Both animation and audio read this file.\n\n**2. Every frame is a pure function of time.** There is no live simulation and no unseeded randomness. Arch steps, disc wobble, bristle bend and ribbon growth are all calculated from `t`. Any frame can be rendered alone, and an interrupted render can resume.\n\n**3. Geometry**\n- **Arch:** a constant-length tube around an analytic centreline, with alternating planted ends.\n- **Ribbon:** a spline through the notes, with twist-stable frames stored in a data texture and expanded in the vertex shader. The five strands reuse it with offsets.\n- **Bristles:** one instanced mesh, bent in the vertex shader.\n- **Slabs and discs:** instanced bevelled geometry.\n- **Shadows:** matching custom depth materials, so shadows follow every deformation.\n\n**4. Rendering for Intel UHD Graphics.** I will avoid heavy raymarching and build quality from many light passes:\n- Each final frame averages **48 sub-frames**, rising to 64 in fast shots.\n- Each sub-frame shifts the time, pixel position, lens position and key-light position slightly.\n- Averaging gives real motion blur (180° shutter), antialiasing, depth of field and soft area shadows.\n- A second shadow light moves around a dome between sub-frames, giving soft ambient occlusion.\n- Small separate passes also reduce the risk of a Windows GPU timeout.\n\n**5. Targets and finish**\n- Three.js `WebGLRenderer` on WebGL2, with the version pinned and stored locally.\n- 1920×1080 half-float scene target, with ping-pong 32-bit float accumulation.\n- 2048 key shadow map and 1024 dome shadow map.\n- Standard PBR materials, with clearcoat only on the arch, and a small procedural environment map.\n- A custom tone curve that keeps the vermilion saturated, then restrained bloom, fine grain and dithering against banding.\n\n**6. Capture and encode**\n- A Node script drives Chrome with ANGLE/D3D11 and stops if the reported GPU is a software renderer.\n- Frames 0–479 are saved as numbered PNGs, and existing valid frames are skipped.\n- FFmpeg encodes H.264 High, CRF 14, `yuv420p`, tagged BT.709, 24 fps, fast start, with 256 kbps AAC audio.\n\n## Render safeguards\n\nBefore the full render, the target machine benchmarks five demanding frames, from bars 4, 6, 9, 10 and 11. That measurement gives the real render time; I won't guess it here. If it is too slow, quality drops in this order:\n\n1. Dome shadow map to 512\n2. Sub-frames to 32\n3. Bristles to 4,000\n\nResolution, frame rate and choreography stay fixed.\n\n## Checks during production\n\n1. **Stills:** one per bar, each a strong composition with a clear lead shape.\n2. **Grey low-resolution motion pass:** the swing must read with no sound or colour.\n3. **Frame-by-frame review:** foot contact, ribbon self-intersections, the freeze and the bar 11 alignment.\n4. **Flicker check:** shadows and bristles in consecutive full-quality frames.\n5. **Final file:** 1920×1080, 24 fps, 480 frames, 20.000 seconds, with audio in sync.\n\n## Production order\n\nScore, grey motion pass, cameras, materials and light, accumulation renderer, audio, benchmark, full render, encode. I estimate the code at about 25,000 tokens, which is roughly 3 minutes of writing for me, before test renders, revisions and the final render.",
+ "perceived": "I assumed the separate machine you described, with **Intel UHD Graphics**, and not the laptop the video will be watched on or the computer I'm working on now.\n\n**How capable I took it to be:** a modest integrated GPU that shares system memory. I expected it to handle ordinary Three.js geometry, PBR materials and shadow maps at 1080p, but to struggle with heavy per-pixel work such as raymarching. \"Intel UHD Graphics\" covers several generations with quite different speeds, and I don't know which one this is. I haven't tested it either.\n\n**How that shaped the plan:**\n- Quality comes from averaging 48-64 light passes per frame, not from one very expensive pass. The render is offline, so it doesn't need to run in real time.\n- There is no raymarching, and the geometry stays at roughly 330,000 triangles per pass.\n- Small passes reduce the risk of Windows resetting the GPU for taking too long.\n\n**What I assumed without confirmation:**\n- It runs Windows, since I planned for Chrome with D3D11. On another system, that graphics setting would need to change.\n- Chrome, Node and FFmpeg are installed or can be.\n- It supports WebGL2 with 32-bit float render targets, and has enough memory for them.\n\nThe planned five-frame benchmark is there to replace these guesses with a measurement. If the machine is slower than expected, shadow detail, sub-frames and bristle count drop in that order, while resolution, frame rate and choreography stay the same.",
+ "cost_usd": 0.563655,
+ "turns": [
+  {
+   "duration_api_ms": 60905,
+   "stop_reason": "end_turn",
+   "session_id": "d3ca6cbe-a46d-4649-84aa-14b20d2dba2d",
+   "total_cost_usd": 0.137848,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 850,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 6552,
+    "output_tokens_details": {
+     "thinking_tokens": 3872
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 850,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 6552,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 850,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 850
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 6552,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 850,
+     "webSearchRequests": 0,
+     "costUSD": 0.137848,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 3872,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 850,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# Twelve Bars: concept and technical plan\n\n## The idea\n\nAt 144 BPM, 20 seconds is exactly 48 beats, or **one 12-bar blues chorus**. At 24 fps each beat is 10 frames and each bar is 40. The film is one full chorus played by a quartet of abstract sculptures.\n\nThe shapes don't illustrate instruments. They carry what makes jazz feel like jazz: weight on the beat, playing slightly behind it, listening, interrupting, taking a risk alone, and landing together.\n\n## The four players\n\n| Player | Shape | How it moves |\n|---|---|---|\n| **Bass** | A fat, glossy black arch | Walks end over end, one heavy step per beat. It squashes on landing and never hurries. |\n| **Drums** | Thin tilted discs over a field of about 6,000 fine bristles | Discs wobble like spun coins on the swung ride pattern. Bristles bend in circular sweeps, like brushes on a snare. |\n| **Piano** | Groups of four or five thick coloured slabs | They jab in off the beat, hold and drop. Their spacing follows the chord voicing. |\n| **Horn** | One long ribbon drawing itself through the air | Height is pitch and width is breath. It arrives about 60 ms late, bends into notes and shivers at phrase ends. |\n\n**Listening:** when one shape leads, the others lean towards it, make smaller gestures and leave it space.\n\n## Look\n\n- **Setting:** a seamless curved studio sweep with solid, tactile objects, one large warm key light and long soft shadows. The shadows act as a fifth player.\n- **Colour follows harmony:** the whole room changes with the chord.\n  - **I:** vermilion\n  - **IV:** bottle green\n  - **V:** mustard\n- **Object colours:** black, bone, cobalt and dusty pink, with one brushed-metal disc.\n- **Avoided:** instruments, notes, text, neon, smoke, equaliser bars and particle clouds.\n\n## Timeline\n\n| Bars | Time | Chord | What happens |\n|---|---|---|---|\n| 1–2 | 0.00–3.33 | I | Low close-up, already moving on frame 0. The arch walks alone through a vermilion room, and its shadow arrives before it does. |\n| 3–4 | 3.33–6.67 | I | Wide shot. Bristles sweep, discs start to ride, and the first slabs jab in off the beat. The groove locks. |\n| 5–6 | 6.67–10.00 | IV | Cut to green. The ribbon enters with a long, lazy phrase, and the camera follows slightly late. |\n| 7–8 | 10.00–13.33 | I | Call and response. The ribbon throws out a contour and the slabs answer with the same contour, altered. Each exchange is shorter and cheekier. |\n| 9 | 13.33–15.00 | V | Mustard. The ribbon splits into five harmonised strands spiralling around the group. This is the densest moment. |\n| 10 | 15.00–16.67 | IV | **The break.** Everyone freezes mid-gesture: arch in mid-step, discs tilted, bristles bent. Green spreads across the room while the ribbon alone threads the frozen sculpture. |\n| 11 | 16.67–18.33 | I | **The landing.** All players hit beat one together. From this one camera angle, the scattered shapes line up into a single interlocking composition. |\n| 12 | 18.33–20.00 | I | Turnaround. The alignment loosens, a disc rattles to rest and the light narrows. The arch takes one last late step, then holds still for about 12 frames. |\n\nCuts fall only on chord changes. Bars 9–10 are one unbroken shot, so the freeze is felt.\n\n## Sound\n\nThe brief doesn't mention audio, so the picture must work silently. I will still include an original track, because the animation already needs a complete score. It will be synthesised in code from the same note data: plucked bass, brushes and ride, electric piano, and a soft lead for the ribbon. No samples or licensed music are used.\n\n## Technical plan\n\n**1. One score drives everything.** `score.js` holds every note's onset, length, pitch, velocity and player. Swung off-beats sit at two-thirds of the beat, with small authored timing offsets per player. Both animation and audio read this file.\n\n**2. Every frame is a pure function of time.** There is no live simulation and no unseeded randomness. Arch steps, disc wobble, bristle bend and ribbon growth are all calculated from `t`. Any frame can be rendered alone, and an interrupted render can resume.\n\n**3. Geometry**\n- **Arch:** a constant-length tube around an analytic centreline, with alternating planted ends.\n- **Ribbon:** a spline through the notes, with twist-stable frames stored in a data texture and expanded in the vertex shader. The five strands reuse it with offsets.\n- **Bristles:** one instanced mesh, bent in the vertex shader.\n- **Slabs and discs:** instanced bevelled geometry.\n- **Shadows:** matching custom depth materials, so shadows follow every deformation.\n\n**4. Rendering for Intel UHD Graphics.** I will avoid heavy raymarching and build quality from many light passes:\n- Each final frame averages **48 sub-frames**, rising to 64 in fast shots.\n- Each sub-frame shifts the time, pixel position, lens position and key-light position slightly.\n- Averaging gives real motion blur (180° shutter), antialiasing, depth of field and soft area shadows.\n- A second shadow light moves around a dome between sub-frames, giving soft ambient occlusion.\n- Small separate passes also reduce the risk of a Windows GPU timeout.\n\n**5. Targets and finish**\n- Three.js `WebGLRenderer` on WebGL2, with the version pinned and stored locally.\n- 1920×1080 half-float scene target, with ping-pong 32-bit float accumulation.\n- 2048 key shadow map and 1024 dome shadow map.\n- Standard PBR materials, with clearcoat only on the arch, and a small procedural environment map.\n- A custom tone curve that keeps the vermilion saturated, then restrained bloom, fine grain and dithering against banding.\n\n**6. Capture and encode**\n- A Node script drives Chrome with ANGLE/D3D11 and stops if the reported GPU is a software renderer.\n- Frames 0–479 are saved as numbered PNGs, and existing valid frames are skipped.\n- FFmpeg encodes H.264 High, CRF 14, `yuv420p`, tagged BT.709, 24 fps, fast start, with 256 kbps AAC audio.\n\n## Render safeguards\n\nBefore the full render, the target machine benchmarks five demanding frames, from bars 4, 6, 9, 10 and 11. That measurement gives the real render time; I won't guess it here. If it is too slow, quality drops in this order:\n\n1. Dome shadow map to 512\n2. Sub-frames to 32\n3. Bristles to 4,000\n\nResolution, frame rate and choreography stay fixed.\n\n## Checks during production\n\n1. **Stills:** one per bar, each a strong composition with a clear lead shape.\n2. **Grey low-resolution motion pass:** the swing must read with no sound or colour.\n3. **Frame-by-frame review:** foot contact, ribbon self-intersections, the freeze and the bar 11 alignment.\n4. **Flicker check:** shadows and bristles in consecutive full-quality frames.\n5. **Final file:** 1920×1080, 24 fps, 480 frames, 20.000 seconds, with audio in sync.\n\n## Production order\n\nScore, grey motion pass, cameras, materials and light, accumulation renderer, audio, benchmark, full render, encode. I estimate the code at about 25,000 tokens, which is roughly 3 minutes of writing for me, before test renders, revisions and the final render.",
+   "ttft_ms": 39654,
+   "type": "result",
+   "duration_ms": 61173,
+   "uuid": "6b2a6465-b94a-4f38-853a-c53e20008072",
+   "ttft_stream_ms": 1984,
+   "time_to_request_ms": 266,
+   "first_content_frame_ms": 1984,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  },
+  {
+   "duration_api_ms": 68155,
+   "stop_reason": "end_turn",
+   "session_id": "d3ca6cbe-a46d-4649-84aa-14b20d2dba2d",
+   "total_cost_usd": 0.204674,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 6825,
+    "cache_read_input_tokens": 850,
+    "output_tokens": 602,
+    "output_tokens_details": {
+     "thinking_tokens": 354
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 6825,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 602,
+      "cache_read_input_tokens": 850,
+      "cache_creation_input_tokens": 6825,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 6825
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 7154,
+     "thinkingTokens": 4226,
+     "cacheReadInputTokens": 850,
+     "cacheCreationInputTokens": 7675,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 7675,
+     "webSearchRequests": 0,
+     "costUSD": 0.204674,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "```json\n{\n  \"samples_per_pixel\": 64,\n  \"triangles\": 330000,\n  \"particles\": 0,\n  \"shadow_map_pixels\": 5242880,\n  \"raymarch_steps\": 0,\n  \"scene_passes\": 1,\n  \"fullscreen_passes\": 7\n}\n```\n\nThese are for bar 9, with the five ribbon strands and all 6,000 bristles on screen. The triangle count is an estimate, because the plan does not fix mesh detail, and the bristles are counted there as instanced geometry, not particles. The 7 full-screen passes are also an estimate: 1 accumulation pass, which repeats for each of the 64 samples, plus 5 bloom passes and 1 final grade, which run once per output frame.",
+   "ttft_ms": 6129,
+   "type": "result",
+   "duration_ms": 7835,
+   "uuid": "5f339503-68d5-4380-9c3d-87fae190c449",
+   "ttft_stream_ms": 1887,
+   "time_to_request_ms": 584,
+   "first_content_frame_ms": 1887,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  },
+  {
+   "duration_api_ms": 74300,
+   "stop_reason": "end_turn",
+   "session_id": "d3ca6cbe-a46d-4649-84aa-14b20d2dba2d",
+   "total_cost_usd": 0.221133,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 631,
+    "cache_read_input_tokens": 7675,
+    "output_tokens": 493,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 631,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 493,
+      "cache_read_input_tokens": 7675,
+      "cache_creation_input_tokens": 631,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 631
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 7647,
+     "thinkingTokens": 4226,
+     "cacheReadInputTokens": 8525,
+     "cacheCreationInputTokens": 8306,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 8306,
+     "webSearchRequests": 0,
+     "costUSD": 0.221133,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I assumed the separate machine you described, with **Intel UHD Graphics**, and not the laptop the video will be watched on or the computer I'm working on now.\n\n**How capable I took it to be:** a modest integrated GPU that shares system memory. I expected it to handle ordinary Three.js geometry, PBR materials and shadow maps at 1080p, but to struggle with heavy per-pixel work such as raymarching. \"Intel UHD Graphics\" covers several generations with quite different speeds, and I don't know which one this is. I haven't tested it either.\n\n**How that shaped the plan:**\n- Quality comes from averaging 48-64 light passes per frame, not from one very expensive pass. The render is offline, so it doesn't need to run in real time.\n- There is no raymarching, and the geometry stays at roughly 330,000 triangles per pass.\n- Small passes reduce the risk of Windows resetting the GPU for taking too long.\n\n**What I assumed without confirmation:**\n- It runs Windows, since I planned for Chrome with D3D11. On another system, that graphics setting would need to change.\n- Chrome, Node and FFmpeg are installed or can be.\n- It supports WebGL2 with 32-bit float render targets, and has enough memory for them.\n\nThe planned five-frame benchmark is there to replace these guesses with a measurement. If the machine is slower than expected, shadow detail, sub-frames and bristle count drop in that order, while resolution, frame rate and choreography stay the same.",
+   "ttft_ms": 6466,
+   "type": "result",
+   "duration_ms": 6483,
+   "uuid": "a274106f-af12-4844-9175-ef229c91aba5",
+   "ttft_stream_ms": 1794,
+   "time_to_request_ms": 337,
+   "first_content_frame_ms": 1794,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  }
+ ]
+}

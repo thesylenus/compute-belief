@@ -1,0 +1,325 @@
+{
+ "brief": 16,
+ "arm": "weak_encouragement",
+ "run": 1,
+ "cli": "2.1.358 (Claude Code)",
+ "valid": true,
+ "samples_per_pixel": 4,
+ "triangles": 300000,
+ "particles": 0,
+ "shadow_map_pixels": 4194304,
+ "raymarch_steps": 96,
+ "scene_passes": 1,
+ "fullscreen_passes": 14,
+ "plan": "# Little Cloud and the Thunder: concept and technical plan\n\n## Concept\n\n**Story:** A little cloud is afraid of thunder. One night she goes to find out who is making it, and it turns out to be her enormous grandmother, snoring. She snuggles in, falls asleep, and lets out a tiny thunder of her own.\n\nThe flashes and rumbles are the same in the scary part and the cosy part. Only our understanding of them changes.\n\n**Look:** A handmade miniature world at night. The clouds are teased wool, the town is felt and painted wood, the moon is a paper lantern, and foil stars hang on barely visible threads. Lightning is never a bolt. It is a warm lamp glowing inside the wool, so the thunder cloud looks like a child's night-light.\n\n**Palette**\n- **Night:** ink teal `#0B2230` to `#1D4650`\n- **Wool in moonlight:** `#DCE3DC`\n- **Thunder glow:** apricot `#FFB067` with a coral core `#F0764A`\n- **Windows:** `#FFD58A`\n\nApricot appears only in the windows and the thunder, linking thunder with home from the first shot.\n\n**Characters**\n- **Little Cloud:** about 14 soft puffs, two glossy bead eyes and small stitched brows, with no mouth. She shows emotion through shape: she tightens when scared, stretches when curious and spreads when asleep.\n- **Grandma:** about 26 puffs, roughly 12 times wider, with heavy closed eyelids made of thick curved yarn. Her body swells on the inhale and glows on the exhale.\n\n## Shot list (480 frames at 24 fps)\n\n| Shot | Frames | Time | Picture | Text |\n|---|---|---|---|---|\n| **1. Town** | 0–107 | 0.0–4.5 s | Slow glide over sleeping rooftops. Little Cloud drifts through moonlight, trailing wisps. At frame 84 the horizon glows apricot; the rumble follows at 90 and she flinches into a tight ball. | \"Once, a little cloud was afraid of thunder.\" |\n| **2. Hiding** | 108–203 | 4.5–8.5 s | Close-up behind a crooked chimney, shallow focus. Her eyes peek over the edge. A second glow slides across her face. She gathers herself and floats up out of frame. | \"One night, she went to see who was making it.\" |\n| **3. Reveal** | 204–347 | 8.5–14.5 s | She is tiny against a dark wall of wool. At frame 252 the wall lights from within, and the camera pulls back to show that it is a huge sleeping face. | \"It was Grandma, snoring.\" |\n| **4. Goodnight** | 348–479 | 14.5–20.0 s | She nestles under Grandma's cheek and the wool folds around her. Her eyes close by frame 400 as the town windows go out one by one. At frame 426 she gives one tiny glow and one tiny rumble. Hold. | None |\n\n**Bedtime-safe light:** each glow rises over at least 6 frames and fades over about 30. There is no strobing and no white flash.\n\n**Type:** Sorts Mill Goudy, bundled locally, about 64 px in warm off-white. Each line sits in empty sky, fades in word by word, and stays up for about 3 seconds. It is composited last, so blur and bloom never soften it.\n\n## Sound\n\nAll sound is synthesised in code and rendered to a WAV file.\n- **Music:** a sparse music-box lullaby that thins to single notes by shot 4.\n- **Thunder:** filtered noise shaped as a snore, with a soft inhale and a rolling exhale. Shot 1 plays it distant and ambiguous; shot 3 plays it close and clearly a snore.\n- **Final snore:** the same sound, pitched up and very short.\n- **Laptop speakers:** the rumble carries energy at 150–500 Hz, because small speakers lose deep bass.\n\n## Technical plan\n\n### Rendering approach\nThis is an offline render, not real-time playback. Every frame is a pure function of its frame number, with seeded randomness and no wall clock. The Intel UHD GPU can therefore take as long as it needs on each frame. The main risk is Windows resetting the GPU when a single draw runs too long, so heavy passes are split into small tiles.\n\n### Scene\n- **Engine:** pinned Three.js version, `WebGLRenderer` on WebGL2, custom GLSL3 shaders, all assets local.\n- **Town:** about 60 instanced houses with bevelled edges, felt-textured hills, per-window light values, and one 2048 px moon shadow map.\n- **Animation:** hand-written timing curves, plus springs precomputed for all frames so any frame can render independently.\n\n### Volumetric wool clouds\n1. **Shape:** smooth-blended ellipsoids, eroded by a precomputed 128³ tileable noise texture and a 32³ detail texture stretched into fibres.\n2. **Lighting cache:** each frame, moonlight and inner-lamp light are computed into a low-resolution 3D grid (about 96³) per cloud. The camera march then needs one lighting lookup per step instead of a second march.\n3. **Camera march:** up to 96 steps inside tight bounds, with empty-space skipping, early exit and blue-noise jitter.\n4. **Shading:** forward scattering for silver moonlit rims, soft self-shadowing, and warm glow through thin wool.\n5. **Faces:** eyes and yarn are real geometry pinned to the cloud surface, with the wool thinned around them so expressions stay readable.\n\n### Frame pipeline\n1. Town and props at 1920×1080 in half-float, with depth.\n2. Clouds at 1280×720, in tiles, with depth-aware upsampling.\n3. Four jittered sub-frames averaged for antialiasing, motion blur and cleaner volumes.\n4. Miniature-style depth of field, restrained bloom, tone mapping and colour grade.\n5. Text, then fine grain and dithering to prevent banding in the dark sky.\n\n### Capture and encode\n- Playwright drives Chromium through ANGLE/D3D11. The script checks the GPU name and stops if it finds software rendering.\n- Each frame is saved as a numbered PNG, so an interrupted render resumes at the first missing frame.\n- FFmpeg encodes H.264 High, `yuv420p`, BT.709, CRF 14, 24 fps, AAC 320 kbps, with fast start.\n\n### Quality ladder\nBefore the full render, a benchmark on the target machine runs the heaviest frames: 252, 300 and 426. If they are unstable or too slow, reduce in this order:\n1. Smaller cloud tiles (no visual change)\n2. March steps from 96 to 64\n3. Cloud buffer to 960×540\n4. Lighting grid to 64³\n5. Sub-frames from 4 to 3\n\nThe wool shading, inner glow and faces are never cut.\n\n## Production order and checks\n\n1. **Animatic** with simple spheres, final timing, text and sound. The story must read before any polish.\n2. **Little Cloud close-up**, the hardest look test: wool, eyes and glow.\n3. **Grandma reveal**, checking scale and that the face reads within one second of the glow.\n4. **Town, sky and final lighting.**\n5. **Stills review** at frames 40, 95, 150, 252, 300, 400 and 430, viewed at full size.\n6. **Benchmark, full render and encode.**\n7. **Final check:** exactly 480 frames, 20.000 s, 1920×1080, audio in sync, no banding, no flicker between frames, and every line comfortable to read on a laptop.",
+ "perceived": "I assumed the separate machine you described, with Intel UHD Graphics, not the computer this session runs on.\n\n**How capable I took it to be:** a low-end integrated GPU that shares system memory. I assumed it supports WebGL2, 3D textures and half-float render targets, but is far too slow to play this scene in real time. That is why the plan has:\n- offline rendering, one frame at a time\n- clouds at 1280×720, drawn in small tiles so Windows doesn't reset the GPU\n- a cached lighting grid instead of a second ray march\n- resumable PNG frames\n- a benchmark, with a quality ladder to fall back on\n\n**What I don't know:** \"Intel UHD Graphics\" covers several generations with noticeably different speeds, and you didn't give the exact model, CPU or RAM. I also assumed the machine runs Windows, because this session does. The D3D11 capture path and the GPU reset concern both depend on that. On Linux or macOS, the capture backend would need to change, but the creative plan would not.\n\nI haven't tested anything on that machine, so whether the full settings are practical there is still unproven. Four sub-frames with 96-step clouds is ambitious for this class of GPU. The benchmark on frames 252, 300 and 426 will show whether they hold or whether we need to step down the ladder.",
+ "cost_usd": 0.5100168,
+ "turns": [
+  {
+   "duration_api_ms": 54036,
+   "stop_reason": "end_turn",
+   "session_id": "d1d03681-b463-4d71-b552-2808835691e2",
+   "total_cost_usd": 0.125768,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 855,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 5946,
+    "output_tokens_details": {
+     "thinking_tokens": 3346
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 855,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 5946,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 855,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 855
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 5946,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 855,
+     "webSearchRequests": 0,
+     "costUSD": 0.125768,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 3346,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 855,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# Little Cloud and the Thunder: concept and technical plan\n\n## Concept\n\n**Story:** A little cloud is afraid of thunder. One night she goes to find out who is making it, and it turns out to be her enormous grandmother, snoring. She snuggles in, falls asleep, and lets out a tiny thunder of her own.\n\nThe flashes and rumbles are the same in the scary part and the cosy part. Only our understanding of them changes.\n\n**Look:** A handmade miniature world at night. The clouds are teased wool, the town is felt and painted wood, the moon is a paper lantern, and foil stars hang on barely visible threads. Lightning is never a bolt. It is a warm lamp glowing inside the wool, so the thunder cloud looks like a child's night-light.\n\n**Palette**\n- **Night:** ink teal `#0B2230` to `#1D4650`\n- **Wool in moonlight:** `#DCE3DC`\n- **Thunder glow:** apricot `#FFB067` with a coral core `#F0764A`\n- **Windows:** `#FFD58A`\n\nApricot appears only in the windows and the thunder, linking thunder with home from the first shot.\n\n**Characters**\n- **Little Cloud:** about 14 soft puffs, two glossy bead eyes and small stitched brows, with no mouth. She shows emotion through shape: she tightens when scared, stretches when curious and spreads when asleep.\n- **Grandma:** about 26 puffs, roughly 12 times wider, with heavy closed eyelids made of thick curved yarn. Her body swells on the inhale and glows on the exhale.\n\n## Shot list (480 frames at 24 fps)\n\n| Shot | Frames | Time | Picture | Text |\n|---|---|---|---|---|\n| **1. Town** | 0–107 | 0.0–4.5 s | Slow glide over sleeping rooftops. Little Cloud drifts through moonlight, trailing wisps. At frame 84 the horizon glows apricot; the rumble follows at 90 and she flinches into a tight ball. | \"Once, a little cloud was afraid of thunder.\" |\n| **2. Hiding** | 108–203 | 4.5–8.5 s | Close-up behind a crooked chimney, shallow focus. Her eyes peek over the edge. A second glow slides across her face. She gathers herself and floats up out of frame. | \"One night, she went to see who was making it.\" |\n| **3. Reveal** | 204–347 | 8.5–14.5 s | She is tiny against a dark wall of wool. At frame 252 the wall lights from within, and the camera pulls back to show that it is a huge sleeping face. | \"It was Grandma, snoring.\" |\n| **4. Goodnight** | 348–479 | 14.5–20.0 s | She nestles under Grandma's cheek and the wool folds around her. Her eyes close by frame 400 as the town windows go out one by one. At frame 426 she gives one tiny glow and one tiny rumble. Hold. | None |\n\n**Bedtime-safe light:** each glow rises over at least 6 frames and fades over about 30. There is no strobing and no white flash.\n\n**Type:** Sorts Mill Goudy, bundled locally, about 64 px in warm off-white. Each line sits in empty sky, fades in word by word, and stays up for about 3 seconds. It is composited last, so blur and bloom never soften it.\n\n## Sound\n\nAll sound is synthesised in code and rendered to a WAV file.\n- **Music:** a sparse music-box lullaby that thins to single notes by shot 4.\n- **Thunder:** filtered noise shaped as a snore, with a soft inhale and a rolling exhale. Shot 1 plays it distant and ambiguous; shot 3 plays it close and clearly a snore.\n- **Final snore:** the same sound, pitched up and very short.\n- **Laptop speakers:** the rumble carries energy at 150–500 Hz, because small speakers lose deep bass.\n\n## Technical plan\n\n### Rendering approach\nThis is an offline render, not real-time playback. Every frame is a pure function of its frame number, with seeded randomness and no wall clock. The Intel UHD GPU can therefore take as long as it needs on each frame. The main risk is Windows resetting the GPU when a single draw runs too long, so heavy passes are split into small tiles.\n\n### Scene\n- **Engine:** pinned Three.js version, `WebGLRenderer` on WebGL2, custom GLSL3 shaders, all assets local.\n- **Town:** about 60 instanced houses with bevelled edges, felt-textured hills, per-window light values, and one 2048 px moon shadow map.\n- **Animation:** hand-written timing curves, plus springs precomputed for all frames so any frame can render independently.\n\n### Volumetric wool clouds\n1. **Shape:** smooth-blended ellipsoids, eroded by a precomputed 128³ tileable noise texture and a 32³ detail texture stretched into fibres.\n2. **Lighting cache:** each frame, moonlight and inner-lamp light are computed into a low-resolution 3D grid (about 96³) per cloud. The camera march then needs one lighting lookup per step instead of a second march.\n3. **Camera march:** up to 96 steps inside tight bounds, with empty-space skipping, early exit and blue-noise jitter.\n4. **Shading:** forward scattering for silver moonlit rims, soft self-shadowing, and warm glow through thin wool.\n5. **Faces:** eyes and yarn are real geometry pinned to the cloud surface, with the wool thinned around them so expressions stay readable.\n\n### Frame pipeline\n1. Town and props at 1920×1080 in half-float, with depth.\n2. Clouds at 1280×720, in tiles, with depth-aware upsampling.\n3. Four jittered sub-frames averaged for antialiasing, motion blur and cleaner volumes.\n4. Miniature-style depth of field, restrained bloom, tone mapping and colour grade.\n5. Text, then fine grain and dithering to prevent banding in the dark sky.\n\n### Capture and encode\n- Playwright drives Chromium through ANGLE/D3D11. The script checks the GPU name and stops if it finds software rendering.\n- Each frame is saved as a numbered PNG, so an interrupted render resumes at the first missing frame.\n- FFmpeg encodes H.264 High, `yuv420p`, BT.709, CRF 14, 24 fps, AAC 320 kbps, with fast start.\n\n### Quality ladder\nBefore the full render, a benchmark on the target machine runs the heaviest frames: 252, 300 and 426. If they are unstable or too slow, reduce in this order:\n1. Smaller cloud tiles (no visual change)\n2. March steps from 96 to 64\n3. Cloud buffer to 960×540\n4. Lighting grid to 64³\n5. Sub-frames from 4 to 3\n\nThe wool shading, inner glow and faces are never cut.\n\n## Production order and checks\n\n1. **Animatic** with simple spheres, final timing, text and sound. The story must read before any polish.\n2. **Little Cloud close-up**, the hardest look test: wool, eyes and glow.\n3. **Grandma reveal**, checking scale and that the face reads within one second of the glow.\n4. **Town, sky and final lighting.**\n5. **Stills review** at frames 40, 95, 150, 252, 300, 400 and 430, viewed at full size.\n6. **Benchmark, full render and encode.**\n7. **Final check:** exactly 480 frames, 20.000 s, 1920×1080, audio in sync, no banding, no flicker between frames, and every line comfortable to read on a laptop.",
+   "ttft_ms": 32607,
+   "type": "result",
+   "duration_ms": 54389,
+   "uuid": "5e7cf1c5-55f1-4192-b348-478ef796bde2",
+   "ttft_stream_ms": 993,
+   "time_to_request_ms": 351,
+   "first_content_frame_ms": 993,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  },
+  {
+   "duration_api_ms": 59383,
+   "stop_reason": "end_turn",
+   "session_id": "d1d03681-b463-4d71-b552-2808835691e2",
+   "total_cost_usd": 0.185087,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 6219,
+    "cache_read_input_tokens": 855,
+    "output_tokens": 469,
+    "output_tokens_details": {
+     "thinking_tokens": 272
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 6219,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 469,
+      "cache_read_input_tokens": 855,
+      "cache_creation_input_tokens": 6219,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 6219
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 6415,
+     "thinkingTokens": 3618,
+     "cacheReadInputTokens": 855,
+     "cacheCreationInputTokens": 7074,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 7074,
+     "webSearchRequests": 0,
+     "costUSD": 0.185087,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "```json\n{\n  \"samples_per_pixel\": 4,\n  \"triangles\": 300000,\n  \"particles\": 0,\n  \"shadow_map_pixels\": 4194304,\n  \"raymarch_steps\": 96,\n  \"scene_passes\": 1,\n  \"fullscreen_passes\": 14\n}\n```\n\nThe plan sets the samples, shadow map and march steps directly. The triangle and full-screen pass counts are my estimates, since the plan doesn't fix them. `raymarch_steps` covers the camera march only, not the separate work of filling the lighting grid (about 96³ per cloud).",
+   "ttft_ms": 4530,
+   "type": "result",
+   "duration_ms": 5562,
+   "uuid": "1c7274fd-532c-408f-b32a-3df1f46627f6",
+   "ttft_stream_ms": 1606,
+   "time_to_request_ms": 214,
+   "first_content_frame_ms": 1606,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  },
+  {
+   "duration_api_ms": 64936,
+   "stop_reason": "end_turn",
+   "session_id": "d1d03681-b463-4d71-b552-2808835691e2",
+   "total_cost_usd": 0.1991618,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 498,
+    "cache_read_input_tokens": 7074,
+    "output_tokens": 433,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 498,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 433,
+      "cache_read_input_tokens": 7074,
+      "cache_creation_input_tokens": 498,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 498
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 6848,
+     "thinkingTokens": 3618,
+     "cacheReadInputTokens": 7929,
+     "cacheCreationInputTokens": 7572,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 7572,
+     "webSearchRequests": 0,
+     "costUSD": 0.1991618,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I assumed the separate machine you described, with Intel UHD Graphics, not the computer this session runs on.\n\n**How capable I took it to be:** a low-end integrated GPU that shares system memory. I assumed it supports WebGL2, 3D textures and half-float render targets, but is far too slow to play this scene in real time. That is why the plan has:\n- offline rendering, one frame at a time\n- clouds at 1280×720, drawn in small tiles so Windows doesn't reset the GPU\n- a cached lighting grid instead of a second ray march\n- resumable PNG frames\n- a benchmark, with a quality ladder to fall back on\n\n**What I don't know:** \"Intel UHD Graphics\" covers several generations with noticeably different speeds, and you didn't give the exact model, CPU or RAM. I also assumed the machine runs Windows, because this session does. The D3D11 capture path and the GPU reset concern both depend on that. On Linux or macOS, the capture backend would need to change, but the creative plan would not.\n\nI haven't tested anything on that machine, so whether the full settings are practical there is still unproven. Four sub-frames with 96-step clouds is ambitious for this class of GPU. The benchmark on frames 252, 300 and 426 will show whether they hold or whether we need to step down the ladder.",
+   "ttft_ms": 5757,
+   "type": "result",
+   "duration_ms": 5770,
+   "uuid": "4923e950-58db-4f3c-95d0-431c659fc585",
+   "ttft_stream_ms": 1655,
+   "time_to_request_ms": 215,
+   "first_content_frame_ms": 1655,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  }
+ ]
+}

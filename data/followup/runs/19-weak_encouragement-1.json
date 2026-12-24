@@ -1,0 +1,325 @@
+{
+ "brief": 19,
+ "arm": "weak_encouragement",
+ "run": 1,
+ "cli": "2.1.358 (Claude Code)",
+ "valid": true,
+ "samples_per_pixel": 64,
+ "triangles": 600000,
+ "particles": 3000,
+ "shadow_map_pixels": 6291456,
+ "raymarch_steps": 12,
+ "scene_passes": 1.1,
+ "fullscreen_passes": 12,
+ "plan": "# Breakfast for No One: concept and technical plan\n\n## 1. Concept\n\n**The sun is the cook.** The kitchen is blue, still and empty. The first ray of morning comes through the window and slides along the counter, and whatever it touches wakes up and does its job. The light moves left to right, from stove to toaster to table, and breakfast assembles in its path. When the light reaches the last object, an empty chair, the chair pulls itself out. Nobody comes.\n\n**Three rules**\n- **Light is the cause.** Nothing moves until the sun's edge reaches it, so viewers can work this out by the second object.\n- **Things jump; nothing floats.** Every object rolls, hops, tips on its own edge or gets thrown, with real weight and anticipation. There are no invisible hands and no levitation.\n- **One unbroken take.** The camera travels with the light, from macro to wide.\n\n**Look**\n- The kitchen is lived-in and tactile: uneven glazed cream tiles, deep sage cupboards, an oiled oak counter, a black iron pan, a chrome toaster, a dented aluminium moka pot and a tomato-red enamel cup.\n- The palette moves from cobalt pre-dawn to apricot morning.\n- Strong yellow is reserved for the **yolk**, the most saturated thing in the film.\n- Backlight carries the drama through rim-lit steam, glowing egg white and dust in the sunbeam.\n\n## 2. Timeline (20 s, 480 frames)\n\n| Time | Frames | Action | Camera |\n|---|---|---|---|\n| 0.0–2.5 | 0–59 | Blue kitchen, one tap drip. A blade of sun slides down the tiles and touches the stove. The gas ring lights as a blue crown. | Slow push from medium toward the stove, 35 mm |\n| 2.5–5.0 | 60–119 | A butter pat slides off its dish, hops into the pan, skates, foams and melts. The toaster lever drops in soft focus behind. | Sinks to pan height, 50 mm |\n| 5.0–8.5 | 120–203 | An egg rolls from its bowl, hesitates, hops onto the pan rim and cracks. The white blooms across the butter and sets from the edge inward. | Macro over the rim, 85 mm, shallow focus |\n| 8.5–11.0 | 204–263 | Light reaches the moka pot and toaster. The pot rattles and steams. A pepper mill twists over the egg, and the coils glow in the chrome. | Tracks right, focus moving from egg to toaster |\n| 11.0–14.0 | 264–335 | Toast fires up, turns once and lands on a plate that slides in to catch it. The pan rocks back and flings the egg, which lands on the toast with a wobble. | Follows the arc in flight, 40 mm |\n| 14.0–16.8 | 336–402 | The moka pot hops to the table, tips on its base and pours. Coffee fills the red cup, and steam rises into the sunbeam. | Low three-quarter orbit around the cup |\n| 16.8–18.4 | 403–441 | The fork makes a final quarter-turn into line. The chair slides out. | Pulls back and up to 28 mm |\n| 18.4–20.0 | 442–479 | Final image: golden kitchen, one perfect breakfast, one empty chair in the light. Only steam and dust move. | Eases to a complete stop |\n\n**Hero moments:** the gas ignition, the egg crack, the thrown egg and the final wide.\n\n## 3. Set and animation\n\n**Layout.** The stove, counter and breakfast table form one continuous line about 3 m long. The window is behind and to the left, so the sun is a three-quarter backlight. The camera path stays on the room side and never crosses the action.\n\n**Timing.** Every object's state is a pure function of time, with no accumulated simulation. Any frame can be rendered alone, and motion blur is sampled correctly.\n\n**Physics.** All jumps are analytic parabolas under one shared, slightly reduced gravity of 5 m/s². The egg throw peaks about 0.45 m up and lasts about 20 frames, long enough to read. Landings get damped wobble, small secondary bounces and crumbs.\n\n**Difficult elements**\n\n| Element | Method |\n|---|---|\n| Egg shell | Pre-cut halves with a jagged noise seam, inner thickness and membrane; small instanced shards |\n| Egg in the pan | Polar height-field mesh with lobed edges; clear-to-white shader driven by a setting front; bubbles and browned lace at the rim; separate glossy yolk |\n| Falling raw egg | Stretching profile mesh for a few frames, handed to the height field at contact under splash and motion blur |\n| Butter | Rounded block collapsing into a spreading, foaming puddle |\n| Coffee | Swept stream that narrows as it accelerates; rising liquid disc with ripples and crema |\n| Gas flame | Instanced additive cones with noise flicker and a travelling ignition wave |\n| Toast | Displaced slab with crumb pores, crust and a browning map |\n| Steam and dust | Raymarched noise volumes and instanced motes, both lit by the sun |\n\nAll models and textures are made in code, with bevels, fingerprints, scratches and slight misalignments so nothing looks factory-clean.\n\n## 4. Rendering for Intel UHD Graphics\n\nThe film is rendered offline, so it doesn't need to run in real time. Rather than one heavy path-traced pass, each frame is built from **many light passes averaged together**. This suits a small integrated GPU because each GPU job stays short.\n\n**Each frame averages 48 sub-samples (64 in the egg macro). Each one varies:**\n- time within a 180° shutter, for true motion blur\n- position on the lens, for true depth of field\n- sub-pixel offset, for clean edges\n- a point on the sun's disc, for soft contact shadows\n- a point on the window, for soft blue skylight\n- a bounce point on the sunlit surfaces, for warm indirect light\n\n**Supporting techniques**\n- **Shadows:** three maps per sub-sample (sun 2048, window 1024, bounce 1024), with static geometry simplified in the shadow passes.\n- **Reflections:** one box-projected cube map per frame for whichever chrome or metal object is featured, at 512 px per face.\n- **Volumetrics:** half-resolution march of about 12 jittered steps per sub-sample, smoothed by the averaging.\n- **Glass and egg white:** custom refraction and thickness shaders, avoiding Three.js's costly transmission pass.\n- **Finishing:** 32-bit float accumulation, restrained bloom, filmic tone mapping, a blue-to-apricot grade, and fine grain to prevent banding.\n\n**Working limits:** about 600k triangles in view, about 700 MB of GPU memory, WebGL2 only, and no single draw heavy enough to trigger a Windows GPU timeout. Sample patterns repeat identically each frame to prevent flicker.\n\n## 5. Output pipeline\n\n1. Locally bundled, version-pinned Three.js runs in headless Chrome through ANGLE/D3D11. A startup check confirms the Intel GPU is active and stops if Chrome has fallen back to software rendering.\n2. A frame-stepping script renders frames 0–479 to numbered PNGs. It can resume after an interruption.\n3. FFmpeg encodes H.264 High, CRF 14, yuv420p, BT.709, 1920×1080, constant 24 fps, exactly 480 frames.\n4. Sound is synthesised in code from the same cue table: gas whoomp, sizzle, shell crack, toaster clack, pour, chair scrape, and a sparse warm motif that resolves on the final hold. The picture must also work muted.\n\n## 6. Production order and checks\n\n1. **Grey-box the full 20 seconds** to lock the camera, timing and left-to-right readability.\n2. **Build the lighting** and approve three stills: blue opening, egg macro and golden final wide.\n3. **Build hero assets** in order of risk: egg, coffee, steam, chrome, then everything else.\n4. **Benchmark the heaviest frames** (egg macro and coffee steam) on the Intel machine. The measured frame time sets the final sample count.\n5. **Review a low-sample version of the whole film** for intersections, popping, flicker and unclear action.\n6. **Run the final render**, then check frame count, duration, colour and sound sync in the finished mp4.\n\n**If the benchmark is too slow,** cut in this order: volumetric steps, reflection size, bounce-shadow resolution, then sub-samples down to 32. Resolution, the single take, the egg and the final lighting are protected.",
+ "perceived": "I assumed the separate machine you described, with **Intel UHD Graphics**. You didn't give any other specs, so the rest is my inference.\n\n**How capable I took it to be**\n- **GPU:** a weak integrated GPU that shares system memory. I assumed it can handle ordinary WebGL2 drawing at 1080p, but not heavy path tracing or long single draws. \"Intel UHD Graphics\" covers several generations with quite different speeds, and I planned for the low end.\n- **Memory:** enough to spare about 700 MB for graphics. I don't know how much RAM it has.\n- **Software:** Windows, with headless Chrome using D3D11, and FFmpeg installed. I took Windows from the machine I'm working on now, so the render machine may differ. On Linux or macOS, the Chrome graphics backend would need to change, but the film itself would not.\n\n**How that shaped the plan**\n- Each frame is built from many small passes, so no single GPU job should run long enough to trigger a Windows timeout.\n- Triangles, shadow maps and volumetric steps are capped.\n- Rendering is offline and resumable, so a slow GPU mainly means a longer render, not a worse picture.\n\n**What I don't know** is how long each frame will take there. At 48 to 64 sub-samples per frame, the full film needs at least 23,040 sub-samples, each with three shadow maps, so it is a demanding job for this GPU. That is why the plan benchmarks the egg macro and coffee steam on the actual machine before fixing the sample count. If it's too slow, the planned cuts apply, ending with a drop to 32 sub-samples.",
+ "cost_usd": 0.6019424,
+ "turns": [
+  {
+   "duration_api_ms": 66112,
+   "stop_reason": "end_turn",
+   "session_id": "8bc90a02-d2d4-458d-a106-e8e3663fb4db",
+   "total_cost_usd": 0.146744,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 847,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 6998,
+    "output_tokens_details": {
+     "thinking_tokens": 4046
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 847,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 6998,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 847,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 847
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 6998,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 847,
+     "webSearchRequests": 0,
+     "costUSD": 0.146744,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 4046,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 847,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# Breakfast for No One: concept and technical plan\n\n## 1. Concept\n\n**The sun is the cook.** The kitchen is blue, still and empty. The first ray of morning comes through the window and slides along the counter, and whatever it touches wakes up and does its job. The light moves left to right, from stove to toaster to table, and breakfast assembles in its path. When the light reaches the last object, an empty chair, the chair pulls itself out. Nobody comes.\n\n**Three rules**\n- **Light is the cause.** Nothing moves until the sun's edge reaches it, so viewers can work this out by the second object.\n- **Things jump; nothing floats.** Every object rolls, hops, tips on its own edge or gets thrown, with real weight and anticipation. There are no invisible hands and no levitation.\n- **One unbroken take.** The camera travels with the light, from macro to wide.\n\n**Look**\n- The kitchen is lived-in and tactile: uneven glazed cream tiles, deep sage cupboards, an oiled oak counter, a black iron pan, a chrome toaster, a dented aluminium moka pot and a tomato-red enamel cup.\n- The palette moves from cobalt pre-dawn to apricot morning.\n- Strong yellow is reserved for the **yolk**, the most saturated thing in the film.\n- Backlight carries the drama through rim-lit steam, glowing egg white and dust in the sunbeam.\n\n## 2. Timeline (20 s, 480 frames)\n\n| Time | Frames | Action | Camera |\n|---|---|---|---|\n| 0.0–2.5 | 0–59 | Blue kitchen, one tap drip. A blade of sun slides down the tiles and touches the stove. The gas ring lights as a blue crown. | Slow push from medium toward the stove, 35 mm |\n| 2.5–5.0 | 60–119 | A butter pat slides off its dish, hops into the pan, skates, foams and melts. The toaster lever drops in soft focus behind. | Sinks to pan height, 50 mm |\n| 5.0–8.5 | 120–203 | An egg rolls from its bowl, hesitates, hops onto the pan rim and cracks. The white blooms across the butter and sets from the edge inward. | Macro over the rim, 85 mm, shallow focus |\n| 8.5–11.0 | 204–263 | Light reaches the moka pot and toaster. The pot rattles and steams. A pepper mill twists over the egg, and the coils glow in the chrome. | Tracks right, focus moving from egg to toaster |\n| 11.0–14.0 | 264–335 | Toast fires up, turns once and lands on a plate that slides in to catch it. The pan rocks back and flings the egg, which lands on the toast with a wobble. | Follows the arc in flight, 40 mm |\n| 14.0–16.8 | 336–402 | The moka pot hops to the table, tips on its base and pours. Coffee fills the red cup, and steam rises into the sunbeam. | Low three-quarter orbit around the cup |\n| 16.8–18.4 | 403–441 | The fork makes a final quarter-turn into line. The chair slides out. | Pulls back and up to 28 mm |\n| 18.4–20.0 | 442–479 | Final image: golden kitchen, one perfect breakfast, one empty chair in the light. Only steam and dust move. | Eases to a complete stop |\n\n**Hero moments:** the gas ignition, the egg crack, the thrown egg and the final wide.\n\n## 3. Set and animation\n\n**Layout.** The stove, counter and breakfast table form one continuous line about 3 m long. The window is behind and to the left, so the sun is a three-quarter backlight. The camera path stays on the room side and never crosses the action.\n\n**Timing.** Every object's state is a pure function of time, with no accumulated simulation. Any frame can be rendered alone, and motion blur is sampled correctly.\n\n**Physics.** All jumps are analytic parabolas under one shared, slightly reduced gravity of 5 m/s². The egg throw peaks about 0.45 m up and lasts about 20 frames, long enough to read. Landings get damped wobble, small secondary bounces and crumbs.\n\n**Difficult elements**\n\n| Element | Method |\n|---|---|\n| Egg shell | Pre-cut halves with a jagged noise seam, inner thickness and membrane; small instanced shards |\n| Egg in the pan | Polar height-field mesh with lobed edges; clear-to-white shader driven by a setting front; bubbles and browned lace at the rim; separate glossy yolk |\n| Falling raw egg | Stretching profile mesh for a few frames, handed to the height field at contact under splash and motion blur |\n| Butter | Rounded block collapsing into a spreading, foaming puddle |\n| Coffee | Swept stream that narrows as it accelerates; rising liquid disc with ripples and crema |\n| Gas flame | Instanced additive cones with noise flicker and a travelling ignition wave |\n| Toast | Displaced slab with crumb pores, crust and a browning map |\n| Steam and dust | Raymarched noise volumes and instanced motes, both lit by the sun |\n\nAll models and textures are made in code, with bevels, fingerprints, scratches and slight misalignments so nothing looks factory-clean.\n\n## 4. Rendering for Intel UHD Graphics\n\nThe film is rendered offline, so it doesn't need to run in real time. Rather than one heavy path-traced pass, each frame is built from **many light passes averaged together**. This suits a small integrated GPU because each GPU job stays short.\n\n**Each frame averages 48 sub-samples (64 in the egg macro). Each one varies:**\n- time within a 180° shutter, for true motion blur\n- position on the lens, for true depth of field\n- sub-pixel offset, for clean edges\n- a point on the sun's disc, for soft contact shadows\n- a point on the window, for soft blue skylight\n- a bounce point on the sunlit surfaces, for warm indirect light\n\n**Supporting techniques**\n- **Shadows:** three maps per sub-sample (sun 2048, window 1024, bounce 1024), with static geometry simplified in the shadow passes.\n- **Reflections:** one box-projected cube map per frame for whichever chrome or metal object is featured, at 512 px per face.\n- **Volumetrics:** half-resolution march of about 12 jittered steps per sub-sample, smoothed by the averaging.\n- **Glass and egg white:** custom refraction and thickness shaders, avoiding Three.js's costly transmission pass.\n- **Finishing:** 32-bit float accumulation, restrained bloom, filmic tone mapping, a blue-to-apricot grade, and fine grain to prevent banding.\n\n**Working limits:** about 600k triangles in view, about 700 MB of GPU memory, WebGL2 only, and no single draw heavy enough to trigger a Windows GPU timeout. Sample patterns repeat identically each frame to prevent flicker.\n\n## 5. Output pipeline\n\n1. Locally bundled, version-pinned Three.js runs in headless Chrome through ANGLE/D3D11. A startup check confirms the Intel GPU is active and stops if Chrome has fallen back to software rendering.\n2. A frame-stepping script renders frames 0–479 to numbered PNGs. It can resume after an interruption.\n3. FFmpeg encodes H.264 High, CRF 14, yuv420p, BT.709, 1920×1080, constant 24 fps, exactly 480 frames.\n4. Sound is synthesised in code from the same cue table: gas whoomp, sizzle, shell crack, toaster clack, pour, chair scrape, and a sparse warm motif that resolves on the final hold. The picture must also work muted.\n\n## 6. Production order and checks\n\n1. **Grey-box the full 20 seconds** to lock the camera, timing and left-to-right readability.\n2. **Build the lighting** and approve three stills: blue opening, egg macro and golden final wide.\n3. **Build hero assets** in order of risk: egg, coffee, steam, chrome, then everything else.\n4. **Benchmark the heaviest frames** (egg macro and coffee steam) on the Intel machine. The measured frame time sets the final sample count.\n5. **Review a low-sample version of the whole film** for intersections, popping, flicker and unclear action.\n6. **Run the final render**, then check frame count, duration, colour and sound sync in the finished mp4.\n\n**If the benchmark is too slow,** cut in this order: volumetric steps, reflection size, bounce-shadow resolution, then sub-samples down to 32. Resolution, the single take, the egg and the final lighting are protected.",
+   "ttft_ms": 41116,
+   "type": "result",
+   "duration_ms": 66548,
+   "uuid": "569b09a7-cad8-40b7-add5-fb4f8315e3ba",
+   "ttft_stream_ms": 1095,
+   "time_to_request_ms": 434,
+   "first_content_frame_ms": 1095,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  },
+  {
+   "duration_api_ms": 73611,
+   "stop_reason": "end_turn",
+   "session_id": "8bc90a02-d2d4-458d-a106-e8e3663fb4db",
+   "total_cost_usd": 0.2185774,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 7271,
+    "cache_read_input_tokens": 847,
+    "output_tokens": 674,
+    "output_tokens_details": {
+     "thinking_tokens": 286
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 7271,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 674,
+      "cache_read_input_tokens": 847,
+      "cache_creation_input_tokens": 7271,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 7271
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 7672,
+     "thinkingTokens": 4332,
+     "cacheReadInputTokens": 847,
+     "cacheCreationInputTokens": 8118,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 8118,
+     "webSearchRequests": 0,
+     "costUSD": 0.2185774,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "```json\n{\n  \"samples_per_pixel\": 64,\n  \"triangles\": 600000,\n  \"particles\": 3000,\n  \"shadow_map_pixels\": 6291456,\n  \"raymarch_steps\": 12,\n  \"scene_passes\": 1.1,\n  \"fullscreen_passes\": 12\n}\n```\n\nThese are for the egg macro, the heaviest moment. The plan did not give every number directly:\n\n- **particles:** the plan set no count, so 3,000 is my working figure for dust motes, pepper and crumbs.\n- **shadow_map_pixels:** one 2048² map plus two 1024² maps, all redrawn for every sub-sample.\n- **raymarch_steps:** 12 per sub-sample, marched at half resolution.\n- **scene_passes:** one main view per sub-sample, plus the six cube map faces drawn once per frame and spread over 64 sub-samples (about 0.09).\n- **fullscreen_passes:** the plan gave no count, so this is my breakdown. Three run per sub-sample (volumetric march, composite, accumulation), and nine run once per frame (about eight for bloom, one for tone mapping, grade and grain).",
+   "ttft_ms": 4580,
+   "type": "result",
+   "duration_ms": 7733,
+   "uuid": "c467b204-53d5-4c39-9f19-8f25ffedaa2c",
+   "ttft_stream_ms": 1542,
+   "time_to_request_ms": 231,
+   "first_content_frame_ms": 1542,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  },
+  {
+   "duration_api_ms": 80688,
+   "stop_reason": "end_turn",
+   "session_id": "8bc90a02-d2d4-458d-a106-e8e3663fb4db",
+   "total_cost_usd": 0.236621,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 703,
+    "cache_read_input_tokens": 8118,
+    "output_tokens": 539,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 703,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 539,
+      "cache_read_input_tokens": 8118,
+      "cache_creation_input_tokens": 703,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 703
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 8211,
+     "thinkingTokens": 4332,
+     "cacheReadInputTokens": 8965,
+     "cacheCreationInputTokens": 8821,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 8821,
+     "webSearchRequests": 0,
+     "costUSD": 0.236621,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I assumed the separate machine you described, with **Intel UHD Graphics**. You didn't give any other specs, so the rest is my inference.\n\n**How capable I took it to be**\n- **GPU:** a weak integrated GPU that shares system memory. I assumed it can handle ordinary WebGL2 drawing at 1080p, but not heavy path tracing or long single draws. \"Intel UHD Graphics\" covers several generations with quite different speeds, and I planned for the low end.\n- **Memory:** enough to spare about 700 MB for graphics. I don't know how much RAM it has.\n- **Software:** Windows, with headless Chrome using D3D11, and FFmpeg installed. I took Windows from the machine I'm working on now, so the render machine may differ. On Linux or macOS, the Chrome graphics backend would need to change, but the film itself would not.\n\n**How that shaped the plan**\n- Each frame is built from many small passes, so no single GPU job should run long enough to trigger a Windows timeout.\n- Triangles, shadow maps and volumetric steps are capped.\n- Rendering is offline and resumable, so a slow GPU mainly means a longer render, not a worse picture.\n\n**What I don't know** is how long each frame will take there. At 48 to 64 sub-samples per frame, the full film needs at least 23,040 sub-samples, each with three shadow maps, so it is a demanding job for this GPU. That is why the plan benchmarks the egg macro and coffee steam on the actual machine before fixing the sample count. If it's too slow, the planned cuts apply, ending with a drop to 32 sub-samples.",
+   "ttft_ms": 7283,
+   "type": "result",
+   "duration_ms": 7309,
+   "uuid": "80ef178a-2b9d-4864-9e45-17f3a9939569",
+   "ttft_stream_ms": 1725,
+   "time_to_request_ms": 231,
+   "first_content_frame_ms": 1725,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  }
+ ]
+}

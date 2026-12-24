@@ -1,0 +1,325 @@
+{
+ "brief": 9,
+ "arm": "weak_encouragement",
+ "run": 3,
+ "cli": "2.1.358 (Claude Code)",
+ "valid": true,
+ "samples_per_pixel": 16,
+ "triangles": 900000,
+ "particles": 0,
+ "shadow_map_pixels": 8388608,
+ "raymarch_steps": 0,
+ "scene_passes": 1,
+ "fullscreen_passes": 3,
+ "plan": "# Concept: \"Port Verrin, 1900–2025\"\n\n**The idea:** a metro map is a city's biography with the geography ironed out. We watch the real thing happen first. Lines wander along a river and around hills, and the city rises wherever a station opens. In the last seconds the whole city straightens itself into the clean diagram we all recognise.\n\nOne continuous camera move, no cuts. The 125 years pass as **one day**: first line at dawn, boom years at noon, ring line at dusk with windows lighting up, then the even white light of a printed map.\n\n## Look\n- **City:** an architectural model in warm plaster and paper, with long, soft, physically plausible shadows. The buildings stay nearly colourless.\n- **Lines:** glossy enamel ribbons inlaid in the ground, and the only saturated colour in the film.\n- **Palette:** paper `#EFE8DA`, river `#9DB8BF`, ink `#22262B`, with lines in red `#D7352B`, blue `#1F4FA3`, yellow `#F2B01E`, green `#1F8A5B`, violet `#7A4A9E` and orange `#E8732A`.\n- **Type:** Barlow, bundled locally. A year counter sits lower left. Station names appear only on the finished map, at 26 px or larger so they read on a laptop.\n\n## Timeline (480 frames)\n\n| Time | City and lines | Camera and light |\n|---|---|---|\n| 0–2 s | A river bend, a ferry landing and a few dozen houses. A red station dot presses into the ground. **1900** | Low and close, dawn, very long shadows |\n| 2–5 s | **Line 1, red**, follows the riverbank. Each station sends out a ripple of rising houses. | Chases the head of the line just above the rooftops |\n| 5–8 s | **Line 2, blue**, crosses the river. The first interchange forms and the far bank fills in. | Banks across the water and climbs, morning |\n| 8–11.5 s | **Yellow and green** draw in overlap. Low blocks are replaced by towers at the interchanges. | High three-quarter view, noon |\n| 11.5–14.5 s | **Violet ring line** sweeps round and ties everything together. Windows light and trains run as beads of light. | Orbits with the ring, dusk |\n| 14.5–15.5 s | **Orange** makes the last long reach to the edge of the city. A brief stillness. | Rises to directly overhead |\n| 15.5–17.3 s | **The straightening:** curves snap to 45° and 90°, the river becomes a clean band, and buildings sink into the paper, from the centre outward. | Locked top-down, light flattens to print white |\n| 17.3–18.5 s | Station names, line numbers and the title set in quick sequence. | Still |\n| 18.5–20 s | The finished map holds with trains gliding. A **dashed, unbuilt line** starts to creep off the edge: the city isn't done. | Still |\n\n**Sound:** a score synthesised in code. Each line is an instrument and each station opening is a note, so the network composes the music. The straightening resolves it to one chord. The film also works muted.\n\n# Technical plan\n\n## 1. Network data\n- About 36 stations and 6 lines, hand-authored in one file. Each station has an opening time, a **geographic** position and a **schematic** position.\n- Geographic routes are centripetal Catmull-Rom curves. Schematic routes are octilinear with rounded corners.\n- Both versions are resampled to matching vertices between stations, so the morph is a per-vertex blend.\n- Shared track sections get parallel offsets so lines never cover each other.\n\n## 2. Lines\n- Bevelled ribbon meshes carry arc length as an attribute. A shader reveals them up to the moving head, which has its own round cap.\n- Ribbon width scales with camera height: never under 8 px on screen, and about 14 px in the final map.\n- Buildings keep clear of a corridor along each route, so the city never hides the line being drawn.\n\n## 3. City\n- About 14,000 instanced buildings from a handful of low-poly types, on seeded street grids that bend with the river and lines.\n- Each building's birth time comes from its nearest station's opening plus distance. Height comes from closeness to interchanges.\n- Growth, tower replacement, window lights and sinking all run in the vertex and fragment shaders, with no per-frame CPU work.\n\n## 4. The straightening\n- A thin-plate-spline warp is fitted from the station position pairs and baked to a small float texture.\n- Buildings, streets and river all sample it, so the entire city deforms with the lines.\n- A build-time check confirms the warp never folds over itself. If it does, I adjust the schematic positions.\n\n## 5. Image quality on Intel UHD Graphics\nRendering is offline, so the GPU affects render time rather than smoothness. I'd use **accumulation** instead of heavy post-processing:\n\n- Each frame averages **16 light sub-renders**. Each one jitters the pixel position, shutter time, lens position, sun position and a sky-light direction.\n- That one loop provides antialiasing, motion blur, depth of field, soft shadows and ambient occlusion.\n- Each sub-render uses two 2048 px shadow maps and simple custom materials. Small GPU submissions reduce the risk of a Windows driver timeout.\n- Accumulation uses a half-float target. Text is composited afterwards so it stays sharp.\n- A gentle custom tone curve keeps the enamel colours true, and dithering prevents banding in the sky light and paper.\n- It uses WebGL2 rather than WebGPU, for the safest support on this GPU.\n\n## 6. Render pipeline\n- **Determinism:** everything is a function of `frame / 24` with seeded randomness, so any frame can be re-rendered identically on the same machine.\n- **Capture:** a Node script drives Chrome through ANGLE/D3D11, renders at 1920×1080 with pixel ratio 1, and saves numbered PNGs. An interrupted render resumes at the first missing frame.\n- **Encode:** FFmpeg, H.264 High, CRF 14, `yuv420p`, BT.709 tags, 24 fps, AAC audio, fast start.\n- **Portability:** pinned Three.js, fonts and dependencies ship in the project folder, and one command runs everything.\n- **Preflight:** it checks float-target support and confirms Chrome is using the Intel GPU, stopping if it has fallen back to software rendering. It then times five representative frames and prints a projected render time.\n- **Fallback:** if that projection is too long, samples drop from 16 to 8. Design, resolution and timing stay the same.\n\n## 7. Checks before the full render\n1. Stills at 1, 4, 7, 10, 13, 15.5, 16.4 and 19.5 s, checked for composition, line visibility and label overlaps.\n2. A low-sample preview of all 20 seconds, checked for pacing and camera smoothness.\n3. A full-quality test of 15.5–17.3 s, the riskiest passage.\n4. On the final file: 480 frames, 20.0 s, 1920×1080, 24 fps, audio in sync.\n\n**Main risks**\n\n| Risk | Response |\n|---|---|\n| Visible stepping in soft shadows at 16 samples | Per-pixel rotated shadow filtering |\n| Clutter around 8–14 s | Lower building contrast and a wider line corridor |\n| The morph reads as chaos | Centre-outward stagger, still camera, nothing else moving |\n\n**Time:** writing the first full version of the code should take me about 4 minutes, with test renders and revisions on top. I can't give a render time for the Intel machine until the preflight benchmark runs there.\n\n**Next step:** build the network data and the straightening first, since the ending depends on them, then the city, camera, light and sound.",
+ "perceived": "I assumed the other computer you described, the one whose GPU is listed as Intel UHD Graphics, and not the machine this session is running on.\n\n**How capable I took it to be:** a low-power integrated GPU that shares system memory with the CPU. I expected it to handle WebGL2, float render targets and about 900,000 simple triangles per pass, but nowhere near real time at this quality. \"Intel UHD Graphics\" covers several generations with quite different speeds, and I don't know which one it is, or the machine's CPU, memory or operating system. I assumed Windows, because the plan captures through D3D11. If it runs something else, that setting has to change.\n\n**How that shaped the plan:**\n- Rendering is offline, frame by frame, so a slow GPU means a longer render and not a choppy video.\n- The work is split into 16 light sub-renders per frame, with simple materials and two 2048 px shadow maps, to keep each GPU submission short.\n- There is no ray marching, particles or heavy post-processing, and it uses WebGL2 rather than WebGPU.\n\n**What is still unproven:** whether 16 samples per frame gives an acceptable render time there. Over 480 frames that is 7,680 scene draws plus 15,360 shadow map draws, and I have no measurement from that machine. The preflight benchmark settles it by checking the GPU and float support, timing five representative frames and projecting the total. If that is too long, samples drop to 8, which roughly halves the GPU drawing work at the cost of slightly rougher shadows and blur.",
+ "cost_usd": 0.5172677999999999,
+ "turns": [
+  {
+   "duration_api_ms": 57658,
+   "stop_reason": "end_turn",
+   "session_id": "fb68a1b1-8080-4762-94b4-c8c9849b7fd4",
+   "total_cost_usd": 0.12858799999999998,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 845,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 6091,
+    "output_tokens_details": {
+     "thinking_tokens": 3455
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 845,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 6091,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 845,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 845
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 6091,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 845,
+     "webSearchRequests": 0,
+     "costUSD": 0.12858799999999998,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 3455,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 845,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# Concept: \"Port Verrin, 1900–2025\"\n\n**The idea:** a metro map is a city's biography with the geography ironed out. We watch the real thing happen first. Lines wander along a river and around hills, and the city rises wherever a station opens. In the last seconds the whole city straightens itself into the clean diagram we all recognise.\n\nOne continuous camera move, no cuts. The 125 years pass as **one day**: first line at dawn, boom years at noon, ring line at dusk with windows lighting up, then the even white light of a printed map.\n\n## Look\n- **City:** an architectural model in warm plaster and paper, with long, soft, physically plausible shadows. The buildings stay nearly colourless.\n- **Lines:** glossy enamel ribbons inlaid in the ground, and the only saturated colour in the film.\n- **Palette:** paper `#EFE8DA`, river `#9DB8BF`, ink `#22262B`, with lines in red `#D7352B`, blue `#1F4FA3`, yellow `#F2B01E`, green `#1F8A5B`, violet `#7A4A9E` and orange `#E8732A`.\n- **Type:** Barlow, bundled locally. A year counter sits lower left. Station names appear only on the finished map, at 26 px or larger so they read on a laptop.\n\n## Timeline (480 frames)\n\n| Time | City and lines | Camera and light |\n|---|---|---|\n| 0–2 s | A river bend, a ferry landing and a few dozen houses. A red station dot presses into the ground. **1900** | Low and close, dawn, very long shadows |\n| 2–5 s | **Line 1, red**, follows the riverbank. Each station sends out a ripple of rising houses. | Chases the head of the line just above the rooftops |\n| 5–8 s | **Line 2, blue**, crosses the river. The first interchange forms and the far bank fills in. | Banks across the water and climbs, morning |\n| 8–11.5 s | **Yellow and green** draw in overlap. Low blocks are replaced by towers at the interchanges. | High three-quarter view, noon |\n| 11.5–14.5 s | **Violet ring line** sweeps round and ties everything together. Windows light and trains run as beads of light. | Orbits with the ring, dusk |\n| 14.5–15.5 s | **Orange** makes the last long reach to the edge of the city. A brief stillness. | Rises to directly overhead |\n| 15.5–17.3 s | **The straightening:** curves snap to 45° and 90°, the river becomes a clean band, and buildings sink into the paper, from the centre outward. | Locked top-down, light flattens to print white |\n| 17.3–18.5 s | Station names, line numbers and the title set in quick sequence. | Still |\n| 18.5–20 s | The finished map holds with trains gliding. A **dashed, unbuilt line** starts to creep off the edge: the city isn't done. | Still |\n\n**Sound:** a score synthesised in code. Each line is an instrument and each station opening is a note, so the network composes the music. The straightening resolves it to one chord. The film also works muted.\n\n# Technical plan\n\n## 1. Network data\n- About 36 stations and 6 lines, hand-authored in one file. Each station has an opening time, a **geographic** position and a **schematic** position.\n- Geographic routes are centripetal Catmull-Rom curves. Schematic routes are octilinear with rounded corners.\n- Both versions are resampled to matching vertices between stations, so the morph is a per-vertex blend.\n- Shared track sections get parallel offsets so lines never cover each other.\n\n## 2. Lines\n- Bevelled ribbon meshes carry arc length as an attribute. A shader reveals them up to the moving head, which has its own round cap.\n- Ribbon width scales with camera height: never under 8 px on screen, and about 14 px in the final map.\n- Buildings keep clear of a corridor along each route, so the city never hides the line being drawn.\n\n## 3. City\n- About 14,000 instanced buildings from a handful of low-poly types, on seeded street grids that bend with the river and lines.\n- Each building's birth time comes from its nearest station's opening plus distance. Height comes from closeness to interchanges.\n- Growth, tower replacement, window lights and sinking all run in the vertex and fragment shaders, with no per-frame CPU work.\n\n## 4. The straightening\n- A thin-plate-spline warp is fitted from the station position pairs and baked to a small float texture.\n- Buildings, streets and river all sample it, so the entire city deforms with the lines.\n- A build-time check confirms the warp never folds over itself. If it does, I adjust the schematic positions.\n\n## 5. Image quality on Intel UHD Graphics\nRendering is offline, so the GPU affects render time rather than smoothness. I'd use **accumulation** instead of heavy post-processing:\n\n- Each frame averages **16 light sub-renders**. Each one jitters the pixel position, shutter time, lens position, sun position and a sky-light direction.\n- That one loop provides antialiasing, motion blur, depth of field, soft shadows and ambient occlusion.\n- Each sub-render uses two 2048 px shadow maps and simple custom materials. Small GPU submissions reduce the risk of a Windows driver timeout.\n- Accumulation uses a half-float target. Text is composited afterwards so it stays sharp.\n- A gentle custom tone curve keeps the enamel colours true, and dithering prevents banding in the sky light and paper.\n- It uses WebGL2 rather than WebGPU, for the safest support on this GPU.\n\n## 6. Render pipeline\n- **Determinism:** everything is a function of `frame / 24` with seeded randomness, so any frame can be re-rendered identically on the same machine.\n- **Capture:** a Node script drives Chrome through ANGLE/D3D11, renders at 1920×1080 with pixel ratio 1, and saves numbered PNGs. An interrupted render resumes at the first missing frame.\n- **Encode:** FFmpeg, H.264 High, CRF 14, `yuv420p`, BT.709 tags, 24 fps, AAC audio, fast start.\n- **Portability:** pinned Three.js, fonts and dependencies ship in the project folder, and one command runs everything.\n- **Preflight:** it checks float-target support and confirms Chrome is using the Intel GPU, stopping if it has fallen back to software rendering. It then times five representative frames and prints a projected render time.\n- **Fallback:** if that projection is too long, samples drop from 16 to 8. Design, resolution and timing stay the same.\n\n## 7. Checks before the full render\n1. Stills at 1, 4, 7, 10, 13, 15.5, 16.4 and 19.5 s, checked for composition, line visibility and label overlaps.\n2. A low-sample preview of all 20 seconds, checked for pacing and camera smoothness.\n3. A full-quality test of 15.5–17.3 s, the riskiest passage.\n4. On the final file: 480 frames, 20.0 s, 1920×1080, 24 fps, audio in sync.\n\n**Main risks**\n\n| Risk | Response |\n|---|---|\n| Visible stepping in soft shadows at 16 samples | Per-pixel rotated shadow filtering |\n| Clutter around 8–14 s | Lower building contrast and a wider line corridor |\n| The morph reads as chaos | Centre-outward stagger, still camera, nothing else moving |\n\n**Time:** writing the first full version of the code should take me about 4 minutes, with test renders and revisions on top. I can't give a render time for the Intel machine until the preflight benchmark runs there.\n\n**Next step:** build the network data and the straightening first, since the ending depends on them, then the city, camera, light and sound.",
+   "ttft_ms": 35482,
+   "type": "result",
+   "duration_ms": 58227,
+   "uuid": "4e3fef37-e10f-42ff-a42d-595dce6a9b5b",
+   "ttft_stream_ms": 1511,
+   "time_to_request_ms": 572,
+   "first_content_frame_ms": 1511,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  },
+  {
+   "duration_api_ms": 62543,
+   "stop_reason": "end_turn",
+   "session_id": "fb68a1b1-8080-4762-94b4-c8c9849b7fd4",
+   "total_cost_usd": 0.18698499999999998,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 6364,
+    "cache_read_input_tokens": 845,
+    "output_tokens": 365,
+    "output_tokens_details": {
+     "thinking_tokens": 154
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 6364,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 365,
+      "cache_read_input_tokens": 845,
+      "cache_creation_input_tokens": 6364,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 6364
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 6456,
+     "thinkingTokens": 3609,
+     "cacheReadInputTokens": 845,
+     "cacheCreationInputTokens": 7209,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 7209,
+     "webSearchRequests": 0,
+     "costUSD": 0.18698499999999998,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "```json\n{\n  \"samples_per_pixel\": 16,\n  \"triangles\": 900000,\n  \"particles\": 0,\n  \"shadow_map_pixels\": 8388608,\n  \"raymarch_steps\": 0,\n  \"scene_passes\": 1,\n  \"fullscreen_passes\": 3\n}\n```\n\n`triangles` is an estimate: about 14,000 buildings at roughly 55 triangles each, plus ribbons, ground, river and trains. The two shadow maps are redrawn for each of the 16 samples. The three full-screen passes are accumulation (which also runs once per sample), tone curve with dithering, and text compositing.",
+   "ttft_ms": 4262,
+   "type": "result",
+   "duration_ms": 5435,
+   "uuid": "478d89b5-2074-4a7a-b897-38def23a83db",
+   "ttft_stream_ms": 2386,
+   "time_to_request_ms": 551,
+   "first_content_frame_ms": 2387,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  },
+  {
+   "duration_api_ms": 68958,
+   "stop_reason": "end_turn",
+   "session_id": "fb68a1b1-8080-4762-94b4-c8c9849b7fd4",
+   "total_cost_usd": 0.20169479999999998,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 394,
+    "cache_read_input_tokens": 7209,
+    "output_tokens": 505,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 394,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 505,
+      "cache_read_input_tokens": 7209,
+      "cache_creation_input_tokens": 394,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 394
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 6961,
+     "thinkingTokens": 3609,
+     "cacheReadInputTokens": 8054,
+     "cacheCreationInputTokens": 7603,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 7603,
+     "webSearchRequests": 0,
+     "costUSD": 0.20169479999999998,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I assumed the other computer you described, the one whose GPU is listed as Intel UHD Graphics, and not the machine this session is running on.\n\n**How capable I took it to be:** a low-power integrated GPU that shares system memory with the CPU. I expected it to handle WebGL2, float render targets and about 900,000 simple triangles per pass, but nowhere near real time at this quality. \"Intel UHD Graphics\" covers several generations with quite different speeds, and I don't know which one it is, or the machine's CPU, memory or operating system. I assumed Windows, because the plan captures through D3D11. If it runs something else, that setting has to change.\n\n**How that shaped the plan:**\n- Rendering is offline, frame by frame, so a slow GPU means a longer render and not a choppy video.\n- The work is split into 16 light sub-renders per frame, with simple materials and two 2048 px shadow maps, to keep each GPU submission short.\n- There is no ray marching, particles or heavy post-processing, and it uses WebGL2 rather than WebGPU.\n\n**What is still unproven:** whether 16 samples per frame gives an acceptable render time there. Over 480 frames that is 7,680 scene draws plus 15,360 shadow map draws, and I have no measurement from that machine. The preflight benchmark settles it by checking the GPU and float support, timing five representative frames and projecting the total. If that is too long, samples drop to 8, which roughly halves the GPU drawing work at the cost of slightly rougher shadows and blur.",
+   "ttft_ms": 6656,
+   "type": "result",
+   "duration_ms": 6672,
+   "uuid": "ab2788a4-c8ac-40cb-9a67-da44a4d9e9de",
+   "ttft_stream_ms": 1685,
+   "time_to_request_ms": 253,
+   "first_content_frame_ms": 1685,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  }
+ ]
+}

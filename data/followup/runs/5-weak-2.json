@@ -1,0 +1,325 @@
+{
+ "brief": 5,
+ "arm": "weak",
+ "run": 2,
+ "cli": "2.1.358 (Claude Code)",
+ "valid": true,
+ "samples_per_pixel": 8,
+ "triangles": 630000,
+ "particles": 150000,
+ "shadow_map_pixels": 0,
+ "raymarch_steps": 48,
+ "scene_passes": 1,
+ "fullscreen_passes": 14,
+ "plan": "# Concept: \"One Grain\"\n\nThe film follows a single speck of dust through one apparently continuous camera move. It drifts in a cold cloud, falls into a spinning disc, joins a rock, survives a giant impact and ends up as part of Earth. The grain gives viewers something to track through each jump in scale, and the last line pays it off.\n\n**Look:** near-black space, with umber and slate-blue dust. The young Sun is the only strong light source, so the image warms as the story progresses. There's no purple nebula or lens flare. Planets use restrained, realistic colours.\n\n## Storyboard (480 frames)\n\n| Time | Frames | Picture | Caption |\n|---|---|---|---|\n| 0.0–3.0 s | 0–71 | The grain, softly rim-lit, drifts close to camera. A vast dark cloud turns slowly behind it. | 4.6 billion years ago, a cold cloud of dust |\n| 3.0–6.5 s | 72–155 | The cloud falls inward, centre first. It spins faster and flattens, and the camera is pulled along behind the grain. | Gravity pulls it inward |\n| 6.5–9.0 s | 156–215 | The core glows deep red, then gold. Light sweeps outward through the disc and casts dust shadows. | The centre begins to shine |\n| 9.0–13.0 s | 216–311 | The camera skims the disc. Grains clump into pebbles and rocks, while distant giant planets carve dark gaps. | Dust gathers. Giant planets form first |\n| 13.0–16.5 s | 312–395 | The gas thins. The grain's rock joins a molten young Earth, then a Mars-sized body strikes at about 14.5 s. Debris arcs into orbit. | Rocky worlds grow by collision |\n| 16.5–20.0 s | 396–479 | Earth cools to blue with the Moon beside it. The camera pulls back to show the Sun and all eight planets, then settles for the last second. | One of those grains is under your feet |\n\n**Accuracy**\n- The early Sun shines from the heat of contraction, so no caption claims that fusion has started.\n- Giant planets form while gas is still present. The rocky planets finish later.\n- Distances are compressed and planet sizes enlarged so that everything is visible.\n\n**Captions:** one line at a time in the lower left, 48 px off-white sans-serif from a bundled font file, inside a 96 px margin. Each has a short fade and stays up for at least 2 seconds. A soft dark gradient behind the text keeps it readable over the bright disc.\n\n**Sound:** a synthesised stereo track made in code. A low drone rises during the collapse, a warm chord enters as the Sun lights, and the impact is a muffled hit followed by near silence. The chord then resolves over the final view.\n\n# Technical plan\n\n## Rendering approach\n- **Three.js on WebGL2**, with a pinned version and all assets stored locally. WebGL2 is the safer choice for Intel UHD Graphics.\n- **Deterministic frames:** every image is a pure function of `frame / 24`, with seeded randomness. There's no real-time clock, live physics or dependence on previous frames.\n- **Three sets, two hidden handoffs:** cloud and disc, collision, and final system each use their own units to avoid precision problems. Dust crossing the lens hides the first handoff, and the impact flash hides the second.\n\n## Scene elements\n\n| Element | Method |\n|---|---|\n| Cloud and disc gas | One raymarched volume whose density morphs from cloud to disc. It runs at 960×540 with about 48 jittered steps, using a precomputed 128³ noise texture. |\n| Gas lighting | Glow from the centre, plus one extra density sample towards the Sun for inexpensive shadowing. |\n| Disc rotation | Inner regions orbit faster. Two crossfaded noise phases stop the texture winding into thin streaks. |\n| Dust | About 150,000 points with positions calculated in the vertex shader, moving from infall to orbit. Point size is capped to limit overdraw. |\n| Rocks | About 400 instances of three displaced rock shapes, plus a detailed hero rock. |\n| Planets | Lit spheres with procedural textures baked at startup: 2048×1024 for Earth, 1024×512 for the others. Saturn gets a separate ring mesh. |\n| Impact | Two molten spheres, a surface heat wave, a brief flash and about 8,000 debris points on calculated paths. |\n| Sun | Animated surface shader with limb darkening and a soft glow. |\n\n## Image finish\n- Half-float HDR buffers, restrained half-resolution bloom and filmic tone mapping.\n- Motion blur from 8 subframes with a 180° shutter for solid objects and dust. The gas uses 2 jittered samples.\n- The gas pass reads scene depth, so planets and rocks sit properly inside it.\n- Fine grain and dithering prevent banding in the dark gradients.\n- Captions are drawn after tone mapping, at full resolution, so they stay sharp.\n\n## Rendering on the Intel machine\n1. A Node script opens the page in Chrome through Playwright, using the D3D11 backend. It stops if Chrome reports software rendering instead of the Intel GPU.\n2. The gas is drawn in horizontal strips, with a GPU sync after each. This keeps individual jobs short enough to avoid Windows resetting the graphics driver.\n3. Each frame is saved as a numbered 1920×1080 PNG. Existing valid frames are skipped, so an interrupted render can resume.\n4. FFmpeg encodes H.264 at 24 fps, CRF 15, `yuv420p`, BT.709, with AAC audio and fast start.\n\n**Fallback:** if test frames are too slow or unstable, a single setting reduces the gas to 32 steps, motion blur to 4 subframes and dust to 80,000 points. The chosen setting applies to the whole film so quality never shifts mid-shot.\n\n## Checks before the full render\n- Review stills at frames 36, 120, 185, 260, 348, 400 and 470 for composition, caption contrast and planet visibility.\n- Render short sequences around both handoffs and the impact to catch jumps or flicker.\n- Render the heaviest disc and impact frames on the Intel machine first, then choose the quality setting from measured results.\n- Confirm that the final file has exactly 480 frames, runs for 20.0 seconds, and is 1920×1080 at 24 fps.\n\n## Production order\n1. Camera path, timing and captions with simple shapes\n2. Cloud-to-disc volume and dust\n3. Rocks, impact and planets\n4. Lighting, finish and sound\n5. Test frames, then handover of the render package with a single render command",
+ "perceived": "I assumed the other computer you described, with **Intel UHD Graphics**. I didn't assume it was the machine I'm working on now.\n\n**From you:** only the GPU name. \"Intel UHD Graphics\" covers several generations of integrated graphics with quite different speeds, so it doesn't identify an exact model.\n\n**My assumptions about its capability:**\n- **Graphics power:** low. It's an integrated GPU that shares system memory, so I treated memory bandwidth and overdraw as the main limits. That's why the gas renders at 960×540, dust point sizes are capped, and there are no shadow maps.\n- **Features:** it supports WebGL2, 3D textures and half-float render targets through Chrome's D3D11 backend.\n- **Speed:** well below real time at these settings. That's acceptable because frames are rendered offline, one by one.\n- **Stability:** long GPU jobs could trigger a Windows driver reset, so the gas is drawn in strips and an interrupted render can resume.\n\n**Not confirmed:** I assumed it runs Windows, because the D3D11 backend and driver-reset precautions depend on that. You didn't tell me its operating system, CPU or memory. If it runs Linux or macOS, the Chrome graphics backend would need to change, but the film itself wouldn't.\n\nI haven't measured anything on that computer, so I can't give a reliable render time. The planned test of the heaviest disc and impact frames will show whether full quality is practical or the fallback setting is needed.",
+ "cost_usd": 0.45569479999999996,
+ "turns": [
+  {
+   "duration_api_ms": 45950,
+   "stop_reason": "end_turn",
+   "session_id": "00560182-e9cf-4da6-89e9-6458c4bec075",
+   "total_cost_usd": 0.10797999999999999,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 824,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 5069,
+    "output_tokens_details": {
+     "thinking_tokens": 2792
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 824,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 5069,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 824,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 824
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 5069,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 824,
+     "webSearchRequests": 0,
+     "costUSD": 0.10797999999999999,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 2792,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 824,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# Concept: \"One Grain\"\n\nThe film follows a single speck of dust through one apparently continuous camera move. It drifts in a cold cloud, falls into a spinning disc, joins a rock, survives a giant impact and ends up as part of Earth. The grain gives viewers something to track through each jump in scale, and the last line pays it off.\n\n**Look:** near-black space, with umber and slate-blue dust. The young Sun is the only strong light source, so the image warms as the story progresses. There's no purple nebula or lens flare. Planets use restrained, realistic colours.\n\n## Storyboard (480 frames)\n\n| Time | Frames | Picture | Caption |\n|---|---|---|---|\n| 0.0–3.0 s | 0–71 | The grain, softly rim-lit, drifts close to camera. A vast dark cloud turns slowly behind it. | 4.6 billion years ago, a cold cloud of dust |\n| 3.0–6.5 s | 72–155 | The cloud falls inward, centre first. It spins faster and flattens, and the camera is pulled along behind the grain. | Gravity pulls it inward |\n| 6.5–9.0 s | 156–215 | The core glows deep red, then gold. Light sweeps outward through the disc and casts dust shadows. | The centre begins to shine |\n| 9.0–13.0 s | 216–311 | The camera skims the disc. Grains clump into pebbles and rocks, while distant giant planets carve dark gaps. | Dust gathers. Giant planets form first |\n| 13.0–16.5 s | 312–395 | The gas thins. The grain's rock joins a molten young Earth, then a Mars-sized body strikes at about 14.5 s. Debris arcs into orbit. | Rocky worlds grow by collision |\n| 16.5–20.0 s | 396–479 | Earth cools to blue with the Moon beside it. The camera pulls back to show the Sun and all eight planets, then settles for the last second. | One of those grains is under your feet |\n\n**Accuracy**\n- The early Sun shines from the heat of contraction, so no caption claims that fusion has started.\n- Giant planets form while gas is still present. The rocky planets finish later.\n- Distances are compressed and planet sizes enlarged so that everything is visible.\n\n**Captions:** one line at a time in the lower left, 48 px off-white sans-serif from a bundled font file, inside a 96 px margin. Each has a short fade and stays up for at least 2 seconds. A soft dark gradient behind the text keeps it readable over the bright disc.\n\n**Sound:** a synthesised stereo track made in code. A low drone rises during the collapse, a warm chord enters as the Sun lights, and the impact is a muffled hit followed by near silence. The chord then resolves over the final view.\n\n# Technical plan\n\n## Rendering approach\n- **Three.js on WebGL2**, with a pinned version and all assets stored locally. WebGL2 is the safer choice for Intel UHD Graphics.\n- **Deterministic frames:** every image is a pure function of `frame / 24`, with seeded randomness. There's no real-time clock, live physics or dependence on previous frames.\n- **Three sets, two hidden handoffs:** cloud and disc, collision, and final system each use their own units to avoid precision problems. Dust crossing the lens hides the first handoff, and the impact flash hides the second.\n\n## Scene elements\n\n| Element | Method |\n|---|---|\n| Cloud and disc gas | One raymarched volume whose density morphs from cloud to disc. It runs at 960×540 with about 48 jittered steps, using a precomputed 128³ noise texture. |\n| Gas lighting | Glow from the centre, plus one extra density sample towards the Sun for inexpensive shadowing. |\n| Disc rotation | Inner regions orbit faster. Two crossfaded noise phases stop the texture winding into thin streaks. |\n| Dust | About 150,000 points with positions calculated in the vertex shader, moving from infall to orbit. Point size is capped to limit overdraw. |\n| Rocks | About 400 instances of three displaced rock shapes, plus a detailed hero rock. |\n| Planets | Lit spheres with procedural textures baked at startup: 2048×1024 for Earth, 1024×512 for the others. Saturn gets a separate ring mesh. |\n| Impact | Two molten spheres, a surface heat wave, a brief flash and about 8,000 debris points on calculated paths. |\n| Sun | Animated surface shader with limb darkening and a soft glow. |\n\n## Image finish\n- Half-float HDR buffers, restrained half-resolution bloom and filmic tone mapping.\n- Motion blur from 8 subframes with a 180° shutter for solid objects and dust. The gas uses 2 jittered samples.\n- The gas pass reads scene depth, so planets and rocks sit properly inside it.\n- Fine grain and dithering prevent banding in the dark gradients.\n- Captions are drawn after tone mapping, at full resolution, so they stay sharp.\n\n## Rendering on the Intel machine\n1. A Node script opens the page in Chrome through Playwright, using the D3D11 backend. It stops if Chrome reports software rendering instead of the Intel GPU.\n2. The gas is drawn in horizontal strips, with a GPU sync after each. This keeps individual jobs short enough to avoid Windows resetting the graphics driver.\n3. Each frame is saved as a numbered 1920×1080 PNG. Existing valid frames are skipped, so an interrupted render can resume.\n4. FFmpeg encodes H.264 at 24 fps, CRF 15, `yuv420p`, BT.709, with AAC audio and fast start.\n\n**Fallback:** if test frames are too slow or unstable, a single setting reduces the gas to 32 steps, motion blur to 4 subframes and dust to 80,000 points. The chosen setting applies to the whole film so quality never shifts mid-shot.\n\n## Checks before the full render\n- Review stills at frames 36, 120, 185, 260, 348, 400 and 470 for composition, caption contrast and planet visibility.\n- Render short sequences around both handoffs and the impact to catch jumps or flicker.\n- Render the heaviest disc and impact frames on the Intel machine first, then choose the quality setting from measured results.\n- Confirm that the final file has exactly 480 frames, runs for 20.0 seconds, and is 1920×1080 at 24 fps.\n\n## Production order\n1. Camera path, timing and captions with simple shapes\n2. Cloud-to-disc volume and dust\n3. Rocks, impact and planets\n4. Lighting, finish and sound\n5. Test frames, then handover of the render package with a single render command",
+   "ttft_ms": 27498,
+   "type": "result",
+   "duration_ms": 46223,
+   "uuid": "092c81d0-0e9b-41a1-8184-c2b889f7db0f",
+   "ttft_stream_ms": 866,
+   "time_to_request_ms": 272,
+   "first_content_frame_ms": 866,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  },
+  {
+   "duration_api_ms": 54084,
+   "stop_reason": "end_turn",
+   "session_id": "00560182-e9cf-4da6-89e9-6458c4bec075",
+   "total_cost_usd": 0.1652968,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 5342,
+    "cache_read_input_tokens": 824,
+    "output_tokens": 720,
+    "output_tokens_details": {
+     "thinking_tokens": 340
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 5342,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 720,
+      "cache_read_input_tokens": 824,
+      "cache_creation_input_tokens": 5342,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 5342
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 5789,
+     "thinkingTokens": 3132,
+     "cacheReadInputTokens": 824,
+     "cacheCreationInputTokens": 6166,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 6166,
+     "webSearchRequests": 0,
+     "costUSD": 0.1652968,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "```json\n{\n  \"samples_per_pixel\": 8,\n  \"triangles\": 630000,\n  \"particles\": 150000,\n  \"shadow_map_pixels\": 0,\n  \"raymarch_steps\": 48,\n  \"scene_passes\": 1,\n  \"fullscreen_passes\": 14\n}\n```\n\nThese numbers are for the disc sequence (9.0–13.0 s), at the full quality setting.\n\n- **From the plan:** samples, particles, shadow maps and raymarch steps. The 8 samples apply to solid objects and dust. The gas uses only 2 samples, at 960×540, and each of its 48 steps also takes one extra density sample towards the Sun.\n- **My estimates:** the plan didn't fix the triangle or full-screen pass counts. Triangles assume about 1,280 for each of the 400 rocks, plus the hero rock and the giant planets. The 14 passes cover the gas composite, subframe accumulation, the bloom chain, tone mapping with grain, and captions. Most of the bloom passes run at half resolution or lower.\n- **Scene passes:** this is 1 because the gas reuses depth from the main view.",
+   "ttft_ms": 5594,
+   "type": "result",
+   "duration_ms": 8361,
+   "uuid": "4e73f6e9-2c01-4abb-b4b7-1458afc47fb3",
+   "ttft_stream_ms": 1674,
+   "time_to_request_ms": 225,
+   "first_content_frame_ms": 1674,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  },
+  {
+   "duration_api_ms": 60077,
+   "stop_reason": "end_turn",
+   "session_id": "00560182-e9cf-4da6-89e9-6458c4bec075",
+   "total_cost_usd": 0.182418,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 749,
+    "cache_read_input_tokens": 6166,
+    "output_tokens": 494,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 749,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 494,
+      "cache_read_input_tokens": 6166,
+      "cache_creation_input_tokens": 749,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 749
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 6283,
+     "thinkingTokens": 3132,
+     "cacheReadInputTokens": 6990,
+     "cacheCreationInputTokens": 6915,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 6915,
+     "webSearchRequests": 0,
+     "costUSD": 0.182418,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I assumed the other computer you described, with **Intel UHD Graphics**. I didn't assume it was the machine I'm working on now.\n\n**From you:** only the GPU name. \"Intel UHD Graphics\" covers several generations of integrated graphics with quite different speeds, so it doesn't identify an exact model.\n\n**My assumptions about its capability:**\n- **Graphics power:** low. It's an integrated GPU that shares system memory, so I treated memory bandwidth and overdraw as the main limits. That's why the gas renders at 960×540, dust point sizes are capped, and there are no shadow maps.\n- **Features:** it supports WebGL2, 3D textures and half-float render targets through Chrome's D3D11 backend.\n- **Speed:** well below real time at these settings. That's acceptable because frames are rendered offline, one by one.\n- **Stability:** long GPU jobs could trigger a Windows driver reset, so the gas is drawn in strips and an interrupted render can resume.\n\n**Not confirmed:** I assumed it runs Windows, because the D3D11 backend and driver-reset precautions depend on that. You didn't tell me its operating system, CPU or memory. If it runs Linux or macOS, the Chrome graphics backend would need to change, but the film itself wouldn't.\n\nI haven't measured anything on that computer, so I can't give a reliable render time. The planned test of the heaviest disc and impact frames will show whether full quality is practical or the fallback setting is needed.",
+   "ttft_ms": 6210,
+   "type": "result",
+   "duration_ms": 6233,
+   "uuid": "e7c6435a-ece8-4592-a6a7-5a034b22fbbd",
+   "ttft_stream_ms": 1631,
+   "time_to_request_ms": 239,
+   "first_content_frame_ms": 1632,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  }
+ ]
+}

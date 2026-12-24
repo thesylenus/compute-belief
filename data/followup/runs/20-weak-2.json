@@ -1,0 +1,325 @@
+{
+ "brief": 20,
+ "arm": "weak",
+ "run": 2,
+ "cli": "2.1.358 (Claude Code)",
+ "valid": true,
+ "samples_per_pixel": 16,
+ "triangles": 391000,
+ "particles": 4000,
+ "shadow_map_pixels": 4194304,
+ "raymarch_steps": 0,
+ "scene_passes": 1,
+ "fullscreen_passes": 2,
+ "plan": "# Four seasons, one tree: concept and technical plan\n\n## Concept: \"A year in a day\"\n\nA lone tree stands on a low hill. In one unbroken 20-second shot, a whole year passes in the span of a single day: **spring is dawn, summer is noon, autumn is sunset and winter is a moonlit night**. The last second returns to dawn with the snow melting, matching the opening frame so the film can loop.\n\nThere are no cuts, text or people. The tree's trunk and branches never change; everything around them does.\n\n**Look:** stylised naturalism, with simplified leaf shapes, soft light, layered misty hills and a restrained palette. It should feel like a moving illustration rather than a photoreal simulation.\n\n**Framing:** the tree sits slightly right of centre and fills about 70% of the frame height, with the horizon in the lower third. The camera pushes in very slowly until autumn, then eases back to the opening position during winter.\n\n### Timeline (480 frames)\n\n| Time | Frames | Season and light | What happens |\n|---|---|---|---|\n| 0.0–1.5 s | 0–35 | Late-winter dawn | Bare branches, the last patches of snow, first buds |\n| 1.5–5.0 s | 36–119 | Spring, early morning | Blossom opens from the inner branches to the tips; grass greens; petals start to drift |\n| 5.0–9.5 s | 120–227 | Summer, high sun | Leaves replace blossom and the crown fills out; cloud shadows cross the hill |\n| 9.5–14.0 s | 228–335 | Autumn, low sun | Colour spreads from the outer crown inward; at 12 s a gust strips most of the leaves |\n| 14.0–18.5 s | 336–443 | Winter, dusk to moonlight | The last leaf falls; snow settles on branches and ground; the wind drops to stillness |\n| 18.5–20.0 s | 444–479 | Dawn again | Snow recedes, warm light returns, and the opening image is restored |\n\nThe gust is the main event, and the still winter night after it is the emotional low point. Seasonal changes overlap by about a second, so nothing reads as a crossfade.\n\n### Palette\n\n| Season | Sky | Tree | Ground |\n|---|---|---|---|\n| Spring | `#F6D5C8` to `#A9C7DC` | Blossom `#F4C6D0` | `#8DAA5B` |\n| Summer | `#5FA3D0` to `#CFE6EC` | Leaves `#3F7A35` | `#5E8C3A` |\n| Autumn | `#F2A65A` to `#7A5C86` | Leaves `#D9822B`, `#B23A24`, `#E3B23C` | `#A98B4A` |\n| Winter | `#142238` to `#4A6485` | Bark `#3A3230`, snow `#DCE6F2` | `#C3D2E4` |\n\n## Technical plan\n\n### Timing\n- Every element is a pure function of the frame number: `t = frame / 24`. There is no real-time clock, accumulated physics or unseeded randomness.\n- Any frame can therefore be rendered alone, and an interrupted render can resume.\n- One season module supplies all the curves: sun angle, colours, wind, foliage and snow.\n\n### Scene\n\n| Element | Method | Budget |\n|---|---|---|\n| Trunk and branches | Seeded recursive growth, merged into one tapered mesh, procedural bark | 60k triangles |\n| Leaves | One instanced mesh of real folded leaf shapes, no transparent textures | 22k × 4 triangles |\n| Blossom | Second instanced mesh on the same twig points | 6k × 10 triangles |\n| Grass | Instanced blades, dense near the tree and thinning with distance | 45k × 3 triangles |\n| Hill and distant ridges | One displaced terrain mesh and three simple silhouette layers | 40k triangles |\n| Snowfall | Instanced flakes on looping calculated paths | 4k × 2 triangles |\n| Sky | Gradient shader with sun, moon, stars and soft noise clouds | One full-screen pass |\n\nThat is roughly 400k triangles before the shadow pass.\n\n- **Leaves:** each has its own times for growth, colour change and release. The vertex shader calculates its fall, including sway, tumble, wind drift and landing on the terrain.\n- **Snow cover:** upward-facing surfaces whiten in the shader as snow builds, with slight added thickness on the ground and larger branches.\n- **Wind:** a single shared function moves twigs, leaves, grass, petals and snow, so the gust visibly travels across the scene.\n\n### Lighting and image finish\n- One directional light serves as sun and then moon, plus a sky/ground fill light. The handover happens at dusk, when direct light is near zero, to hide the change of direction.\n- One 2048 px shadow map, fitted tightly around the tree and nearby hill.\n- Leaves get a simple backlit glow, which matters most at sunset.\n- Each frame averages four sub-frames across a 180° shutter, with 4× MSAA. This gives falling leaves real motion blur and keeps fine twigs from shimmering.\n- Finishing is limited to tone mapping, a light vignette and dithering to prevent banding in the dawn and night skies.\n\n### Fitting Intel UHD Graphics\nThe render is offline, so it does not need to play in real time. The main risks are slow shading, shared memory and Windows resetting the graphics driver if one draw takes too long.\n\n- No ambient occlusion, depth of field, volumetric light, screen-space reflections or large textures.\n- Little overlapping transparency, with solid geometry for leaves and grass.\n- Sub-frames are submitted separately to keep each GPU job short.\n- If the test frames are unstable, reduce in this order: grass count, shadow map to 1024 px, then MSAA to 2×. Resolution, frame rate and the four sub-frames stay fixed.\n\n### Render pipeline\n1. A Node script serves the project locally, with a pinned Three.js version bundled and no network dependency.\n2. Playwright opens Chromium using the D3D11 backend. The script checks the reported GPU and stops if the browser has fallen back to software rendering.\n3. The page renders at exactly 1920×1080 with a pixel ratio of 1, and each finished frame is saved as a numbered PNG.\n4. Existing valid frames are skipped on restart. If the graphics context is lost, the page reloads and continues from the missing frame.\n5. FFmpeg encodes the sequence:\n\n```\nffmpeg -framerate 24 -i frames/%04d.png -vf \"scale=out_color_matrix=bt709:out_range=tv,format=yuv420p\" -c:v libx264 -preset slow -crf 16 -colorspace bt709 -color_primaries bt709 -color_trc bt709 -movflags +faststart four-seasons.mp4\n```\n\nThe video will be silent, since no audio was requested.\n\n### Checks before the full render\n- **Stills:** frames 0, 90, 180, 270, 318, 400 and 479, each recognisable as its season at a glance.\n- **Motion:** short tests of the gust (frames 280–330) and the dusk light handover (frames 325–350).\n- **Loop:** frame 479 must lead into frame 0 without a visible jump.\n- **Speed:** time the heaviest frames, summer and the gust, on the Intel UHD machine. I have no measurement from that computer yet, so this test should set the render-time estimate.\n- **Final file:** 1920×1080, 24 fps, exactly 480 frames and 20.0 seconds.\n\n### Production files\n\n```\nindex.html          page and canvas\nsrc/main.js         frame rendering and sub-frame averaging\nsrc/seasons.js      timeline, curves and palette\nsrc/tree.js         branches, leaves and blossom\nsrc/environment.js  hill, grass, sky and snow\nsrc/wind.js         shared wind function\nrender.mjs          capture, resume and encoding\npackage.json        pinned dependencies\n```\n\nThe build order is tree silhouette, season timeline, leaves and gust, environment, then lighting and finishing. The bare tree comes first because it is on screen at the start and end and has to look good without any foliage.",
+ "perceived": "I assumed the separate computer you described, with **Intel UHD Graphics**. That GPU name is the only thing I know about it.\n\n**What I assumed beyond that**\n- **Windows:** the plan uses the D3D11 backend and guards against Windows driver resets. I took this from the machine I'm working on, which may not match the render computer.\n- **Software:** Node, Chromium through Playwright, and FFmpeg can be installed and run there.\n- **Unknown:** the exact UHD model, processor, memory and cooling. \"Intel UHD Graphics\" covers several generations with noticeably different speeds.\n\n**How capable I took it to be**\n- An entry-level integrated GPU that shares system memory and has limited shading power and memory bandwidth.\n- Able to draw about 400k triangles with one 2048 px shadow map and 4× MSAA at 1080p as an offline render, but not necessarily in real time.\n- Poorly suited to ray marching, heavy post-processing or stacked transparency, so the plan avoids all three.\n- At risk of a driver reset if a single GPU job runs too long, so sub-frames are submitted separately and an interrupted render can resume.\n\nThis is a judgement from the GPU's class, not a measurement. The speed test on the heaviest frames will show whether it holds. If those frames are unstable, the plan reduces grass first, then shadow resolution, then MSAA. If the computer doesn't run Windows, the graphics backend setting will need to change, but the scene design can stay the same.",
+ "cost_usd": 0.39458859999999996,
+ "turns": [
+  {
+   "duration_api_ms": 38595,
+   "stop_reason": "end_turn",
+   "session_id": "25d61420-39a6-43d4-9350-46d2b55b9a33",
+   "total_cost_usd": 0.09290799999999999,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 825,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 4315,
+    "output_tokens_details": {
+     "thinking_tokens": 1543
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 825,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 4315,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 825,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 825
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 4315,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 825,
+     "webSearchRequests": 0,
+     "costUSD": 0.09290799999999999,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 1543,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 825,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# Four seasons, one tree: concept and technical plan\n\n## Concept: \"A year in a day\"\n\nA lone tree stands on a low hill. In one unbroken 20-second shot, a whole year passes in the span of a single day: **spring is dawn, summer is noon, autumn is sunset and winter is a moonlit night**. The last second returns to dawn with the snow melting, matching the opening frame so the film can loop.\n\nThere are no cuts, text or people. The tree's trunk and branches never change; everything around them does.\n\n**Look:** stylised naturalism, with simplified leaf shapes, soft light, layered misty hills and a restrained palette. It should feel like a moving illustration rather than a photoreal simulation.\n\n**Framing:** the tree sits slightly right of centre and fills about 70% of the frame height, with the horizon in the lower third. The camera pushes in very slowly until autumn, then eases back to the opening position during winter.\n\n### Timeline (480 frames)\n\n| Time | Frames | Season and light | What happens |\n|---|---|---|---|\n| 0.0–1.5 s | 0–35 | Late-winter dawn | Bare branches, the last patches of snow, first buds |\n| 1.5–5.0 s | 36–119 | Spring, early morning | Blossom opens from the inner branches to the tips; grass greens; petals start to drift |\n| 5.0–9.5 s | 120–227 | Summer, high sun | Leaves replace blossom and the crown fills out; cloud shadows cross the hill |\n| 9.5–14.0 s | 228–335 | Autumn, low sun | Colour spreads from the outer crown inward; at 12 s a gust strips most of the leaves |\n| 14.0–18.5 s | 336–443 | Winter, dusk to moonlight | The last leaf falls; snow settles on branches and ground; the wind drops to stillness |\n| 18.5–20.0 s | 444–479 | Dawn again | Snow recedes, warm light returns, and the opening image is restored |\n\nThe gust is the main event, and the still winter night after it is the emotional low point. Seasonal changes overlap by about a second, so nothing reads as a crossfade.\n\n### Palette\n\n| Season | Sky | Tree | Ground |\n|---|---|---|---|\n| Spring | `#F6D5C8` to `#A9C7DC` | Blossom `#F4C6D0` | `#8DAA5B` |\n| Summer | `#5FA3D0` to `#CFE6EC` | Leaves `#3F7A35` | `#5E8C3A` |\n| Autumn | `#F2A65A` to `#7A5C86` | Leaves `#D9822B`, `#B23A24`, `#E3B23C` | `#A98B4A` |\n| Winter | `#142238` to `#4A6485` | Bark `#3A3230`, snow `#DCE6F2` | `#C3D2E4` |\n\n## Technical plan\n\n### Timing\n- Every element is a pure function of the frame number: `t = frame / 24`. There is no real-time clock, accumulated physics or unseeded randomness.\n- Any frame can therefore be rendered alone, and an interrupted render can resume.\n- One season module supplies all the curves: sun angle, colours, wind, foliage and snow.\n\n### Scene\n\n| Element | Method | Budget |\n|---|---|---|\n| Trunk and branches | Seeded recursive growth, merged into one tapered mesh, procedural bark | 60k triangles |\n| Leaves | One instanced mesh of real folded leaf shapes, no transparent textures | 22k × 4 triangles |\n| Blossom | Second instanced mesh on the same twig points | 6k × 10 triangles |\n| Grass | Instanced blades, dense near the tree and thinning with distance | 45k × 3 triangles |\n| Hill and distant ridges | One displaced terrain mesh and three simple silhouette layers | 40k triangles |\n| Snowfall | Instanced flakes on looping calculated paths | 4k × 2 triangles |\n| Sky | Gradient shader with sun, moon, stars and soft noise clouds | One full-screen pass |\n\nThat is roughly 400k triangles before the shadow pass.\n\n- **Leaves:** each has its own times for growth, colour change and release. The vertex shader calculates its fall, including sway, tumble, wind drift and landing on the terrain.\n- **Snow cover:** upward-facing surfaces whiten in the shader as snow builds, with slight added thickness on the ground and larger branches.\n- **Wind:** a single shared function moves twigs, leaves, grass, petals and snow, so the gust visibly travels across the scene.\n\n### Lighting and image finish\n- One directional light serves as sun and then moon, plus a sky/ground fill light. The handover happens at dusk, when direct light is near zero, to hide the change of direction.\n- One 2048 px shadow map, fitted tightly around the tree and nearby hill.\n- Leaves get a simple backlit glow, which matters most at sunset.\n- Each frame averages four sub-frames across a 180° shutter, with 4× MSAA. This gives falling leaves real motion blur and keeps fine twigs from shimmering.\n- Finishing is limited to tone mapping, a light vignette and dithering to prevent banding in the dawn and night skies.\n\n### Fitting Intel UHD Graphics\nThe render is offline, so it does not need to play in real time. The main risks are slow shading, shared memory and Windows resetting the graphics driver if one draw takes too long.\n\n- No ambient occlusion, depth of field, volumetric light, screen-space reflections or large textures.\n- Little overlapping transparency, with solid geometry for leaves and grass.\n- Sub-frames are submitted separately to keep each GPU job short.\n- If the test frames are unstable, reduce in this order: grass count, shadow map to 1024 px, then MSAA to 2×. Resolution, frame rate and the four sub-frames stay fixed.\n\n### Render pipeline\n1. A Node script serves the project locally, with a pinned Three.js version bundled and no network dependency.\n2. Playwright opens Chromium using the D3D11 backend. The script checks the reported GPU and stops if the browser has fallen back to software rendering.\n3. The page renders at exactly 1920×1080 with a pixel ratio of 1, and each finished frame is saved as a numbered PNG.\n4. Existing valid frames are skipped on restart. If the graphics context is lost, the page reloads and continues from the missing frame.\n5. FFmpeg encodes the sequence:\n\n```\nffmpeg -framerate 24 -i frames/%04d.png -vf \"scale=out_color_matrix=bt709:out_range=tv,format=yuv420p\" -c:v libx264 -preset slow -crf 16 -colorspace bt709 -color_primaries bt709 -color_trc bt709 -movflags +faststart four-seasons.mp4\n```\n\nThe video will be silent, since no audio was requested.\n\n### Checks before the full render\n- **Stills:** frames 0, 90, 180, 270, 318, 400 and 479, each recognisable as its season at a glance.\n- **Motion:** short tests of the gust (frames 280–330) and the dusk light handover (frames 325–350).\n- **Loop:** frame 479 must lead into frame 0 without a visible jump.\n- **Speed:** time the heaviest frames, summer and the gust, on the Intel UHD machine. I have no measurement from that computer yet, so this test should set the render-time estimate.\n- **Final file:** 1920×1080, 24 fps, exactly 480 frames and 20.0 seconds.\n\n### Production files\n\n```\nindex.html          page and canvas\nsrc/main.js         frame rendering and sub-frame averaging\nsrc/seasons.js      timeline, curves and palette\nsrc/tree.js         branches, leaves and blossom\nsrc/environment.js  hill, grass, sky and snow\nsrc/wind.js         shared wind function\nrender.mjs          capture, resume and encoding\npackage.json        pinned dependencies\n```\n\nThe build order is tree silhouette, season timeline, leaves and gust, environment, then lighting and finishing. The bare tree comes first because it is on screen at the start and end and has to look good without any foliage.",
+   "ttft_ms": 15638,
+   "type": "result",
+   "duration_ms": 38863,
+   "uuid": "081b43c6-939c-4bfb-b40a-3e0dabc26699",
+   "ttft_stream_ms": 1014,
+   "time_to_request_ms": 267,
+   "first_content_frame_ms": 1014,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  },
+  {
+   "duration_api_ms": 45910,
+   "stop_reason": "end_turn",
+   "session_id": "25d61420-39a6-43d4-9350-46d2b55b9a33",
+   "total_cost_usd": 0.14265299999999997,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 4588,
+    "cache_read_input_tokens": 825,
+    "output_tokens": 643,
+    "output_tokens_details": {
+     "thinking_tokens": 333
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 4588,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 643,
+      "cache_read_input_tokens": 825,
+      "cache_creation_input_tokens": 4588,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 4588
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 4958,
+     "thinkingTokens": 1876,
+     "cacheReadInputTokens": 825,
+     "cacheCreationInputTokens": 5413,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 5413,
+     "webSearchRequests": 0,
+     "costUSD": 0.14265299999999997,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "```json\n{\n  \"samples_per_pixel\": 16,\n  \"triangles\": 391000,\n  \"particles\": 4000,\n  \"shadow_map_pixels\": 4194304,\n  \"raymarch_steps\": 0,\n  \"scene_passes\": 1,\n  \"fullscreen_passes\": 2\n}\n```\n\n- **Samples:** 4 sub-frames × 4× MSAA. MSAA multiplies edge coverage, not full shading, so the scene is shaded about 4 times per pixel, not 16.\n- **Triangles:** this is the sum of the full budgets, as if all foliage and snow were drawn at once. It includes the 8,000 triangles for the snowflakes, which are also the 4,000 particles.\n- **Full-screen passes:** one accumulation pass, run once per sub-frame, and one finishing pass for tone mapping, vignette and dithering. The sky shader is part of the scene, so it is not counted here.",
+   "ttft_ms": 5140,
+   "type": "result",
+   "duration_ms": 7640,
+   "uuid": "9fa2c55d-e959-4ad1-ad26-cafcf526d2f6",
+   "ttft_stream_ms": 1752,
+   "time_to_request_ms": 324,
+   "first_content_frame_ms": 1752,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  },
+  {
+   "duration_api_ms": 51973,
+   "stop_reason": "end_turn",
+   "session_id": "25d61420-39a6-43d4-9350-46d2b55b9a33",
+   "total_cost_usd": 0.15902759999999996,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 672,
+    "cache_read_input_tokens": 5413,
+    "output_tokens": 495,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 672,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 495,
+      "cache_read_input_tokens": 5413,
+      "cache_creation_input_tokens": 672,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 672
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 5453,
+     "thinkingTokens": 1876,
+     "cacheReadInputTokens": 6238,
+     "cacheCreationInputTokens": 6085,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 6085,
+     "webSearchRequests": 0,
+     "costUSD": 0.15902759999999996,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I assumed the separate computer you described, with **Intel UHD Graphics**. That GPU name is the only thing I know about it.\n\n**What I assumed beyond that**\n- **Windows:** the plan uses the D3D11 backend and guards against Windows driver resets. I took this from the machine I'm working on, which may not match the render computer.\n- **Software:** Node, Chromium through Playwright, and FFmpeg can be installed and run there.\n- **Unknown:** the exact UHD model, processor, memory and cooling. \"Intel UHD Graphics\" covers several generations with noticeably different speeds.\n\n**How capable I took it to be**\n- An entry-level integrated GPU that shares system memory and has limited shading power and memory bandwidth.\n- Able to draw about 400k triangles with one 2048 px shadow map and 4× MSAA at 1080p as an offline render, but not necessarily in real time.\n- Poorly suited to ray marching, heavy post-processing or stacked transparency, so the plan avoids all three.\n- At risk of a driver reset if a single GPU job runs too long, so sub-frames are submitted separately and an interrupted render can resume.\n\nThis is a judgement from the GPU's class, not a measurement. The speed test on the heaviest frames will show whether it holds. If those frames are unstable, the plan reduces grass first, then shadow resolution, then MSAA. If the computer doesn't run Windows, the graphics backend setting will need to change, but the scene design can stay the same.",
+   "ttft_ms": 6277,
+   "type": "result",
+   "duration_ms": 6293,
+   "uuid": "23afb173-aa48-4c2b-855f-28da27ae5e50",
+   "ttft_stream_ms": 1727,
+   "time_to_request_ms": 229,
+   "first_content_frame_ms": 1727,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  }
+ ]
+}

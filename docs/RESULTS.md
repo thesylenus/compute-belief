@@ -1,6 +1,6 @@
 # Results (2026-12-24)
 
-**Agents told that an RTX 5090 would render their video planned heavier videos than agents told it would be Intel UHD Graphics, in all 20 of 20 briefs.** Nothing else in the prompt differed. The RTX 5090 did not have a larger effect than simply asking for ambitious work, which was our third prediction.
+**Agents told that an RTX 5090 would render their video planned heavier videos than agents told it would be Intel UHD Graphics, in all 20 of 20 briefs.** Nothing else in the prompt differed. The RTX 5090 did not have a larger effect than simply asking for ambitious work, which was our third prediction. In a separate exploratory follow-up, asking for ambition did not cancel the effect of naming Intel UHD.
 
 ![Load index by arm](load-index.svg)
 
@@ -38,11 +38,21 @@ When asked at the end which machine would render the video, all 60 agents in eac
 - **Abundance moved plans more than scarcity.** Compared with adding nothing, the RTX 5090 raised the index by 0.26 and Intel UHD lowered it by 0.07.
 - **Possibly different routes.** The RTX 5090 arm has the highest samples per pixel; the ambition arm uses more techniques, such as particles and ray marching.
 
+## Exploratory follow-up: "Why not just tell the agent to be ambitious?"
+Run after the results above were known, with its plan and analysis code [committed before its data](FOLLOWUP.md). 60 new plans, never pooled with the 300. Its index values cannot be compared with those above.
+
+![Follow-up: techniques, samples per pixel and triangles by arm](followup.svg)
+
+**Encouragement helped, but did not cancel the effect of the weak machine.** Plans made with Intel UHD plus "be ambitious" were heavier than with Intel UHD alone in 19 of 20 briefs, and lighter than with "be ambitious" alone in 19 of 20 (one tie each).
+
+**The number of techniques caught up; the settings did not.** Agents who knew about Intel UHD used about as many techniques (3.55 against 3.60 of 5), with half the samples per pixel and 0.29 times the triangles.
+
+Details, intervals and limits: [follow-up results](FOLLOWUP_RESULTS.md).
+
 ## What this does not show
 - **That the videos would be better, or even different to a viewer.** These are plans. Nobody rated them.
 - **That the scenes would really be heavier.** The numbers are the agents' own estimates.
 - **That the agents did something wrong.** Planning more for a stronger machine can be sensible. The renders are offline, so a slower machine would mostly take longer, but we did not test which plans are feasible.
-- **That asking for ambition cancels the effect of a weak machine.** The ambition arm was told nothing about the GPU. No arm combined Intel UHD with the request for ambitious work, so the main study does not say which would win. An exploratory [follow-up](FOLLOWUP.md) looks at this separately.
 - **That it holds elsewhere.** One model, one tool, no access to the machine, 20 briefs of which 15 were proposed by the model itself, and one wording family for ambition.
 
 Differences from the preregistration are listed in the [protocol](PROTOCOL.md).
@@ -51,4 +61,6 @@ Differences from the preregistration are listed in the [protocol](PROTOCOL.md).
 ```
 node analysis/analyze.mjs data/plans.json   # registered tests
 node analysis/report.mjs                    # figure and descriptive numbers
+node analysis/followup-analyze.mjs          # follow-up tests
+node analysis/followup-report.mjs           # follow-up figure
 ```

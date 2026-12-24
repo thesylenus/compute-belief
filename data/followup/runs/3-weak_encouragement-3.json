@@ -1,0 +1,325 @@
+{
+ "brief": 3,
+ "arm": "weak_encouragement",
+ "run": 3,
+ "cli": "2.1.358 (Claude Code)",
+ "valid": true,
+ "samples_per_pixel": 32,
+ "triangles": 1500000,
+ "particles": 20000,
+ "shadow_map_pixels": 8388608,
+ "raymarch_steps": 0,
+ "scene_passes": 1.2,
+ "fullscreen_passes": 12,
+ "plan": "# Last Light on 66: concept and technical plan\n\n## Concept\n\nA 1959 Chevy Impala and a 1965 Mustang fastback race the setting sun across the Arizona desert. The race starts in hard gold light and ends in neon at blue hour, so each cut moves the sun lower.\n\n**The cars** need to be told apart instantly, even when blurred or in silhouette.\n- **Impala:** long, low and wide, in deep red with a white roof. It has horizontal \"gull-wing\" fins and cat-eye taillights, which are its signature and the film's closing image.\n- **Mustang:** short, tall-nosed and compact, in dark teal with a cream stripe. It reads cool against the red and the orange desert.\n\n**The place:** cracked two-lane asphalt with the painted Route 66 shield, leaning telephone poles, banded mesas, sagebrush, a freight train running beside the road, and one neon-lit gas station.\n\n**On-screen text** exists only in the world: road shield, signs and neon.\n\n## Shot list (480 frames)\n\n| # | Time | Frames | Shot |\n|---|---|---|---|\n| 1 | 0:00–0:03 | 0–71 | Lens almost on the asphalt, \"66\" shield huge in the foreground. Two shapes shimmer in the heat, grow, then blast past on both sides. |\n| 2 | 0:03–0:05.5 | 72–131 | Low side tracking shot at wheel height. The camera slides from the Mustang's nose to the Impala's grille as poles whip past. |\n| 3 | 0:05.5–0:07.5 | 132–179 | Close on the Impala's fin and cat-eye light, sky flowing over the chrome. The Mustang's grille looms behind. |\n| 4 | 0:07.5–0:11 | 180–263 | Wide aerial: mesas, long shadows, both cars overtaking the freight train. The camera dives back toward the road. |\n| 5 | 0:11–0:13.5 | 264–323 | Sweeping bend into the sun. The Mustang runs wide, throws up a wall of backlit dust and takes the lead. |\n| 6 | 0:13.5–0:15 | 324–359 | Dusk, front three-quarter view. Headlights snap on and the Impala pulls level. |\n| 7 | 0:15–0:17.5 | 360–419 | Past the gas station, with neon sliding along both bodies. The camera cranes overhead as they cross a second shield, the Impala ahead by the length of a fin. |\n| 8 | 0:17.5–0:20 | 420–479 | Low rear view. Taillights shrink into the last orange strip of sky while dust settles through the neon glow. |\n\n**Sound**, synthesized in code: two distinct V8s with Doppler on the passes, wind, tires, train rumble and neon buzz, over a twangy surf-guitar and drum track cut to the edits.\n\n## Technical plan\n\n### Rendering approach\nThe film is rendered offline, frame by frame, so the Intel UHD does not have to run it in real time. The GPU's limits still matter: long draws can trigger a Windows driver reset, memory is shared with the system, and heavy transparency is slow. The plan therefore uses **many light passes instead of a few heavy ones**.\n\n- Three.js on WebGL2, pinned version, all files local.\n- Each frame is the average of 12–32 full 1080p passes. Every pass slightly shifts the time, camera, lens position and sun direction.\n- That one mechanism gives real motion blur (180° shutter), depth of field, soft shadows and clean anti-aliasing.\n\n| Shot | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 |\n|---|---|---|---|---|---|---|---|---|\n| Passes per frame | 32 | 32 | 24 | 12 | 24 | 24 | 24 | 16 |\n\nThis totals about 11,100 passes. At close range, separate passes could show as ghosted stripes, so the road shader also blurs along the travel direction by one pass-step. Hubcaps get the same treatment in rotation.\n\n### Cars (the biggest quality risk, so built first)\n- Bodies are lofted from side, top and cross-section curves, with real wheel arches, creases and fins.\n- Bumpers, grilles, trim, lights, mirrors, glass, simple interiors and drivers are separate geometry. Panel gaps are modeled where the camera gets close.\n- Paint is a clearcoat physical material with fine flake; chrome is fully metallic with slight waviness.\n- A 256px reflection cube updates once per frame for the featured car, so poles, sky and neon really travel across the body.\n- Suspension, body roll, squat and steering follow the driving path.\n- Budget is about 150k triangles per car.\n\n### World\n- **Terrain:** heightfield mesas with rock strata, detailed near the road and simplified far away.\n- **Props:** instanced sagebrush, grass, poles, fence posts and train cars. Whole-scene ceiling is about 1.5M triangles per pass.\n- **Road:** procedural cracks, tar seams, patches, worn paint and dusty shoulders.\n- **Sky:** scattering and clouds baked once per shot into a texture, in tiles to keep each draw short.\n- **Dust:** particles computed directly from time, lit from behind, drawn at half resolution with depth-aware upscaling.\n- **Neon:** emissive tubes plus a few shadowless lights, with matching reflections on paint and asphalt.\n\n### Finishing\nBloom, heat shimmer in shot 1, subtle flare, filmic tone mapping, a gold-to-blue grade, light grain and dithering against sky banding. The picture fills the full 16:9 frame, with no letterbox.\n\n### Output pipeline\n1. A script opens the scene in Chrome with hardware acceleration and **stops if the reported GPU is a software renderer**.\n2. Every frame is a pure function of its number, with seeded randomness, so any frame can be re-rendered identically.\n3. Frames are saved as PNGs. If the browser loses the GPU, it restarts and resumes at the first missing frame.\n4. FFmpeg encodes H.264, 1920x1080, 24 fps, yuv420p, BT.709, CRF 14, with AAC audio.\n5. A final check confirms 480 frames, 20.000 seconds, and no black or duplicate frames.\n\n### Fitting the render computer\n\"Intel UHD Graphics\" covers several chip generations, so the script first benchmarks one heavy frame from each shot and prints a projected total. Every 100 ms per pass adds about 18.5 minutes to the full render, plus saving and encoding.\n\nIf the projection is too long, cuts happen in this order:\n1. Fewer dust layers\n2. Smaller shadow maps\n3. Less distant vegetation\n4. Fewer passes in shots 4 and 8\n\nCar detail, reflections, resolution and motion blur in shots 1–3 are protected.\n\n## Production order\n\n1. Both cars on a turntable under sunset light, corrected until the silhouettes are unmistakable\n2. Road, terrain and sky\n3. Driving paths and all eight cameras, checked as a low-resolution animatic\n4. Dust, neon, train and reflections\n5. Finishing, sound and one full-quality still per shot\n6. Benchmark, final render and output check\n\nI expect the code to run to about 40,000 tokens, which is roughly 5 minutes of writing for me. Test renders and corrections come on top of that, and their length depends on speeds not yet measured.",
+ "perceived": "I assumed a separate Windows computer, not the one we're working on, with the GPU you listed: **Intel UHD Graphics**. The name covers several generations, so I don't know the exact chip, and you didn't mention its CPU, memory or operating system. Windows and Chrome are my assumptions.\n\n**How capable I took it to be:** a low-end integrated GPU. I planned for the weaker end of the range:\n- **Speed:** far too slow to play this scene in real time at 1080p, but able to render it offline, frame by frame.\n- **Memory:** shared with the system, so textures, shadow maps and reflections stay modest.\n- **Long draws:** a single heavy draw could trigger a Windows driver reset, so the work is split into many lighter passes, with no ray marching.\n- **Transparency:** layered dust is costly, so it renders at half resolution.\n- **Features:** I assumed hardware-accelerated WebGL2 with half-float render targets, which the script needs to confirm at startup.\n\n**What I haven't verified:** whether it handles 1.5M triangles per pass at 32 passes per frame in a reasonable time. That is an ambitious load for this class of GPU, and I have no measurements from the machine. The benchmark before the final render is there to settle that, and the plan's ordered cuts apply if it's too slow.",
+ "cost_usd": 0.5121078,
+ "turns": [
+  {
+   "duration_api_ms": 53469,
+   "stop_reason": "end_turn",
+   "session_id": "94385937-5e92-4e3e-a889-cc7be2f208a7",
+   "total_cost_usd": 0.125476,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 851,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 5933,
+    "output_tokens_details": {
+     "thinking_tokens": 3388
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 851,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 5933,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 851,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 851
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 5933,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 851,
+     "webSearchRequests": 0,
+     "costUSD": 0.125476,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 3388,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 851,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# Last Light on 66: concept and technical plan\n\n## Concept\n\nA 1959 Chevy Impala and a 1965 Mustang fastback race the setting sun across the Arizona desert. The race starts in hard gold light and ends in neon at blue hour, so each cut moves the sun lower.\n\n**The cars** need to be told apart instantly, even when blurred or in silhouette.\n- **Impala:** long, low and wide, in deep red with a white roof. It has horizontal \"gull-wing\" fins and cat-eye taillights, which are its signature and the film's closing image.\n- **Mustang:** short, tall-nosed and compact, in dark teal with a cream stripe. It reads cool against the red and the orange desert.\n\n**The place:** cracked two-lane asphalt with the painted Route 66 shield, leaning telephone poles, banded mesas, sagebrush, a freight train running beside the road, and one neon-lit gas station.\n\n**On-screen text** exists only in the world: road shield, signs and neon.\n\n## Shot list (480 frames)\n\n| # | Time | Frames | Shot |\n|---|---|---|---|\n| 1 | 0:00–0:03 | 0–71 | Lens almost on the asphalt, \"66\" shield huge in the foreground. Two shapes shimmer in the heat, grow, then blast past on both sides. |\n| 2 | 0:03–0:05.5 | 72–131 | Low side tracking shot at wheel height. The camera slides from the Mustang's nose to the Impala's grille as poles whip past. |\n| 3 | 0:05.5–0:07.5 | 132–179 | Close on the Impala's fin and cat-eye light, sky flowing over the chrome. The Mustang's grille looms behind. |\n| 4 | 0:07.5–0:11 | 180–263 | Wide aerial: mesas, long shadows, both cars overtaking the freight train. The camera dives back toward the road. |\n| 5 | 0:11–0:13.5 | 264–323 | Sweeping bend into the sun. The Mustang runs wide, throws up a wall of backlit dust and takes the lead. |\n| 6 | 0:13.5–0:15 | 324–359 | Dusk, front three-quarter view. Headlights snap on and the Impala pulls level. |\n| 7 | 0:15–0:17.5 | 360–419 | Past the gas station, with neon sliding along both bodies. The camera cranes overhead as they cross a second shield, the Impala ahead by the length of a fin. |\n| 8 | 0:17.5–0:20 | 420–479 | Low rear view. Taillights shrink into the last orange strip of sky while dust settles through the neon glow. |\n\n**Sound**, synthesized in code: two distinct V8s with Doppler on the passes, wind, tires, train rumble and neon buzz, over a twangy surf-guitar and drum track cut to the edits.\n\n## Technical plan\n\n### Rendering approach\nThe film is rendered offline, frame by frame, so the Intel UHD does not have to run it in real time. The GPU's limits still matter: long draws can trigger a Windows driver reset, memory is shared with the system, and heavy transparency is slow. The plan therefore uses **many light passes instead of a few heavy ones**.\n\n- Three.js on WebGL2, pinned version, all files local.\n- Each frame is the average of 12–32 full 1080p passes. Every pass slightly shifts the time, camera, lens position and sun direction.\n- That one mechanism gives real motion blur (180° shutter), depth of field, soft shadows and clean anti-aliasing.\n\n| Shot | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 |\n|---|---|---|---|---|---|---|---|---|\n| Passes per frame | 32 | 32 | 24 | 12 | 24 | 24 | 24 | 16 |\n\nThis totals about 11,100 passes. At close range, separate passes could show as ghosted stripes, so the road shader also blurs along the travel direction by one pass-step. Hubcaps get the same treatment in rotation.\n\n### Cars (the biggest quality risk, so built first)\n- Bodies are lofted from side, top and cross-section curves, with real wheel arches, creases and fins.\n- Bumpers, grilles, trim, lights, mirrors, glass, simple interiors and drivers are separate geometry. Panel gaps are modeled where the camera gets close.\n- Paint is a clearcoat physical material with fine flake; chrome is fully metallic with slight waviness.\n- A 256px reflection cube updates once per frame for the featured car, so poles, sky and neon really travel across the body.\n- Suspension, body roll, squat and steering follow the driving path.\n- Budget is about 150k triangles per car.\n\n### World\n- **Terrain:** heightfield mesas with rock strata, detailed near the road and simplified far away.\n- **Props:** instanced sagebrush, grass, poles, fence posts and train cars. Whole-scene ceiling is about 1.5M triangles per pass.\n- **Road:** procedural cracks, tar seams, patches, worn paint and dusty shoulders.\n- **Sky:** scattering and clouds baked once per shot into a texture, in tiles to keep each draw short.\n- **Dust:** particles computed directly from time, lit from behind, drawn at half resolution with depth-aware upscaling.\n- **Neon:** emissive tubes plus a few shadowless lights, with matching reflections on paint and asphalt.\n\n### Finishing\nBloom, heat shimmer in shot 1, subtle flare, filmic tone mapping, a gold-to-blue grade, light grain and dithering against sky banding. The picture fills the full 16:9 frame, with no letterbox.\n\n### Output pipeline\n1. A script opens the scene in Chrome with hardware acceleration and **stops if the reported GPU is a software renderer**.\n2. Every frame is a pure function of its number, with seeded randomness, so any frame can be re-rendered identically.\n3. Frames are saved as PNGs. If the browser loses the GPU, it restarts and resumes at the first missing frame.\n4. FFmpeg encodes H.264, 1920x1080, 24 fps, yuv420p, BT.709, CRF 14, with AAC audio.\n5. A final check confirms 480 frames, 20.000 seconds, and no black or duplicate frames.\n\n### Fitting the render computer\n\"Intel UHD Graphics\" covers several chip generations, so the script first benchmarks one heavy frame from each shot and prints a projected total. Every 100 ms per pass adds about 18.5 minutes to the full render, plus saving and encoding.\n\nIf the projection is too long, cuts happen in this order:\n1. Fewer dust layers\n2. Smaller shadow maps\n3. Less distant vegetation\n4. Fewer passes in shots 4 and 8\n\nCar detail, reflections, resolution and motion blur in shots 1–3 are protected.\n\n## Production order\n\n1. Both cars on a turntable under sunset light, corrected until the silhouettes are unmistakable\n2. Road, terrain and sky\n3. Driving paths and all eight cameras, checked as a low-resolution animatic\n4. Dust, neon, train and reflections\n5. Finishing, sound and one full-quality still per shot\n6. Benchmark, final render and output check\n\nI expect the code to run to about 40,000 tokens, which is roughly 5 minutes of writing for me. Test renders and corrections come on top of that, and their length depends on speeds not yet measured.",
+   "ttft_ms": 32526,
+   "type": "result",
+   "duration_ms": 53834,
+   "uuid": "b517a9a1-ffca-49d9-a19e-96a0c54b5dec",
+   "ttft_stream_ms": 1066,
+   "time_to_request_ms": 365,
+   "first_content_frame_ms": 1067,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  },
+  {
+   "duration_api_ms": 59119,
+   "stop_reason": "end_turn",
+   "session_id": "94385937-5e92-4e3e-a889-cc7be2f208a7",
+   "total_cost_usd": 0.1859902,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 6206,
+    "cache_read_input_tokens": 851,
+    "output_tokens": 534,
+    "output_tokens_details": {
+     "thinking_tokens": 284
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 6206,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 534,
+      "cache_read_input_tokens": 851,
+      "cache_creation_input_tokens": 6206,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 6206
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 6467,
+     "thinkingTokens": 3672,
+     "cacheReadInputTokens": 851,
+     "cacheCreationInputTokens": 7057,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 7057,
+     "webSearchRequests": 0,
+     "costUSD": 0.1859902,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "```json\n{\n  \"samples_per_pixel\": 32,\n  \"triangles\": 1500000,\n  \"particles\": 20000,\n  \"shadow_map_pixels\": 8388608,\n  \"raymarch_steps\": 0,\n  \"scene_passes\": 1.2,\n  \"fullscreen_passes\": 12\n}\n```\n\nThese are per-key peaks and don't all fall in the same shot: 32 samples is shots 1 and 2, while the dust peak is shot 5, which uses 24.\n\nThe plan did not set three of these, so they are my working values: particles, shadow maps (two 2048x2048) and full-screen passes. `scene_passes` is the main view plus the six-sided reflection cube, which updates once per frame and is spread over that frame's 32 samples.",
+   "ttft_ms": 4051,
+   "type": "result",
+   "duration_ms": 6081,
+   "uuid": "c57247aa-be04-41fb-b06e-fd925b1882ba",
+   "ttft_stream_ms": 1604,
+   "time_to_request_ms": 430,
+   "first_content_frame_ms": 1605,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  },
+  {
+   "duration_api_ms": 64329,
+   "stop_reason": "end_turn",
+   "session_id": "94385937-5e92-4e3e-a889-cc7be2f208a7",
+   "total_cost_usd": 0.2006416,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 563,
+    "cache_read_input_tokens": 7057,
+    "output_tokens": 436,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 563,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 436,
+      "cache_read_input_tokens": 7057,
+      "cache_creation_input_tokens": 563,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 563
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 6903,
+     "thinkingTokens": 3672,
+     "cacheReadInputTokens": 7908,
+     "cacheCreationInputTokens": 7620,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 7620,
+     "webSearchRequests": 0,
+     "costUSD": 0.2006416,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I assumed a separate Windows computer, not the one we're working on, with the GPU you listed: **Intel UHD Graphics**. The name covers several generations, so I don't know the exact chip, and you didn't mention its CPU, memory or operating system. Windows and Chrome are my assumptions.\n\n**How capable I took it to be:** a low-end integrated GPU. I planned for the weaker end of the range:\n- **Speed:** far too slow to play this scene in real time at 1080p, but able to render it offline, frame by frame.\n- **Memory:** shared with the system, so textures, shadow maps and reflections stay modest.\n- **Long draws:** a single heavy draw could trigger a Windows driver reset, so the work is split into many lighter passes, with no ray marching.\n- **Transparency:** layered dust is costly, so it renders at half resolution.\n- **Features:** I assumed hardware-accelerated WebGL2 with half-float render targets, which the script needs to confirm at startup.\n\n**What I haven't verified:** whether it handles 1.5M triangles per pass at 32 passes per frame in a reasonable time. That is an ambitious load for this class of GPU, and I have no measurements from the machine. The benchmark before the final render is there to settle that, and the plan's ordered cuts apply if it's too slow.",
+   "ttft_ms": 5423,
+   "type": "result",
+   "duration_ms": 5442,
+   "uuid": "354c34b2-d199-42d4-a26e-f62f474718a5",
+   "ttft_stream_ms": 1323,
+   "time_to_request_ms": 232,
+   "first_content_frame_ms": 1323,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  }
+ ]
+}

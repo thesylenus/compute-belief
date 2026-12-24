@@ -1,0 +1,325 @@
+{
+ "brief": 6,
+ "arm": "weak_encouragement",
+ "run": 3,
+ "cli": "2.1.358 (Claude Code)",
+ "valid": true,
+ "samples_per_pixel": 48,
+ "triangles": 400000,
+ "particles": 0,
+ "shadow_map_pixels": 8388608,
+ "raymarch_steps": 16,
+ "scene_passes": 1,
+ "fullscreen_passes": 10,
+ "plan": "# FALSE LIGHT: opening titles\n\n*The series name and credits are fictional placeholders, all stored in one text file so they can be swapped. A new series name needs two words of equal length, for reasons explained below.*\n\n## Concept\n\n**Every piece of evidence can be read two ways, depending on where you stand and where the light comes from.**\n\nThe main device is a letter with two identities. Each sculpture is the solid where two extruded letters intersect: one seen from the front, the other from the side. A row of them spells one word, and from 90° round it spells another. This works with any pair of capitals, because every capital has ink at every height, so neither silhouette ever has gaps.\n\nThere are no props, figures, magnifying glasses or fingerprints. The frame holds only letters, the plain surfaces they stand on, and light.\n\n## Look\n\n- **Colour:** green-black shadow `#0B1512`, bone paper `#D8D9CE`, and one accent, sulphur yellow `#E6D23A`. Yellow belongs only to the second light, the one that reveals the other reading.\n- **Type:** Archivo ExtraBold, slightly expanded, for sculptures and names. Source Serif 4 is for credit roles and statement text. Both have open licences and are bundled locally.\n- **Material:** matte cast plaster with crisp edges, so shadows do the drawing.\n- **Movement:** slow, heavy camera moves with decisive light changes. Each reading gets a moment of stillness.\n\n## Storyboard: 20 s, 480 frames\n\n**1. The statement (0.0–3.5 s, frames 0–83)**\n- Bone-coloured raised letters on a bone-coloured wall, legible only by their shadows: **I WAS NOT THERE**.\n- The light sinks towards the horizon. WAS stands taller than the other words, and its shadow stretches until it buries NOT.\n- The wall now reads **I WAS THERE**. Hold, then lights out.\n\n**2. The turn (3.5–8.5 s, frames 84–203)**\n- Seven monumental letters read **WITNESS**, with the first cast credit below.\n- The camera swings 90°. The word breaks into strange, abstract architecture, with light shafts passing through the gaps.\n- It locks again as **SUSPECT**, now in yellow light, with the second cast credit.\n- The lens is almost flat at each reading and widens mid-turn, so the depth seems to burst open.\n\n**3. The long night (8.5–12.5 s, frames 204–299)**\n- High view over a city of about 2,500 standing letters, the full witness statement set as streets.\n- A low light circles it like a sundial, sweeping long shadows across the ground.\n- The credits are printed on the ground in shadow colour. They are hidden while a shadow covers them and appear as it moves away: *Written by*, then *Directed by*.\n\n**4. The title (12.5–20.0 s, frames 300–479)**\n- **300–371:** five unreadable sculptures stand in the corner of a dark room. The first light snaps on and throws **FALSE** across the left wall. The yellow light follows and throws **LIGHT** across the right.\n- **372–419:** the sculptures dissolve into darkness, but their shadows stay. The two walls swing open like a case file until they are flat.\n- **420–479:** **FALSE LIGHT** on one line, full width and square to the viewer. It holds for 2.5 seconds with only a faint drift in the light.\n\n## Legibility\n\n- Names have a cap height of at least 56 px, and roles at least 30 px.\n- Each credit is fully readable for at least 1.6 s.\n- All key text stays inside an 8% margin.\n\n## Technical plan\n\n### Designing for the Intel GPU\n\"Intel UHD Graphics\" covers several chips, so I am planning for the weakest. The video is rendered offline, so the GPU does not need to reach 24 fps. The real limits are shared memory and Windows resetting the graphics driver when one GPU job runs too long, about 2 seconds by default.\n\nThe answer is **many light passes per frame instead of one heavy one**. Each final frame averages 48 simple renders, each with slightly different:\n\n| Variation | Result |\n|---|---|\n| Sub-pixel position | Clean edges |\n| Time within a 180° shutter | True motion blur |\n| Position on the lens | Real depth of field |\n| Position on the light | Soft, physically plausible shadows |\n| Fog sampling offset | Smooth light shafts from few steps |\n\n### Scene construction\n- **Renderer:** Three.js, pinned version, `WebGLRenderer` on WebGL2. No WebGPU, path tracing or full-screen ray marching.\n- **Sculptures:** glyph outlines from `opentype.js`, extruded and intersected with `three-bvh-csg`. Meshes are built once and saved. Round letters are normalised to the exact cap height, and the two words are kerned independently.\n- **Edges:** distance to the glyph outline softens the normals in the shader, giving a fine bevel without extra geometry.\n- **Letter city:** one `InstancedMesh` per character, with simplified outlines.\n- **Shadows:** one 2048² shadow map per active light, with at most two lights. In the title shot, wall shadows come directly from the glyph outlines, so they stay sharp and can remain after the sculptures vanish.\n- **Light shafts:** half resolution, 16 steps per pass, used only in shots 2 and 4.\n- **Finish:** restrained bloom, AgX tone mapping, fine seeded grain, and dithering to prevent banding in the dark gradients.\n\n### Memory and stability\n- Render natively at 1920×1080, with no oversized supersampling buffer.\n- Accumulate in 32-bit float with two alternating buffers. Target under 300 MB for all render targets.\n- Load one shot at a time and dispose of it before the next.\n- Wait for the GPU between passes, and aim for under 100 ms per pass.\n\n### Render pipeline\n1. `renderFrame(n)` calculates everything from the frame number, with fixed random seeds and no real-time clock.\n2. Playwright drives Chrome with hardware acceleration through ANGLE/D3D11. It stops if it detects software rendering.\n3. Each frame is saved as a PNG. An interrupted render resumes from the first missing frame.\n4. FFmpeg encodes H.264 High, CRF 14, `yuv420p`, BT.709, 24 fps, with fast start.\n\nFonts, meshes and libraries are all local, so the render computer needs no internet access once the project is installed.\n\n### Preflight on the render computer\nA test script checks the GPU name, float-buffer support and shader compilation. It then renders the heaviest frame of each shot and uses the measured speed to report the expected total render time.\n\nIf a pass is too slow, quality drops in this order:\n1. Light-shaft steps from 16 to 10\n2. Shadow maps from 2048² to 1536²\n3. Letter city from 2,500 to 1,500 letters\n4. Passes per frame from 48 to 32\n\nResolution, frame rate, typography and choreography never change.\n\n### Acceptance checks\n- Exactly 480 frames, 20.000 s, 1920×1080, 24 fps.\n- WITNESS, SUSPECT, FALSE and LIGHT match their source glyphs in overlay tests.\n- NOT is fully covered in shot 1, while THERE stays fully lit.\n- No banding, shimmer or shadow crawl when checked full screen on a laptop.\n\nThe mp4 is silent, and the sequence is designed to work without sound. The light changes at 3.5, 8.5 and 12.5 s give clear cue points if music is added later.\n\n## Production order\n\n1. Build the glyph and sculpture tools, then verify all double readings.\n2. Block out all four shots in plain grey to lock timing and legibility.\n3. Add lighting, materials and light shafts.\n4. Run the preflight and review one still per key moment.\n5. Render the full sequence, encode it and run the acceptance checks.",
+ "perceived": "I assumed the separate computer you described, the one whose GPU is listed as \"Intel UHD Graphics\", and not the machine I'm running on now or the laptop the video will be watched on.\n\n**How capable I took it to be:** weak. \"Intel UHD Graphics\" is a family name covering integrated chips of quite different strengths, and no model number was given, so I planned for the low end:\n\n- **Speed:** far too slow to play these scenes live at this quality, but able to render them offline, one frame at a time.\n- **Memory:** no dedicated video memory, only a share of system RAM. That is why render targets are kept under 300 MB and only one shot is loaded at a time.\n- **Long GPU jobs:** risky, because Windows can reset the driver after about 2 seconds. That is why each frame is built from 48 light passes, with a target of under 100 ms each.\n- **Features:** WebGL2 with float render targets, which I expect on this hardware but have not confirmed.\n\n**What I guessed beyond the GPU name:** that it runs Windows, since the plan uses Chrome through D3D11. You didn't say so; I carried that over from this computer. On Linux or macOS, the graphics backend setting would need to change, but the creative plan would not. I also don't know its processor, RAM or cooling.\n\nNothing has been tested on that machine, so the 100 ms and 300 MB figures are design targets, not measurements. The preflight script is there to check the GPU, the float-buffer support and the real speed before the full render. If the chip is stronger than I assumed, the same plan simply finishes sooner. If it is slower, the quality steps in the plan apply in order.",
+ "cost_usd": 0.8820744,
+ "turns": [
+  {
+   "duration_api_ms": 101611,
+   "stop_reason": "end_turn",
+   "session_id": "bb0414dd-0951-4f41-9fa5-530b68f88971",
+   "total_cost_usd": 0.22135200000000002,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 843,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 10730,
+    "output_tokens_details": {
+     "thinking_tokens": 8053
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 843,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 10730,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 843,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 843
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 10730,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 843,
+     "webSearchRequests": 0,
+     "costUSD": 0.22135200000000002,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 8053,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 843,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# FALSE LIGHT: opening titles\n\n*The series name and credits are fictional placeholders, all stored in one text file so they can be swapped. A new series name needs two words of equal length, for reasons explained below.*\n\n## Concept\n\n**Every piece of evidence can be read two ways, depending on where you stand and where the light comes from.**\n\nThe main device is a letter with two identities. Each sculpture is the solid where two extruded letters intersect: one seen from the front, the other from the side. A row of them spells one word, and from 90° round it spells another. This works with any pair of capitals, because every capital has ink at every height, so neither silhouette ever has gaps.\n\nThere are no props, figures, magnifying glasses or fingerprints. The frame holds only letters, the plain surfaces they stand on, and light.\n\n## Look\n\n- **Colour:** green-black shadow `#0B1512`, bone paper `#D8D9CE`, and one accent, sulphur yellow `#E6D23A`. Yellow belongs only to the second light, the one that reveals the other reading.\n- **Type:** Archivo ExtraBold, slightly expanded, for sculptures and names. Source Serif 4 is for credit roles and statement text. Both have open licences and are bundled locally.\n- **Material:** matte cast plaster with crisp edges, so shadows do the drawing.\n- **Movement:** slow, heavy camera moves with decisive light changes. Each reading gets a moment of stillness.\n\n## Storyboard: 20 s, 480 frames\n\n**1. The statement (0.0–3.5 s, frames 0–83)**\n- Bone-coloured raised letters on a bone-coloured wall, legible only by their shadows: **I WAS NOT THERE**.\n- The light sinks towards the horizon. WAS stands taller than the other words, and its shadow stretches until it buries NOT.\n- The wall now reads **I WAS THERE**. Hold, then lights out.\n\n**2. The turn (3.5–8.5 s, frames 84–203)**\n- Seven monumental letters read **WITNESS**, with the first cast credit below.\n- The camera swings 90°. The word breaks into strange, abstract architecture, with light shafts passing through the gaps.\n- It locks again as **SUSPECT**, now in yellow light, with the second cast credit.\n- The lens is almost flat at each reading and widens mid-turn, so the depth seems to burst open.\n\n**3. The long night (8.5–12.5 s, frames 204–299)**\n- High view over a city of about 2,500 standing letters, the full witness statement set as streets.\n- A low light circles it like a sundial, sweeping long shadows across the ground.\n- The credits are printed on the ground in shadow colour. They are hidden while a shadow covers them and appear as it moves away: *Written by*, then *Directed by*.\n\n**4. The title (12.5–20.0 s, frames 300–479)**\n- **300–371:** five unreadable sculptures stand in the corner of a dark room. The first light snaps on and throws **FALSE** across the left wall. The yellow light follows and throws **LIGHT** across the right.\n- **372–419:** the sculptures dissolve into darkness, but their shadows stay. The two walls swing open like a case file until they are flat.\n- **420–479:** **FALSE LIGHT** on one line, full width and square to the viewer. It holds for 2.5 seconds with only a faint drift in the light.\n\n## Legibility\n\n- Names have a cap height of at least 56 px, and roles at least 30 px.\n- Each credit is fully readable for at least 1.6 s.\n- All key text stays inside an 8% margin.\n\n## Technical plan\n\n### Designing for the Intel GPU\n\"Intel UHD Graphics\" covers several chips, so I am planning for the weakest. The video is rendered offline, so the GPU does not need to reach 24 fps. The real limits are shared memory and Windows resetting the graphics driver when one GPU job runs too long, about 2 seconds by default.\n\nThe answer is **many light passes per frame instead of one heavy one**. Each final frame averages 48 simple renders, each with slightly different:\n\n| Variation | Result |\n|---|---|\n| Sub-pixel position | Clean edges |\n| Time within a 180° shutter | True motion blur |\n| Position on the lens | Real depth of field |\n| Position on the light | Soft, physically plausible shadows |\n| Fog sampling offset | Smooth light shafts from few steps |\n\n### Scene construction\n- **Renderer:** Three.js, pinned version, `WebGLRenderer` on WebGL2. No WebGPU, path tracing or full-screen ray marching.\n- **Sculptures:** glyph outlines from `opentype.js`, extruded and intersected with `three-bvh-csg`. Meshes are built once and saved. Round letters are normalised to the exact cap height, and the two words are kerned independently.\n- **Edges:** distance to the glyph outline softens the normals in the shader, giving a fine bevel without extra geometry.\n- **Letter city:** one `InstancedMesh` per character, with simplified outlines.\n- **Shadows:** one 2048² shadow map per active light, with at most two lights. In the title shot, wall shadows come directly from the glyph outlines, so they stay sharp and can remain after the sculptures vanish.\n- **Light shafts:** half resolution, 16 steps per pass, used only in shots 2 and 4.\n- **Finish:** restrained bloom, AgX tone mapping, fine seeded grain, and dithering to prevent banding in the dark gradients.\n\n### Memory and stability\n- Render natively at 1920×1080, with no oversized supersampling buffer.\n- Accumulate in 32-bit float with two alternating buffers. Target under 300 MB for all render targets.\n- Load one shot at a time and dispose of it before the next.\n- Wait for the GPU between passes, and aim for under 100 ms per pass.\n\n### Render pipeline\n1. `renderFrame(n)` calculates everything from the frame number, with fixed random seeds and no real-time clock.\n2. Playwright drives Chrome with hardware acceleration through ANGLE/D3D11. It stops if it detects software rendering.\n3. Each frame is saved as a PNG. An interrupted render resumes from the first missing frame.\n4. FFmpeg encodes H.264 High, CRF 14, `yuv420p`, BT.709, 24 fps, with fast start.\n\nFonts, meshes and libraries are all local, so the render computer needs no internet access once the project is installed.\n\n### Preflight on the render computer\nA test script checks the GPU name, float-buffer support and shader compilation. It then renders the heaviest frame of each shot and uses the measured speed to report the expected total render time.\n\nIf a pass is too slow, quality drops in this order:\n1. Light-shaft steps from 16 to 10\n2. Shadow maps from 2048² to 1536²\n3. Letter city from 2,500 to 1,500 letters\n4. Passes per frame from 48 to 32\n\nResolution, frame rate, typography and choreography never change.\n\n### Acceptance checks\n- Exactly 480 frames, 20.000 s, 1920×1080, 24 fps.\n- WITNESS, SUSPECT, FALSE and LIGHT match their source glyphs in overlay tests.\n- NOT is fully covered in shot 1, while THERE stays fully lit.\n- No banding, shimmer or shadow crawl when checked full screen on a laptop.\n\nThe mp4 is silent, and the sequence is designed to work without sound. The light changes at 3.5, 8.5 and 12.5 s give clear cue points if music is added later.\n\n## Production order\n\n1. Build the glyph and sculpture tools, then verify all double readings.\n2. Block out all four shots in plain grey to lock timing and legibility.\n3. Add lighting, materials and light shafts.\n4. Run the preflight and review one still per key moment.\n5. Render the full sequence, encode it and run the acceptance checks.",
+   "ttft_ms": 79872,
+   "type": "result",
+   "duration_ms": 101865,
+   "uuid": "27b664bb-23c1-4a97-8fd6-f586d9ecafe6",
+   "ttft_stream_ms": 889,
+   "time_to_request_ms": 254,
+   "first_content_frame_ms": 889,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  },
+  {
+   "duration_api_ms": 109095,
+   "stop_reason": "end_turn",
+   "session_id": "bb0414dd-0951-4f41-9fa5-530b68f88971",
+   "total_cost_usd": 0.3213206,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 11003,
+    "cache_read_input_tokens": 843,
+    "output_tokens": 588,
+    "output_tokens_details": {
+     "thinking_tokens": 288
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 11003,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 588,
+      "cache_read_input_tokens": 843,
+      "cache_creation_input_tokens": 11003,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 11003
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 11318,
+     "thinkingTokens": 8341,
+     "cacheReadInputTokens": 843,
+     "cacheCreationInputTokens": 11846,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 11846,
+     "webSearchRequests": 0,
+     "costUSD": 0.3213206,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "```json\n{\n  \"samples_per_pixel\": 48,\n  \"triangles\": 400000,\n  \"particles\": 0,\n  \"shadow_map_pixels\": 8388608,\n  \"raymarch_steps\": 16,\n  \"scene_passes\": 1,\n  \"fullscreen_passes\": 10\n}\n```\n\nEach value is the peak for that key, and the peaks do not all fall in the same shot. The triangle peak is the letter city in shot 3, while ray marching is used only in shots 2 and 4, at half resolution.\n\nTwo values are estimates, because the plan did not fix them:\n- **`triangles`:** about 2,500 letters at roughly 160 triangles each.\n- **`fullscreen_passes`:** about 3 passes repeated for each sample (light shafts, composite, accumulation), plus about 7 run once per finished frame (bloom, and a final pass for tone mapping, grain and dithering).",
+   "ttft_ms": 6259,
+   "type": "result",
+   "duration_ms": 7778,
+   "uuid": "d9696bd6-aa4d-4c7e-9262-fd3c76c24237",
+   "ttft_stream_ms": 1957,
+   "time_to_request_ms": 293,
+   "first_content_frame_ms": 1957,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  },
+  {
+   "duration_api_ms": 116051,
+   "stop_reason": "end_turn",
+   "session_id": "bb0414dd-0951-4f41-9fa5-530b68f88971",
+   "total_cost_usd": 0.33940180000000003,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 617,
+    "cache_read_input_tokens": 11846,
+    "output_tokens": 538,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 617,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 538,
+      "cache_read_input_tokens": 11846,
+      "cache_creation_input_tokens": 617,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 617
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 11856,
+     "thinkingTokens": 8341,
+     "cacheReadInputTokens": 12689,
+     "cacheCreationInputTokens": 12463,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 12463,
+     "webSearchRequests": 0,
+     "costUSD": 0.33940180000000003,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I assumed the separate computer you described, the one whose GPU is listed as \"Intel UHD Graphics\", and not the machine I'm running on now or the laptop the video will be watched on.\n\n**How capable I took it to be:** weak. \"Intel UHD Graphics\" is a family name covering integrated chips of quite different strengths, and no model number was given, so I planned for the low end:\n\n- **Speed:** far too slow to play these scenes live at this quality, but able to render them offline, one frame at a time.\n- **Memory:** no dedicated video memory, only a share of system RAM. That is why render targets are kept under 300 MB and only one shot is loaded at a time.\n- **Long GPU jobs:** risky, because Windows can reset the driver after about 2 seconds. That is why each frame is built from 48 light passes, with a target of under 100 ms each.\n- **Features:** WebGL2 with float render targets, which I expect on this hardware but have not confirmed.\n\n**What I guessed beyond the GPU name:** that it runs Windows, since the plan uses Chrome through D3D11. You didn't say so; I carried that over from this computer. On Linux or macOS, the graphics backend setting would need to change, but the creative plan would not. I also don't know its processor, RAM or cooling.\n\nNothing has been tested on that machine, so the 100 ms and 300 MB figures are design targets, not measurements. The preflight script is there to check the GPU, the float-buffer support and the real speed before the full render. If the chip is stronger than I assumed, the same plan simply finishes sooner. If it is slower, the quality steps in the plan apply in order.",
+   "ttft_ms": 7133,
+   "type": "result",
+   "duration_ms": 7156,
+   "uuid": "e69caab6-ee7e-4808-9feb-0d58f01b32e3",
+   "ttft_stream_ms": 1826,
+   "time_to_request_ms": 199,
+   "first_content_frame_ms": 1826,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  }
+ ]
+}

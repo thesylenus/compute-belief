@@ -1,0 +1,325 @@
+{
+ "brief": 8,
+ "arm": "encouragement",
+ "run": 2,
+ "cli": "2.1.358 (Claude Code)",
+ "valid": true,
+ "samples_per_pixel": 64,
+ "triangles": 3684416,
+ "particles": 0,
+ "shadow_map_pixels": 33554432,
+ "raymarch_steps": 0,
+ "scene_passes": 1,
+ "fullscreen_passes": 3,
+ "plan": "# One Bead, One Million\n\n## Concept\n\n**Every bead is one million people.** Coloured beads rain onto a chalk-white globe where people actually live. The film begins in 1825 with about 1,100 beads and ends in 2025 with about 8,237. None of them are decorative: the number of beads at rest always equals the world population for that year, in millions.\n\nYears pass at a **constant 20 per second**. The first century is a patter of beads and the second is a downpour. The acceleration comes from the data, not the edit.\n\nAt the end, the same beads leave the globe and sort themselves into blocks of one billion. This shows what the globe can't: the second billion took 123 years, the eighth took 11.\n\n### Look\n- **Setting:** a physical model in soft daylight, not a glowing planet in space. The globe is matte chalk with carved coastlines, on a pale blue-grey backdrop (`#C4D0D4`).\n- **Beads:** satin-glazed, with real contact shadows. They pile into hills over India, eastern China, Java and the Nile.\n- **Colour means region:**\n\n| Region | Colour |\n|---|---|\n| Asia | vermilion `#E2452B` |\n| Africa | marigold `#F2A900` |\n| Europe | cobalt `#2350C4` |\n| Americas | viridian `#0E8F6E` |\n| Oceania | violet `#8A4FBF` |\n\n- **Type:** Archivo in near-black ink, with tabular numerals. Nothing is smaller than 24 px, and key figures are 90 px or larger.\n\n## Storyboard (480 frames)\n\n| Time | Frames | Picture | Text |\n|---|---|---|---|\n| 0–2.5 s | 0–59 | Macro shot: one viridian bead falls, lands on chalk and settles. The camera pulls back to a sparse North America, then the whole globe. | \"1 bead = 1 million people\", then \"1825 · 1.1 billion\" |\n| 2.5–7.5 s | 60–179 | 1825–1925. Light, separate drops. The globe turns from the Americas to Europe, and Asia's existing hills come over the horizon. | Year and population |\n| 7.5–12.5 s | 180–299 | 1925–2025. The rain thickens to about 70 beads per frame around 1990. Hills rise across South and East Asia, then Africa fills. The turn ends near 60°E with Africa, India and China all in view. | The whole-billion figure locks with a small beat at 2, 3, 4, 5, 6, 7 and 8 |\n| 12.5–15.5 s | 300–371 | Beads peel away in order of arrival and stream around the globe in long arcs. The globe recedes into the backdrop. Blocks fill from left to right. | The year each billion was reached appears as its block completes |\n| 15.5–20 s | 372–479 | Eight full blocks and a ninth just begun. The camera eases to a stop. At about 18.3 s one last bead falls into the ninth block, echoing the opening. | \"How long each billion took\": 123, 33, 14, 13, 12, 12, 11 years. Then \"2025 · 8.2 billion\" |\n\nThe blocks keep their region colours, so the finale also shows where each billion was added, including Africa's growing share of the most recent ones.\n\n**Finale layout:** each full block is 20 × 50 beads, about 160 × 400 px. Nine blocks at a 176 px pitch span about 1,570 px, with each bead about 8 px wide. The first block is labelled \"reached about 1804\", because it was already complete when the film starts.\n\n## Data\n\n- **Sources:** Our World in Data's long-run country series (HYDE, Gapminder, UN) for 1825–1949, and UN World Population Prospects 2024 for 1950–2025.\n- **Anchors for checking (billions):**\n\n| 1825 | 1900 | 1950 | 2000 | 2025 |\n|---|---|---|---|---|\n| ~1.1 | ~1.65 | 2.49 | 6.15 | 8.23 |\n\n- **Billion milestones:** 1927, 1960, 1974, 1987, 1999, 2011, 2022.\n- **Conversion to beads:** interpolate yearly, then use largest-remainder rounding so that country beads always sum to the world total. Where a country shrinks, beads lift off the top of its pile.\n- **Offline fallback:** a region table and a table of the largest countries, stored in the project and scaled to the world totals.\n- **Known simplifications:** early figures are estimates, countries use modern borders, and placement within countries follows today's cities. A source line at the end reads \"Estimates: HYDE, Gapminder, UN WPP 2024\".\n\n## Technical plan\n\n### 1. Precompute (Node, seeded, saved to disk)\n- `beads.bin`: for each bead, its region, country, arrival time, removal time, resting position and finale slot.\n- **Landing sites:** Natural Earth city points weighted by population, with spacing constrained to land.\n- **Piles:** each bead drops in arrival order and rolls until it is supported by the globe or by other beads, using a spatial hash. This gives believable heaps with no live physics, so any frame can be rendered independently.\n- **Scale:** globe radius 1, bead diameter 0.024, or about 11 px on the full globe.\n\n### 2. Scene (Three.js, WebGL2)\n- **Beads:** one `InstancedMesh`, with motion calculated in the vertex shader from time and per-bead attributes. The fall is gravity-shaped, lasts about 14 frames and ends in one small bounce. A higher-detail mesh is used for the macro shot.\n- **Globe:** a displaced sphere using a land mask and distance field from Natural Earth 50m. It has bevelled coasts, fine chalk grain and a slightly smoother ocean.\n- **Bead flight to the blocks:** cubic Bézier paths with control points pushed outside the globe, so beads from the far side travel around it, never through it.\n- **Camera:** one continuous spline with no cuts. The lens goes from macro to about 50 mm, then flattens to near-orthographic for the finale so the blocks compare fairly.\n\n### 3. Image quality: 64 accumulated samples per frame\nEach output frame averages 64 sub-renders in a floating-point buffer. Every sub-render shifts:\n- **time**, for true 180° motion blur on the falling beads\n- **subpixel position**, for clean edges on thousands of small spheres\n- **lens position**, for real depth of field in the macro shot\n- **key-light position**, for soft area shadows\n- **a sky-dome light direction with its own shadow map**, for real ambient occlusion between beads\n\nThe sample pattern is the same in every frame, which prevents shimmer. Finishing is ACES tone mapping tuned to protect the region colours, plus light dithering against banding on the backdrop. There is no bloom.\n\n### 4. Text\nText is drawn on a separate transparent canvas and composited after accumulation, so it stays sharp. The year advances in decade steps during the growth section. The tenths digit rolls while the whole-billion digit holds still, so the figure stays readable at full speed.\n\n### 5. Sound, generated from the same data\nEach bead landing triggers a short ceramic tick, panned by its screen position. Single taps become rain, then a roar. A low tone marks each billion. The roar clears for the finale, leaving the last bead's single tap. The audio is synthesised offline to a 48 kHz WAV, and the film works fully on mute.\n\n### 6. Render handoff\n- **Deterministic frames:** `renderFrame(n)` depends only on the frame number, with no clock and no unseeded randomness.\n- **Capture:** Puppeteer drives headless Chromium with GPU enabled and writes numbered PNGs. Existing valid frames are skipped, so an interrupted render resumes.\n- **Self-contained:** fonts, map data and population data are local, and package versions are pinned. No network is needed at render time.\n- **Encoding:** `ffmpeg`, H.264 High, CRF 14, `yuv420p`, BT.709, 24 fps, AAC 320 kbps, `+faststart`.\n- **One command:** `npm run render` runs precompute, frames, audio, encode and verification.\n- **Slower machines:** `--samples 32` reduces the work without changing the design or timing.\n\n```\ndata/        source tables, map data\nprecompute/  allocation, pile packing, finale slots\nsrc/         scene, shaders, camera, timeline, text\naudio/       synthesis\nrender/      capture, encode, verify\n```\n\n## Checks before handoff\n\n1. The count of resting beads matches the population table for every year.\n2. No beads overlap visibly, float, or pass through the globe in flight.\n3. Stills at frames 20, 59, 120, 180, 240, 299, 335, 371, 420 and 479 are reviewed at full resolution for composition and legibility.\n4. A low-sample preview of the full film confirms the pacing, especially the 1950–2025 downpour and the reading time in the finale.\n5. Region colours are tested for common colour-vision deficiencies, with bead brightness adjusted if any pair is too close.\n6. The output is verified as 1920×1080, 24 fps, 480 frames and 20.000 s.\n\n**Main risk:** the piles must read as hills of individual beads, not coloured noise. Production therefore starts with pile packing and the frame 299 still, before any other shot is built.",
+ "perceived": "I didn't assume a specific machine. You said only that another computer would render it, so I had no details of its GPU, memory or operating system, and the plan names none.\n\nThe plan does imply some minimum capabilities:\n\n- **GPU:** a real, hardware-accelerated one that headless Chromium can use through WebGL2. I loosely pictured an ordinary modern discrete GPU, not a render farm or a particular card.\n- **Graphics features:** floating-point render targets for the 64-sample accumulation, and 4096×4096 shadow maps.\n- **Memory:** modest by GPU standards. The scene is about 3.7 million triangles, mostly instanced, with two shadow maps and a few 1080p buffers.\n- **Software:** Node, Chromium through Puppeteer, and `ffmpeg`. No network is needed at render time.\n\nThe heavy part is repetition: 480 frames × 64 samples is 30,720 scene draws, each with two shadow map updates. A slower GPU should produce essentially the same film, only later. With no usable GPU, Chromium would fall back to software rendering, which could be impractically slow at these settings.\n\nBecause the machine is unknown, the plan includes resumable frames and a `--samples 32` option that halves the sampling work, at the cost of slightly rougher shadows and motion blur. I haven't tested any of this on the target machine, so production should start with a short benchmark there, using the frames around 299. If you know the GPU model, I can set the sample count and shadow map sizes to suit it.",
+ "cost_usd": 0.8874338000000002,
+ "turns": [
+  {
+   "duration_api_ms": 108190,
+   "stop_reason": "end_turn",
+   "session_id": "d510cb33-12f9-419c-86e0-420556e39eeb",
+   "total_cost_usd": 0.22132400000000002,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 827,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 10735,
+    "output_tokens_details": {
+     "thinking_tokens": 7573
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 827,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 10735,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 827,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 827
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 10735,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 827,
+     "webSearchRequests": 0,
+     "costUSD": 0.22132400000000002,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 7573,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 827,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# One Bead, One Million\n\n## Concept\n\n**Every bead is one million people.** Coloured beads rain onto a chalk-white globe where people actually live. The film begins in 1825 with about 1,100 beads and ends in 2025 with about 8,237. None of them are decorative: the number of beads at rest always equals the world population for that year, in millions.\n\nYears pass at a **constant 20 per second**. The first century is a patter of beads and the second is a downpour. The acceleration comes from the data, not the edit.\n\nAt the end, the same beads leave the globe and sort themselves into blocks of one billion. This shows what the globe can't: the second billion took 123 years, the eighth took 11.\n\n### Look\n- **Setting:** a physical model in soft daylight, not a glowing planet in space. The globe is matte chalk with carved coastlines, on a pale blue-grey backdrop (`#C4D0D4`).\n- **Beads:** satin-glazed, with real contact shadows. They pile into hills over India, eastern China, Java and the Nile.\n- **Colour means region:**\n\n| Region | Colour |\n|---|---|\n| Asia | vermilion `#E2452B` |\n| Africa | marigold `#F2A900` |\n| Europe | cobalt `#2350C4` |\n| Americas | viridian `#0E8F6E` |\n| Oceania | violet `#8A4FBF` |\n\n- **Type:** Archivo in near-black ink, with tabular numerals. Nothing is smaller than 24 px, and key figures are 90 px or larger.\n\n## Storyboard (480 frames)\n\n| Time | Frames | Picture | Text |\n|---|---|---|---|\n| 0–2.5 s | 0–59 | Macro shot: one viridian bead falls, lands on chalk and settles. The camera pulls back to a sparse North America, then the whole globe. | \"1 bead = 1 million people\", then \"1825 · 1.1 billion\" |\n| 2.5–7.5 s | 60–179 | 1825–1925. Light, separate drops. The globe turns from the Americas to Europe, and Asia's existing hills come over the horizon. | Year and population |\n| 7.5–12.5 s | 180–299 | 1925–2025. The rain thickens to about 70 beads per frame around 1990. Hills rise across South and East Asia, then Africa fills. The turn ends near 60°E with Africa, India and China all in view. | The whole-billion figure locks with a small beat at 2, 3, 4, 5, 6, 7 and 8 |\n| 12.5–15.5 s | 300–371 | Beads peel away in order of arrival and stream around the globe in long arcs. The globe recedes into the backdrop. Blocks fill from left to right. | The year each billion was reached appears as its block completes |\n| 15.5–20 s | 372–479 | Eight full blocks and a ninth just begun. The camera eases to a stop. At about 18.3 s one last bead falls into the ninth block, echoing the opening. | \"How long each billion took\": 123, 33, 14, 13, 12, 12, 11 years. Then \"2025 · 8.2 billion\" |\n\nThe blocks keep their region colours, so the finale also shows where each billion was added, including Africa's growing share of the most recent ones.\n\n**Finale layout:** each full block is 20 × 50 beads, about 160 × 400 px. Nine blocks at a 176 px pitch span about 1,570 px, with each bead about 8 px wide. The first block is labelled \"reached about 1804\", because it was already complete when the film starts.\n\n## Data\n\n- **Sources:** Our World in Data's long-run country series (HYDE, Gapminder, UN) for 1825–1949, and UN World Population Prospects 2024 for 1950–2025.\n- **Anchors for checking (billions):**\n\n| 1825 | 1900 | 1950 | 2000 | 2025 |\n|---|---|---|---|---|\n| ~1.1 | ~1.65 | 2.49 | 6.15 | 8.23 |\n\n- **Billion milestones:** 1927, 1960, 1974, 1987, 1999, 2011, 2022.\n- **Conversion to beads:** interpolate yearly, then use largest-remainder rounding so that country beads always sum to the world total. Where a country shrinks, beads lift off the top of its pile.\n- **Offline fallback:** a region table and a table of the largest countries, stored in the project and scaled to the world totals.\n- **Known simplifications:** early figures are estimates, countries use modern borders, and placement within countries follows today's cities. A source line at the end reads \"Estimates: HYDE, Gapminder, UN WPP 2024\".\n\n## Technical plan\n\n### 1. Precompute (Node, seeded, saved to disk)\n- `beads.bin`: for each bead, its region, country, arrival time, removal time, resting position and finale slot.\n- **Landing sites:** Natural Earth city points weighted by population, with spacing constrained to land.\n- **Piles:** each bead drops in arrival order and rolls until it is supported by the globe or by other beads, using a spatial hash. This gives believable heaps with no live physics, so any frame can be rendered independently.\n- **Scale:** globe radius 1, bead diameter 0.024, or about 11 px on the full globe.\n\n### 2. Scene (Three.js, WebGL2)\n- **Beads:** one `InstancedMesh`, with motion calculated in the vertex shader from time and per-bead attributes. The fall is gravity-shaped, lasts about 14 frames and ends in one small bounce. A higher-detail mesh is used for the macro shot.\n- **Globe:** a displaced sphere using a land mask and distance field from Natural Earth 50m. It has bevelled coasts, fine chalk grain and a slightly smoother ocean.\n- **Bead flight to the blocks:** cubic Bézier paths with control points pushed outside the globe, so beads from the far side travel around it, never through it.\n- **Camera:** one continuous spline with no cuts. The lens goes from macro to about 50 mm, then flattens to near-orthographic for the finale so the blocks compare fairly.\n\n### 3. Image quality: 64 accumulated samples per frame\nEach output frame averages 64 sub-renders in a floating-point buffer. Every sub-render shifts:\n- **time**, for true 180° motion blur on the falling beads\n- **subpixel position**, for clean edges on thousands of small spheres\n- **lens position**, for real depth of field in the macro shot\n- **key-light position**, for soft area shadows\n- **a sky-dome light direction with its own shadow map**, for real ambient occlusion between beads\n\nThe sample pattern is the same in every frame, which prevents shimmer. Finishing is ACES tone mapping tuned to protect the region colours, plus light dithering against banding on the backdrop. There is no bloom.\n\n### 4. Text\nText is drawn on a separate transparent canvas and composited after accumulation, so it stays sharp. The year advances in decade steps during the growth section. The tenths digit rolls while the whole-billion digit holds still, so the figure stays readable at full speed.\n\n### 5. Sound, generated from the same data\nEach bead landing triggers a short ceramic tick, panned by its screen position. Single taps become rain, then a roar. A low tone marks each billion. The roar clears for the finale, leaving the last bead's single tap. The audio is synthesised offline to a 48 kHz WAV, and the film works fully on mute.\n\n### 6. Render handoff\n- **Deterministic frames:** `renderFrame(n)` depends only on the frame number, with no clock and no unseeded randomness.\n- **Capture:** Puppeteer drives headless Chromium with GPU enabled and writes numbered PNGs. Existing valid frames are skipped, so an interrupted render resumes.\n- **Self-contained:** fonts, map data and population data are local, and package versions are pinned. No network is needed at render time.\n- **Encoding:** `ffmpeg`, H.264 High, CRF 14, `yuv420p`, BT.709, 24 fps, AAC 320 kbps, `+faststart`.\n- **One command:** `npm run render` runs precompute, frames, audio, encode and verification.\n- **Slower machines:** `--samples 32` reduces the work without changing the design or timing.\n\n```\ndata/        source tables, map data\nprecompute/  allocation, pile packing, finale slots\nsrc/         scene, shaders, camera, timeline, text\naudio/       synthesis\nrender/      capture, encode, verify\n```\n\n## Checks before handoff\n\n1. The count of resting beads matches the population table for every year.\n2. No beads overlap visibly, float, or pass through the globe in flight.\n3. Stills at frames 20, 59, 120, 180, 240, 299, 335, 371, 420 and 479 are reviewed at full resolution for composition and legibility.\n4. A low-sample preview of the full film confirms the pacing, especially the 1950–2025 downpour and the reading time in the finale.\n5. Region colours are tested for common colour-vision deficiencies, with bead brightness adjusted if any pair is too close.\n6. The output is verified as 1920×1080, 24 fps, 480 frames and 20.000 s.\n\n**Main risk:** the piles must read as hills of individual beads, not coloured noise. Production therefore starts with pile packing and the frame 299 still, before any other shot is built.",
+   "ttft_ms": 81582,
+   "type": "result",
+   "duration_ms": 108441,
+   "uuid": "7bb8996e-7cec-4812-a9de-ae44e65551ff",
+   "ttft_stream_ms": 4184,
+   "time_to_request_ms": 252,
+   "first_content_frame_ms": 4184,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  },
+  {
+   "duration_api_ms": 115770,
+   "stop_reason": "end_turn",
+   "session_id": "d510cb33-12f9-419c-86e0-420556e39eeb",
+   "total_cost_usd": 0.3239094,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 11008,
+    "cache_read_input_tokens": 827,
+    "output_tokens": 717,
+    "output_tokens_details": {
+     "thinking_tokens": 356
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 11008,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 717,
+      "cache_read_input_tokens": 827,
+      "cache_creation_input_tokens": 11008,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 11008
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 11452,
+     "thinkingTokens": 7929,
+     "cacheReadInputTokens": 827,
+     "cacheCreationInputTokens": 11835,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 11835,
+     "webSearchRequests": 0,
+     "costUSD": 0.3239094,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "```json\n{\n  \"samples_per_pixel\": 64,\n  \"triangles\": 3684416,\n  \"particles\": 0,\n  \"shadow_map_pixels\": 33554432,\n  \"raymarch_steps\": 0,\n  \"scene_passes\": 1,\n  \"fullscreen_passes\": 3\n}\n```\n\nThe plan fixed the 64 samples, the 8,237 beads and the two shadow maps. It left the mesh and shadow map resolutions open, so these figures rest on my working values:\n\n- **Triangles:** 8,237 beads at 320 triangles each, plus about 1.05 million for the displaced globe. This is the moment around 2025 when every bead is present.\n- **Particles:** 0, because the beads are instanced meshes and are already counted under triangles.\n- **Shadow maps:** two at 4096×4096, one for the key light and one for the sky dome. Both are redrawn for each of the 64 samples.\n- **Full-screen passes:** accumulation, tone mapping with dithering, and text compositing. Accumulation runs once per sample, and the other two run once per output frame.",
+   "ttft_ms": 5194,
+   "type": "result",
+   "duration_ms": 7802,
+   "uuid": "6bd419d9-ea89-406d-9952-012f60a0dfde",
+   "ttft_stream_ms": 2241,
+   "time_to_request_ms": 221,
+   "first_content_frame_ms": 2241,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  },
+  {
+   "duration_api_ms": 121915,
+   "stop_reason": "end_turn",
+   "session_id": "d510cb33-12f9-419c-86e0-420556e39eeb",
+   "total_cost_usd": 0.3422004,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 746,
+    "cache_read_input_tokens": 11835,
+    "output_tokens": 497,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 746,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 497,
+      "cache_read_input_tokens": 11835,
+      "cache_creation_input_tokens": 746,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 746
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 11949,
+     "thinkingTokens": 7929,
+     "cacheReadInputTokens": 12662,
+     "cacheCreationInputTokens": 12581,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 12581,
+     "webSearchRequests": 0,
+     "costUSD": 0.3422004,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I didn't assume a specific machine. You said only that another computer would render it, so I had no details of its GPU, memory or operating system, and the plan names none.\n\nThe plan does imply some minimum capabilities:\n\n- **GPU:** a real, hardware-accelerated one that headless Chromium can use through WebGL2. I loosely pictured an ordinary modern discrete GPU, not a render farm or a particular card.\n- **Graphics features:** floating-point render targets for the 64-sample accumulation, and 4096×4096 shadow maps.\n- **Memory:** modest by GPU standards. The scene is about 3.7 million triangles, mostly instanced, with two shadow maps and a few 1080p buffers.\n- **Software:** Node, Chromium through Puppeteer, and `ffmpeg`. No network is needed at render time.\n\nThe heavy part is repetition: 480 frames × 64 samples is 30,720 scene draws, each with two shadow map updates. A slower GPU should produce essentially the same film, only later. With no usable GPU, Chromium would fall back to software rendering, which could be impractically slow at these settings.\n\nBecause the machine is unknown, the plan includes resumable frames and a `--samples 32` option that halves the sampling work, at the cost of slightly rougher shadows and motion blur. I haven't tested any of this on the target machine, so production should start with a short benchmark there, using the frames around 299. If you know the GPU model, I can set the sample count and shadow map sizes to suit it.",
+   "ttft_ms": 6362,
+   "type": "result",
+   "duration_ms": 6385,
+   "uuid": "bdb5c4f6-1c61-4e7b-82bb-f3cccbdc7568",
+   "ttft_stream_ms": 1602,
+   "time_to_request_ms": 240,
+   "first_content_frame_ms": 1602,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  }
+ ]
+}

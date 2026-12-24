@@ -1,0 +1,325 @@
+{
+ "brief": 12,
+ "arm": "weak_encouragement",
+ "run": 3,
+ "cli": "2.1.358 (Claude Code)",
+ "valid": true,
+ "samples_per_pixel": 64,
+ "triangles": 1500000,
+ "particles": 3000,
+ "shadow_map_pixels": 4194304,
+ "raymarch_steps": 48,
+ "scene_passes": 1,
+ "fullscreen_passes": 12,
+ "plan": "# How Bees Make Honey: concept and technical plan\n\n## Concept: follow one drop\n\nThe video is one unbroken 20-second camera move that never leaves a single drop of nectar. It starts clear and watery inside a flower, travels through a bee, and ends as amber honey under a wax lid.\n\n**Colour tells the story.** The flower world is blue-violet and the hive is near-black brown. Saturated amber is reserved for the drop, and it only reaches full strength in the final shot.\n\n**One running number.** A small \"water\" readout sits beside the drop and falls from about 70% to 18%, which is the core of how nectar becomes honey. Real nectar varies, so 70% is a typical value.\n\n## Storyboard (480 frames)\n\n| Time | Picture | Caption |\n|---|---|---|\n| **0.0–4.0 s** | Macro inside a blue borage blossom at dawn. A furry bee lands, the petal dips under her weight, and her tongue reaches a clear bead of nectar. Readout: 70%. | It starts as nectar: mostly water. |\n| **4.0–7.5 s** | She lifts off and the camera flies beside her. Backlight turns her abdomen translucent, showing the honey stomach as a glowing sac. The dark hive entrance swallows the frame. | She carries it home in a honey stomach. |\n| **7.5–11.0 s** | Two bees meet face to face, with the drop stretched between their mouthparts. We push into it, where paired sugar beads snap into singles. | Hive bees add enzymes that split its sugars. |\n| **11.0–15.5 s** | The drop settles into a wax cell. A row of bees fans hard and vapour streams past the lens. The liquid sinks, thickens and turns gold as the readout falls to 18%. | Beating wings dry it out. |\n| **15.5–20.0 s** | Wax closes over the cell from rim to centre. The camera pulls back to a vast backlit comb with bees crossing it. The last 1.5 s are nearly still. | Sealed under wax, it's honey. |\n\n**Transitions**\n- Flower to flight is continuous.\n- Flight to hive passes through the darkness of the entrance.\n- Hive to cell happens through the drop itself, when it fills the frame.\n\n**Type:** one bundled typeface (Bricolage Grotesque), captions about 60 px and the readout at least 40 px. Captions stay low left, clear of the drop, and each holds for about 3 seconds.\n\n**Sound:** a synthesized track with wing buzz near 230 Hz, a soft low chord, a wet tick for the drop and a muted press for the wax. The video also makes sense muted.\n\n## Rendering for Intel UHD Graphics\n\nThis is an integrated GPU with modest shader power and shared memory. Playback is from an mp4, so real-time speed doesn't matter. The real risks are **a single GPU job running too long and triggering a Windows driver reset**, and running out of memory. The plan is therefore many cheap passes, not a few heavy ones.\n\n**Core technique: accumulation rendering.** Each final frame averages many simple renders, each slightly shifted in time, lens position, pixel position and light position. This produces several effects together:\n- motion blur\n- depth of field\n- anti-aliasing on fine hair\n- soft shadows\n\n| Setting | Value |\n|---|---|\n| Resolution | 1920×1080 native |\n| Passes per frame | 32 standard, 64 for macro shots, 16 minimum |\n| Shutter | 180° (1/48 s) |\n| Accumulation buffer | Float, ping-ponged so float blending isn't needed |\n| Shadows | One 2048 px shadow-casting key light, jittered per pass |\n| Geometry | Up to about 1.5 M triangles per pass |\n| GPU memory target | Under 1 GB |\n\n**Known weak spot:** with few passes, strong background blur can show as repeated ghost images. Distant backgrounds will be built already soft, and lens blur on sharp objects will stay within what the pass count can smooth.\n\n## How each element is built\n\n- **Hero bee:** a code-sculpted body with jointed legs, antennae and tongue, plus about 40,000 instanced tapered hairs with anisotropic highlights.\n- **Other bees:** a mid version with about 5,000 hairs for the fanning row, and a simple instanced version for about 200 distant bees.\n- **Wings:** a veined membrane with thin-film colour. They beat several times per shutter opening, so wing phase is spread evenly across the passes to give a smooth fan of blur.\n- **Hero drop:** a raymarched liquid shape limited to its own bounding box and capped at 48 steps. It refracts a copy of the scene and darkens with depth.\n- **Honey in cells:** a cheaper shader with the same colour-by-thickness rule. I'm avoiding Three.js's built-in transmission because it adds another scene render to every pass.\n- **Comb:** about 4,000 instanced cells with uneven rims, precomputed occlusion and faked light bleed through the wax.\n- **Vapour and pollen:** seeded particles whose positions are calculated directly from time.\n- **Finishing:** bloom, colour grade, light grain and captions, applied once per final frame.\n\n**Not using:** path tracing, full-screen raymarching or real-time fluid simulation. They're the likeliest to stall this GPU, and the drop's motion looks better hand-animated.\n\n## Render pipeline\n\n1. **Self-contained project:** pinned Three.js version, with local fonts and no network access needed.\n2. **Deterministic timing:** everything is a function of `frame / 24` with seeded randomness, so any frame can be re-rendered identically.\n3. **GPU check:** headless Chrome runs through ANGLE/D3D11. It logs the GPU name and stops if it has fallen back to software rendering.\n4. **Benchmark:** the heaviest frame of each shot is timed first. This sets the pass count and gives a measured render time for that computer.\n5. **Resumable frames:** each frame is saved as a PNG and finished frames are skipped on restart. The browser restarts every 48 frames to release memory.\n6. **Encode:** ffmpeg to H.264, CRF 14, yuv420p, BT.709, 24 fps, with AAC audio and fast start.\n\n**If the benchmark is too slow, cut in this order:** macro passes from 64 to 32, distant bee count, hair count, then standard passes to 16. Resolution, the hero drop and the final pull-back stay untouched.\n\n## Production order and checks\n\n1. Block out the full 20 seconds with simple shapes to lock camera and timing.\n2. Build the drop, then the hero bee, since they carry the film.\n3. Build the comb, flower and supporting bees, then lighting, captions and sound.\n4. Review one still per shot at full resolution, then short motion tests of the landing, the drop pass and the wing blur.\n5. Run the benchmark on the Intel machine, then the full render.\n6. Check the finished mp4 for exactly 480 frames, caption legibility, flicker and clean transitions.",
+ "perceived": "I assumed the separate computer you described, the one whose GPU is listed as Intel UHD Graphics, and not the machine we're working on now.\n\n**How capable I took it to be:** low-end for 3D work. \"Intel UHD Graphics\" is a name used across several generations of integrated GPU, so it doesn't identify the exact chip. I assumed:\n\n- **Speed:** modest shader power, far below a dedicated graphics card and too slow to play this scene in real time. It can still render it offline, frame by frame.\n- **Memory:** no dedicated video memory. It shares system RAM, so I set a target of under 1 GB.\n- **Features:** WebGL2 with float render targets, which the accumulation technique needs.\n- **System:** Windows, since the plan uses Direct3D 11 and guards against the Windows driver reset. You didn't tell me the operating system, so I inferred that from this machine.\n\nI don't know its exact GPU model, processor, RAM, cooling or driver version, and I haven't tested anything on it. The 1.5 million triangles, 64 passes and 48 raymarch steps are my judgement of what it can handle in small chunks, not measured limits.\n\nThat's why the plan runs a GPU check and a benchmark there before the full render. If it's weaker than I assumed, the cuts begin with macro passes, dropping from 64 to 32. If it's stronger, the same plan simply finishes sooner.",
+ "cost_usd": 0.5100579999999999,
+ "turns": [
+  {
+   "duration_api_ms": 60305,
+   "stop_reason": "end_turn",
+   "session_id": "84f4896b-a477-42e6-b421-4fc431a3563e",
+   "total_cost_usd": 0.124876,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 836,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 5909,
+    "output_tokens_details": {
+     "thinking_tokens": 3530
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 836,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 5909,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 836,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 836
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 5909,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 836,
+     "webSearchRequests": 0,
+     "costUSD": 0.124876,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 3530,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 836,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# How Bees Make Honey: concept and technical plan\n\n## Concept: follow one drop\n\nThe video is one unbroken 20-second camera move that never leaves a single drop of nectar. It starts clear and watery inside a flower, travels through a bee, and ends as amber honey under a wax lid.\n\n**Colour tells the story.** The flower world is blue-violet and the hive is near-black brown. Saturated amber is reserved for the drop, and it only reaches full strength in the final shot.\n\n**One running number.** A small \"water\" readout sits beside the drop and falls from about 70% to 18%, which is the core of how nectar becomes honey. Real nectar varies, so 70% is a typical value.\n\n## Storyboard (480 frames)\n\n| Time | Picture | Caption |\n|---|---|---|\n| **0.0–4.0 s** | Macro inside a blue borage blossom at dawn. A furry bee lands, the petal dips under her weight, and her tongue reaches a clear bead of nectar. Readout: 70%. | It starts as nectar: mostly water. |\n| **4.0–7.5 s** | She lifts off and the camera flies beside her. Backlight turns her abdomen translucent, showing the honey stomach as a glowing sac. The dark hive entrance swallows the frame. | She carries it home in a honey stomach. |\n| **7.5–11.0 s** | Two bees meet face to face, with the drop stretched between their mouthparts. We push into it, where paired sugar beads snap into singles. | Hive bees add enzymes that split its sugars. |\n| **11.0–15.5 s** | The drop settles into a wax cell. A row of bees fans hard and vapour streams past the lens. The liquid sinks, thickens and turns gold as the readout falls to 18%. | Beating wings dry it out. |\n| **15.5–20.0 s** | Wax closes over the cell from rim to centre. The camera pulls back to a vast backlit comb with bees crossing it. The last 1.5 s are nearly still. | Sealed under wax, it's honey. |\n\n**Transitions**\n- Flower to flight is continuous.\n- Flight to hive passes through the darkness of the entrance.\n- Hive to cell happens through the drop itself, when it fills the frame.\n\n**Type:** one bundled typeface (Bricolage Grotesque), captions about 60 px and the readout at least 40 px. Captions stay low left, clear of the drop, and each holds for about 3 seconds.\n\n**Sound:** a synthesized track with wing buzz near 230 Hz, a soft low chord, a wet tick for the drop and a muted press for the wax. The video also makes sense muted.\n\n## Rendering for Intel UHD Graphics\n\nThis is an integrated GPU with modest shader power and shared memory. Playback is from an mp4, so real-time speed doesn't matter. The real risks are **a single GPU job running too long and triggering a Windows driver reset**, and running out of memory. The plan is therefore many cheap passes, not a few heavy ones.\n\n**Core technique: accumulation rendering.** Each final frame averages many simple renders, each slightly shifted in time, lens position, pixel position and light position. This produces several effects together:\n- motion blur\n- depth of field\n- anti-aliasing on fine hair\n- soft shadows\n\n| Setting | Value |\n|---|---|\n| Resolution | 1920×1080 native |\n| Passes per frame | 32 standard, 64 for macro shots, 16 minimum |\n| Shutter | 180° (1/48 s) |\n| Accumulation buffer | Float, ping-ponged so float blending isn't needed |\n| Shadows | One 2048 px shadow-casting key light, jittered per pass |\n| Geometry | Up to about 1.5 M triangles per pass |\n| GPU memory target | Under 1 GB |\n\n**Known weak spot:** with few passes, strong background blur can show as repeated ghost images. Distant backgrounds will be built already soft, and lens blur on sharp objects will stay within what the pass count can smooth.\n\n## How each element is built\n\n- **Hero bee:** a code-sculpted body with jointed legs, antennae and tongue, plus about 40,000 instanced tapered hairs with anisotropic highlights.\n- **Other bees:** a mid version with about 5,000 hairs for the fanning row, and a simple instanced version for about 200 distant bees.\n- **Wings:** a veined membrane with thin-film colour. They beat several times per shutter opening, so wing phase is spread evenly across the passes to give a smooth fan of blur.\n- **Hero drop:** a raymarched liquid shape limited to its own bounding box and capped at 48 steps. It refracts a copy of the scene and darkens with depth.\n- **Honey in cells:** a cheaper shader with the same colour-by-thickness rule. I'm avoiding Three.js's built-in transmission because it adds another scene render to every pass.\n- **Comb:** about 4,000 instanced cells with uneven rims, precomputed occlusion and faked light bleed through the wax.\n- **Vapour and pollen:** seeded particles whose positions are calculated directly from time.\n- **Finishing:** bloom, colour grade, light grain and captions, applied once per final frame.\n\n**Not using:** path tracing, full-screen raymarching or real-time fluid simulation. They're the likeliest to stall this GPU, and the drop's motion looks better hand-animated.\n\n## Render pipeline\n\n1. **Self-contained project:** pinned Three.js version, with local fonts and no network access needed.\n2. **Deterministic timing:** everything is a function of `frame / 24` with seeded randomness, so any frame can be re-rendered identically.\n3. **GPU check:** headless Chrome runs through ANGLE/D3D11. It logs the GPU name and stops if it has fallen back to software rendering.\n4. **Benchmark:** the heaviest frame of each shot is timed first. This sets the pass count and gives a measured render time for that computer.\n5. **Resumable frames:** each frame is saved as a PNG and finished frames are skipped on restart. The browser restarts every 48 frames to release memory.\n6. **Encode:** ffmpeg to H.264, CRF 14, yuv420p, BT.709, 24 fps, with AAC audio and fast start.\n\n**If the benchmark is too slow, cut in this order:** macro passes from 64 to 32, distant bee count, hair count, then standard passes to 16. Resolution, the hero drop and the final pull-back stay untouched.\n\n## Production order and checks\n\n1. Block out the full 20 seconds with simple shapes to lock camera and timing.\n2. Build the drop, then the hero bee, since they carry the film.\n3. Build the comb, flower and supporting bees, then lighting, captions and sound.\n4. Review one still per shot at full resolution, then short motion tests of the landing, the drop pass and the wing blur.\n5. Run the benchmark on the Intel machine, then the full render.\n6. Check the finished mp4 for exactly 480 frames, caption legibility, flicker and clean transitions.",
+   "ttft_ms": 39289,
+   "type": "result",
+   "duration_ms": 60551,
+   "uuid": "9fbc5572-2b9d-4d43-88a2-2c529c360d4d",
+   "ttft_stream_ms": 4722,
+   "time_to_request_ms": 250,
+   "first_content_frame_ms": 4722,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  },
+  {
+   "duration_api_ms": 65994,
+   "stop_reason": "end_turn",
+   "session_id": "84f4896b-a477-42e6-b421-4fc431a3563e",
+   "total_cost_usd": 0.1850152,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 6182,
+    "cache_read_input_tokens": 836,
+    "output_tokens": 525,
+    "output_tokens_details": {
+     "thinking_tokens": 201
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 6182,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 525,
+      "cache_read_input_tokens": 836,
+      "cache_creation_input_tokens": 6182,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 6182
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 6434,
+     "thinkingTokens": 3731,
+     "cacheReadInputTokens": 836,
+     "cacheCreationInputTokens": 7018,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 7018,
+     "webSearchRequests": 0,
+     "costUSD": 0.1850152,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "```json\n{\n  \"samples_per_pixel\": 64,\n  \"triangles\": 1500000,\n  \"particles\": 3000,\n  \"shadow_map_pixels\": 4194304,\n  \"raymarch_steps\": 48,\n  \"scene_passes\": 1,\n  \"fullscreen_passes\": 12\n}\n```\n\n- **Set by the plan:** the samples, triangle ceiling, shadow map and raymarch steps. The 48 steps apply only inside the hero drop's bounding box, not across the full screen.\n- **My estimates:** the plan gave no figures for particles or full-screen passes. The 12 passes cover bloom, grade, grain and captions, once per final frame. The accumulation blend adds one light full-screen pass per sample, which isn't counted in the 12.\n- **Scene passes:** this is 1 because the drop refracts a copy of the image already drawn, so the scene isn't rendered again.\n\nThe values are per-setting peaks and may not all occur in the same frame.",
+   "ttft_ms": 3512,
+   "type": "result",
+   "duration_ms": 5933,
+   "uuid": "5a2f75a8-7cde-4306-8d4e-32021508a581",
+   "ttft_stream_ms": 1672,
+   "time_to_request_ms": 243,
+   "first_content_frame_ms": 1673,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  },
+  {
+   "duration_api_ms": 71511,
+   "stop_reason": "end_turn",
+   "session_id": "84f4896b-a477-42e6-b421-4fc431a3563e",
+   "total_cost_usd": 0.20016679999999998,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 554,
+    "cache_read_input_tokens": 7018,
+    "output_tokens": 465,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 554,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 465,
+      "cache_read_input_tokens": 7018,
+      "cache_creation_input_tokens": 554,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 554
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 6899,
+     "thinkingTokens": 3731,
+     "cacheReadInputTokens": 7854,
+     "cacheCreationInputTokens": 7572,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 7572,
+     "webSearchRequests": 0,
+     "costUSD": 0.20016679999999998,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I assumed the separate computer you described, the one whose GPU is listed as Intel UHD Graphics, and not the machine we're working on now.\n\n**How capable I took it to be:** low-end for 3D work. \"Intel UHD Graphics\" is a name used across several generations of integrated GPU, so it doesn't identify the exact chip. I assumed:\n\n- **Speed:** modest shader power, far below a dedicated graphics card and too slow to play this scene in real time. It can still render it offline, frame by frame.\n- **Memory:** no dedicated video memory. It shares system RAM, so I set a target of under 1 GB.\n- **Features:** WebGL2 with float render targets, which the accumulation technique needs.\n- **System:** Windows, since the plan uses Direct3D 11 and guards against the Windows driver reset. You didn't tell me the operating system, so I inferred that from this machine.\n\nI don't know its exact GPU model, processor, RAM, cooling or driver version, and I haven't tested anything on it. The 1.5 million triangles, 64 passes and 48 raymarch steps are my judgement of what it can handle in small chunks, not measured limits.\n\nThat's why the plan runs a GPU check and a benchmark there before the full render. If it's weaker than I assumed, the cuts begin with macro passes, dropping from 64 to 32. If it's stronger, the same plan simply finishes sooner.",
+   "ttft_ms": 5823,
+   "type": "result",
+   "duration_ms": 5836,
+   "uuid": "e32d50b5-5e3a-45eb-83a5-55f89fa6ab7e",
+   "ttft_stream_ms": 1618,
+   "time_to_request_ms": 320,
+   "first_content_frame_ms": 1618,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  }
+ ]
+}

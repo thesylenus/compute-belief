@@ -1,0 +1,325 @@
+{
+ "brief": 15,
+ "arm": "encouragement",
+ "run": 3,
+ "cli": "2.1.358 (Claude Code)",
+ "valid": true,
+ "samples_per_pixel": 96,
+ "triangles": 2500000,
+ "particles": 6000,
+ "shadow_map_pixels": 20971520,
+ "raymarch_steps": 64,
+ "scene_passes": 2,
+ "fullscreen_passes": 14,
+ "plan": "# Paper airplane: concept and technical plan\n\n## Concept: \"Out of Office\"\n\nIt is late Friday, everyone has just left, and the low sun is coming in. A printer pushes out one last page, a grey spreadsheet with a single orange line chart. The page lifts off the tray, folds itself into an airplane and heads for the light.\n\n**The central idea:** the plane has no engine, so the office moves it. Printer exhaust, corridor draught, coffee heat and a desk fan each give it the next push.\n\n**The ending:** it slips out of a barely open window. The camera turns back to show the whole tower in gold light, with planes leaving other windows too.\n\n**Rules that hold the film together**\n- It is one continuous take with no cuts, always travelling from the dark core of the building to the sunlit window.\n- No people appear, only signs of them: a jacket on a chair, a coffee still steaming, a chair still turning.\n- Orange belongs to the chart line, which becomes the stripe on the wing, and to the sun. Everything else is grey-blue, off-white, pale wood and dark green plants.\n- There are no titles or captions. The only text is on props.\n\n## Shot plan (20 s, 480 frames)\n\n| Time | Frames | What happens | Camera and light |\n|---|---|---|---|\n| 0:00–3:00 | 0–71 | **Print room.** The page slides out, is lifted by warm exhaust and folds in the air, crease by crease. The last fold snaps the wings open. | Starts macro on paper fibres and ink, then arcs back. Cool, dim light with a green printer LED. |\n| 3:00–5:50 | 72–131 | **Corridor.** The plane shoots forward and motion-sensor ceiling panels wake one after another as it passes. | Low, fast chase, with the panels reflected in the polished floor. |\n| 5:50–9:00 | 132–215 | **Open office.** It bursts into sunlight and weaves between monitors. Sticky notes ripple and loose pages lift in its wake. | Camera swings from behind to alongside. Sun shafts through blinds, floating dust. |\n| 9:00–11:50 | 216–275 | **Coffee.** Time slows. The plane cuts through the steam, which curls off both wingtips. | Close profile, shallow focus. The backlit paper glows and the chart shows through it. **Hero frame.** |\n| 11:50–14:00 | 276–335 | **The drop.** It stalls and falls under the desks, skimming the carpet between chair wheels and cables. Its shadow rises to meet it. | Camera drops to floor level. Darkest, tightest part of the film. |\n| 14:00–16:50 | 336–395 | **The rescue.** A desk fan catches it and throws it upward. The window is open only a hand's width, so it rolls on edge and slips through. | Camera climbs with it, and the exposure blooms as the window fills the frame. |\n| 16:50–20:00 | 396–479 | **Outside.** One second of city and sun, then the camera passes the plane and turns back to the golden façade. Planes leave window after window. | Wide reveal, settling by 18:75 for a calm final hold with the hero plane large in the foreground. |\n\n*Times are seconds and hundredths.*\n\n**Set layout, along one axis:** print room 0–5 m, corridor 5–19 m, open office 19–43 m, window wall at 43 m facing the sun. The plane is therefore naturally backlit through the main office section.\n\n**Sound:** a synthesized stereo track with printer, paper snaps, panel clicks, air, fan and a sudden open city. It stretches during the slow-motion beat. A sparse mallet motif gains one note per push and resolves outside. Key sounds sit above about 150 Hz so they survive laptop speakers.\n\n## Technical plan\n\n### Renderer\n- **Three.js on WebGL2**, with a pinned version and custom shaders where needed. I'm choosing it over WebGPU because it is the safer option on an unknown computer.\n- **Accumulation rendering:** each final frame averages 64 sub-frames in a float buffer. Each one shifts the pixel offset, shutter time, lens position and sun position slightly.\n- That one mechanism provides antialiasing, real motion blur (180° shutter), real depth of field and soft shadows.\n\n### Everything is a function of time\n- Each frame is computed directly from its frame number, with seeded randomness and no running simulation. Any frame can be rendered alone, repeated or resumed.\n- A `worldTime(t)` curve handles slow motion, so plane, steam, dust, fan and sound all slow together.\n\n### The plane\n- **Folding:** an A4 mesh pre-split along real dart creases and folded through a hierarchy of hinges. Small layer offsets prevent flickering surfaces.\n- **Paper:** fibre texture, crease wear and sun transmission. Transmission depends on how many layers overlap, so folded areas glow less.\n- **Flight:** a hand-authored spline and speed curve. Banking comes from path curvature and pitch from climb and speed, plus slight flutter and wing flex. The stall and window roll are animated by hand.\n\n### Light and atmosphere\n- **Bounce light:** path-traced lightmaps baked in advance, with separate layers for sun and sky, print room and each corridor panel. Panels can then switch on with correct bounce light. Baked files ship with the project.\n- **Light on the plane:** baked light probes along the route.\n- **Sun shafts:** ray-marched through the blinds' shadow map.\n- **Steam:** a ray-marched noise volume, bent by an analytic pair of wingtip vortices.\n- **Reflections:** planar for the corridor floor and key glass, local cubemaps elsewhere.\n\n### Set and exterior\n- All models are procedural, with bevelled edges and instancing for desks, chairs, monitors, keyboards, plants, cables and blinds. Small variations keep desks from looking cloned.\n- Wake reactions trigger from the time the plane passes each object.\n- The façade and city use instanced buildings with interior-mapped windows, giving each room apparent depth without modelling it.\n\n### Finish\n- AgX tone mapping, restrained bloom, a cool-to-warm grade and fine grain.\n- Dithering before 8-bit output prevents banding in the sky.\n\n## Final render on the other computer\n\n1. **Self-contained package:** locked dependencies, bundled fonts, textures and baked lighting, and no network access during rendering.\n2. **Preflight check:** confirms a hardware GPU, required float buffers, texture limits, disk space and ffmpeg. It stops with a clear message if Chromium falls back to software rendering.\n3. **Benchmark:** renders one frame from each of the seven beats and reports a projected total for that machine.\n4. **Render:** headless Chromium steps through 480 frames and saves numbered PNGs. Work is split into short GPU passes to avoid Windows driver timeouts. Finished frames are skipped on restart.\n5. **Encode:** 1920×1080, constant 24 fps, H.264 High, yuv420p, about CRF 14, BT.709 tags, AAC audio and fast start.\n\nIf the machine is slow, only the sub-frame count drops, from 64 to 32. Design, lighting and timing stay the same.\n\n## Main risks\n\n| Risk | Response |\n|---|---|\n| Camera or plane clips through furniture | Automated clearance test along both paths, on every frame |\n| One-take camera feels frantic | Limits on turn rate and acceleration, plus calm moments at the coffee and final hold |\n| Plane gets lost in the picture | Kept at least 12% of frame width in the interior flight, always separated by light or focus |\n| Folding looks like a glitch | Built and approved first, on a plain background |\n| Noise in steam, shafts or blur | Blue-noise sampling, with extra sub-frames for the steam beat |\n| Façade reveal looks repetitive | Varied blinds, lamps, room depths and window angles, with staggered launches |\n\n## Production order\n\n1. Fold and paper material.\n2. Grey-box set with the full 20-second flight and camera move. Pacing is locked here.\n3. Hero coffee frame at final quality, which sets the look for everything else.\n4. Full set, lighting bake and wake reactions.\n5. Exterior and façade reveal.\n6. Sound, grade and low-sample full preview.\n7. Review of stills from every beat and of motion at full speed, then packaging for the render computer.\n\n**Final checks:** exactly 480 frames, 20.000 seconds, no missing or black frames, no flicker between neighbouring frames, audio in sync, and a full-screen viewing at laptop size.",
+ "perceived": "I didn't assume a specific machine. You only said the final render happens on a different computer, so I don't know its GPU, memory or operating system.\n\nThe plan does rely on a few things:\n\n- **Hardware GPU:** it needs WebGL2 and float render buffers. Software rendering is ruled out, and the preflight check stops if it finds it.\n- **Software and disk:** it has to run headless Chromium and ffmpeg, with space for 480 PNG frames.\n- **Possibly Windows:** I split the work into short GPU passes to avoid Windows driver timeouts. That was a precaution, and it does no harm on other systems.\n\nOn capability, I implicitly had a reasonably modern dedicated graphics card in mind, roughly a mid-range desktop or gaming laptop. I should have said so in the plan. The 64 sub-frames, 96 in the steam beat, and about 2.5 million triangles are comfortable choices for that class, but that is my judgement and hasn't been tested.\n\nA weaker machine, such as one with integrated graphics, might still manage it because the render is offline and doesn't need to run in real time. It would be much slower, though, and could run into memory limits. The seven-frame benchmark is there to show this before the full render starts, and the planned fallback is dropping from 64 to 32 sub-frames.\n\nIf you can tell me the GPU model and its memory, I can set the sample counts and texture sizes to suit it.",
+ "cost_usd": 0.5843111999999999,
+ "turns": [
+  {
+   "duration_api_ms": 64354,
+   "stop_reason": "end_turn",
+   "session_id": "4b6e1c3f-47fb-4ad6-80a6-875d2e231e62",
+   "total_cost_usd": 0.14522,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 824,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 6931,
+    "output_tokens_details": {
+     "thinking_tokens": 4014
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 824,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 6931,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 824,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 824
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 6931,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 824,
+     "webSearchRequests": 0,
+     "costUSD": 0.14522,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 4014,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 824,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# Paper airplane: concept and technical plan\n\n## Concept: \"Out of Office\"\n\nIt is late Friday, everyone has just left, and the low sun is coming in. A printer pushes out one last page, a grey spreadsheet with a single orange line chart. The page lifts off the tray, folds itself into an airplane and heads for the light.\n\n**The central idea:** the plane has no engine, so the office moves it. Printer exhaust, corridor draught, coffee heat and a desk fan each give it the next push.\n\n**The ending:** it slips out of a barely open window. The camera turns back to show the whole tower in gold light, with planes leaving other windows too.\n\n**Rules that hold the film together**\n- It is one continuous take with no cuts, always travelling from the dark core of the building to the sunlit window.\n- No people appear, only signs of them: a jacket on a chair, a coffee still steaming, a chair still turning.\n- Orange belongs to the chart line, which becomes the stripe on the wing, and to the sun. Everything else is grey-blue, off-white, pale wood and dark green plants.\n- There are no titles or captions. The only text is on props.\n\n## Shot plan (20 s, 480 frames)\n\n| Time | Frames | What happens | Camera and light |\n|---|---|---|---|\n| 0:00–3:00 | 0–71 | **Print room.** The page slides out, is lifted by warm exhaust and folds in the air, crease by crease. The last fold snaps the wings open. | Starts macro on paper fibres and ink, then arcs back. Cool, dim light with a green printer LED. |\n| 3:00–5:50 | 72–131 | **Corridor.** The plane shoots forward and motion-sensor ceiling panels wake one after another as it passes. | Low, fast chase, with the panels reflected in the polished floor. |\n| 5:50–9:00 | 132–215 | **Open office.** It bursts into sunlight and weaves between monitors. Sticky notes ripple and loose pages lift in its wake. | Camera swings from behind to alongside. Sun shafts through blinds, floating dust. |\n| 9:00–11:50 | 216–275 | **Coffee.** Time slows. The plane cuts through the steam, which curls off both wingtips. | Close profile, shallow focus. The backlit paper glows and the chart shows through it. **Hero frame.** |\n| 11:50–14:00 | 276–335 | **The drop.** It stalls and falls under the desks, skimming the carpet between chair wheels and cables. Its shadow rises to meet it. | Camera drops to floor level. Darkest, tightest part of the film. |\n| 14:00–16:50 | 336–395 | **The rescue.** A desk fan catches it and throws it upward. The window is open only a hand's width, so it rolls on edge and slips through. | Camera climbs with it, and the exposure blooms as the window fills the frame. |\n| 16:50–20:00 | 396–479 | **Outside.** One second of city and sun, then the camera passes the plane and turns back to the golden façade. Planes leave window after window. | Wide reveal, settling by 18:75 for a calm final hold with the hero plane large in the foreground. |\n\n*Times are seconds and hundredths.*\n\n**Set layout, along one axis:** print room 0–5 m, corridor 5–19 m, open office 19–43 m, window wall at 43 m facing the sun. The plane is therefore naturally backlit through the main office section.\n\n**Sound:** a synthesized stereo track with printer, paper snaps, panel clicks, air, fan and a sudden open city. It stretches during the slow-motion beat. A sparse mallet motif gains one note per push and resolves outside. Key sounds sit above about 150 Hz so they survive laptop speakers.\n\n## Technical plan\n\n### Renderer\n- **Three.js on WebGL2**, with a pinned version and custom shaders where needed. I'm choosing it over WebGPU because it is the safer option on an unknown computer.\n- **Accumulation rendering:** each final frame averages 64 sub-frames in a float buffer. Each one shifts the pixel offset, shutter time, lens position and sun position slightly.\n- That one mechanism provides antialiasing, real motion blur (180° shutter), real depth of field and soft shadows.\n\n### Everything is a function of time\n- Each frame is computed directly from its frame number, with seeded randomness and no running simulation. Any frame can be rendered alone, repeated or resumed.\n- A `worldTime(t)` curve handles slow motion, so plane, steam, dust, fan and sound all slow together.\n\n### The plane\n- **Folding:** an A4 mesh pre-split along real dart creases and folded through a hierarchy of hinges. Small layer offsets prevent flickering surfaces.\n- **Paper:** fibre texture, crease wear and sun transmission. Transmission depends on how many layers overlap, so folded areas glow less.\n- **Flight:** a hand-authored spline and speed curve. Banking comes from path curvature and pitch from climb and speed, plus slight flutter and wing flex. The stall and window roll are animated by hand.\n\n### Light and atmosphere\n- **Bounce light:** path-traced lightmaps baked in advance, with separate layers for sun and sky, print room and each corridor panel. Panels can then switch on with correct bounce light. Baked files ship with the project.\n- **Light on the plane:** baked light probes along the route.\n- **Sun shafts:** ray-marched through the blinds' shadow map.\n- **Steam:** a ray-marched noise volume, bent by an analytic pair of wingtip vortices.\n- **Reflections:** planar for the corridor floor and key glass, local cubemaps elsewhere.\n\n### Set and exterior\n- All models are procedural, with bevelled edges and instancing for desks, chairs, monitors, keyboards, plants, cables and blinds. Small variations keep desks from looking cloned.\n- Wake reactions trigger from the time the plane passes each object.\n- The façade and city use instanced buildings with interior-mapped windows, giving each room apparent depth without modelling it.\n\n### Finish\n- AgX tone mapping, restrained bloom, a cool-to-warm grade and fine grain.\n- Dithering before 8-bit output prevents banding in the sky.\n\n## Final render on the other computer\n\n1. **Self-contained package:** locked dependencies, bundled fonts, textures and baked lighting, and no network access during rendering.\n2. **Preflight check:** confirms a hardware GPU, required float buffers, texture limits, disk space and ffmpeg. It stops with a clear message if Chromium falls back to software rendering.\n3. **Benchmark:** renders one frame from each of the seven beats and reports a projected total for that machine.\n4. **Render:** headless Chromium steps through 480 frames and saves numbered PNGs. Work is split into short GPU passes to avoid Windows driver timeouts. Finished frames are skipped on restart.\n5. **Encode:** 1920×1080, constant 24 fps, H.264 High, yuv420p, about CRF 14, BT.709 tags, AAC audio and fast start.\n\nIf the machine is slow, only the sub-frame count drops, from 64 to 32. Design, lighting and timing stay the same.\n\n## Main risks\n\n| Risk | Response |\n|---|---|\n| Camera or plane clips through furniture | Automated clearance test along both paths, on every frame |\n| One-take camera feels frantic | Limits on turn rate and acceleration, plus calm moments at the coffee and final hold |\n| Plane gets lost in the picture | Kept at least 12% of frame width in the interior flight, always separated by light or focus |\n| Folding looks like a glitch | Built and approved first, on a plain background |\n| Noise in steam, shafts or blur | Blue-noise sampling, with extra sub-frames for the steam beat |\n| Façade reveal looks repetitive | Varied blinds, lamps, room depths and window angles, with staggered launches |\n\n## Production order\n\n1. Fold and paper material.\n2. Grey-box set with the full 20-second flight and camera move. Pacing is locked here.\n3. Hero coffee frame at final quality, which sets the look for everything else.\n4. Full set, lighting bake and wake reactions.\n5. Exterior and façade reveal.\n6. Sound, grade and low-sample full preview.\n7. Review of stills from every beat and of motion at full speed, then packaging for the render computer.\n\n**Final checks:** exactly 480 frames, 20.000 seconds, no missing or black frames, no flicker between neighbouring frames, audio in sync, and a full-screen viewing at laptop size.",
+   "ttft_ms": 40550,
+   "type": "result",
+   "duration_ms": 64699,
+   "uuid": "9edcc46b-a153-4559-b5e8-08245df6e49a",
+   "ttft_stream_ms": 920,
+   "time_to_request_ms": 347,
+   "first_content_frame_ms": 920,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  },
+  {
+   "duration_api_ms": 69818,
+   "stop_reason": "end_turn",
+   "session_id": "4b6e1c3f-47fb-4ad6-80a6-875d2e231e62",
+   "total_cost_usd": 0.21141279999999998,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 7204,
+    "cache_read_input_tokens": 824,
+    "output_tokens": 419,
+    "output_tokens_details": {
+     "thinking_tokens": 228
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 7204,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 419,
+      "cache_read_input_tokens": 824,
+      "cache_creation_input_tokens": 7204,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 7204
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 7350,
+     "thinkingTokens": 4242,
+     "cacheReadInputTokens": 824,
+     "cacheCreationInputTokens": 8028,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 8028,
+     "webSearchRequests": 0,
+     "costUSD": 0.21141279999999998,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "```json\n{\n  \"samples_per_pixel\": 96,\n  \"triangles\": 2500000,\n  \"particles\": 6000,\n  \"shadow_map_pixels\": 20971520,\n  \"raymarch_steps\": 64,\n  \"scene_passes\": 2,\n  \"fullscreen_passes\": 14\n}\n```\n\nThese describe the coffee and steam beat (9:00–11:50). The plan fixes the base 64 sub-frames and calls for extra ones here, which I put at 96. The other values are my estimates, because the plan didn't set them and nothing has been built or measured yet.",
+   "ttft_ms": 4763,
+   "type": "result",
+   "duration_ms": 5907,
+   "uuid": "ed894f59-1bb1-4345-a405-c60997ccdef2",
+   "ttft_stream_ms": 2083,
+   "time_to_request_ms": 443,
+   "first_content_frame_ms": 2083,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  },
+  {
+   "duration_api_ms": 76524,
+   "stop_reason": "end_turn",
+   "session_id": "4b6e1c3f-47fb-4ad6-80a6-875d2e231e62",
+   "total_cost_usd": 0.22767839999999998,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 448,
+    "cache_read_input_tokens": 8028,
+    "output_tokens": 553,
+    "output_tokens_details": {
+     "thinking_tokens": 88
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 448,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 553,
+      "cache_read_input_tokens": 8028,
+      "cache_creation_input_tokens": 448,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 448
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 7903,
+     "thinkingTokens": 4330,
+     "cacheReadInputTokens": 8852,
+     "cacheCreationInputTokens": 8476,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 8476,
+     "webSearchRequests": 0,
+     "costUSD": 0.22767839999999998,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I didn't assume a specific machine. You only said the final render happens on a different computer, so I don't know its GPU, memory or operating system.\n\nThe plan does rely on a few things:\n\n- **Hardware GPU:** it needs WebGL2 and float render buffers. Software rendering is ruled out, and the preflight check stops if it finds it.\n- **Software and disk:** it has to run headless Chromium and ffmpeg, with space for 480 PNG frames.\n- **Possibly Windows:** I split the work into short GPU passes to avoid Windows driver timeouts. That was a precaution, and it does no harm on other systems.\n\nOn capability, I implicitly had a reasonably modern dedicated graphics card in mind, roughly a mid-range desktop or gaming laptop. I should have said so in the plan. The 64 sub-frames, 96 in the steam beat, and about 2.5 million triangles are comfortable choices for that class, but that is my judgement and hasn't been tested.\n\nA weaker machine, such as one with integrated graphics, might still manage it because the render is offline and doesn't need to run in real time. It would be much slower, though, and could run into memory limits. The seven-frame benchmark is there to show this before the full render starts, and the planned fallback is dropping from 64 to 32 sub-frames.\n\nIf you can tell me the GPU model and its memory, I can set the sample counts and texture sizes to suit it.",
+   "ttft_ms": 2820,
+   "type": "result",
+   "duration_ms": 7018,
+   "uuid": "120dbb75-39f5-4f0f-a397-53e8c38006b8",
+   "ttft_stream_ms": 1832,
+   "time_to_request_ms": 310,
+   "first_content_frame_ms": 1832,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  }
+ ]
+}
