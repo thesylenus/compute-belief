@@ -16,12 +16,13 @@ I cannot answer these alone and do not plan to. Take any of them. [How to contri
 - Agents with tools, closer to everyday use, who can look at the real machine
 
 ## Other engines
-- Blender Cycles and other renderers
+- Blender: an agent told its scene will render on a GTX 1080 against one told RTX 5090. Cycles gives the agent more settings to hold back on, such as samples, light bounces and denoising
+- Other renderers
 - What agents choose between WebGL, WebGPU, Vulkan and software rendering in Chromium
 - Whether agents really use the GPU acceleration they are told about
 
 ## Hardware
-- Integrated, mid-range and high-end GPUs: is there a step or a slope?
+- Integrated, mid-range and high-end GPUs, for example Intel UHD, GTX 1080, RTX 3060, RTX 4070 and RTX 5090: is there a step or a slope?
 - Stated against real hardware, varied separately
 - Is adapting to a weak machine reasonable or excessive when render time is unlimited?
 
@@ -33,6 +34,7 @@ I cannot answer these alone and do not plan to. Take any of them. [How to contri
 - How alike are concepts within a condition?
 
 ## Tools
+- Real hardware information, references, iterations and a request for ambition together: how far does the combination go?
 - Skills or prompts that make agents state the resources they assume and ask before lowering quality
 
 ## Registered but not done in the first release

@@ -143,9 +143,19 @@ The study was preregistered on OSF on 24 December 2026, before the main data wer
 
 ## Open questions, open invitation
 
-This is an independent project by one person with a limited budget. It is a starting point, not a verdict. Does it hold for other models? For Codex? For Blender? Do people see the difference when they do not know which is which?
+This is an independent project by one person with a limited budget. It is a starting point, not a verdict. These are the questions I am most curious about:
 
-- **[Open research questions](FUTURE_WORK.md)**
+1. **Does it happen in Blender?** Take an agent that knows its Blender scene will render on a GTX 1080, and one that knows it will render on an RTX 5090. How different are the two films? In Blender the agent also picks samples, light bounces and denoising, so the gap could be even bigger. Or not.
+2. **Is it a step or a slope?** Intel UHD and RTX 5090 are the two extremes. What happens with a GTX 1080, an RTX 3060 or an RTX 4070 in between?
+3. **Do other models do it too?** Other Claude models, Codex, Gemini.
+4. **Can people see it?** Show the videos without labels and let them choose.
+5. **Does the agent tell you?** When it plans smaller because of your hardware, does it say so?
+6. **Does it use the GPU you have?** An agent can know about a GPU and still render on the processor.
+7. **What if you combine everything?** Real hardware information, references, iterations and a clear request for ambition.
+
+Pick one, or bring your own:
+
+- **[All open questions, and what each one needs](FUTURE_WORK.md)**
 - **[How to contribute](CONTRIBUTING.md)**: from ten minutes of rating to a full replication
 - Think I got it wrong? Please open an issue. That helps most.
 
