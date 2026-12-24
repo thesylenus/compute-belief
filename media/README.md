@@ -1,6 +1,6 @@
 # Videos
 
-Eight original videos and four side-by-side versions. They are too large for the repository and are meant to be attached to a GitHub release of this project. **The release does not exist yet.** The previews in `previews/` are small, compressed copies: do not judge quality from them.
+Eight original videos and four side-by-side versions. They are too large for the repository, so they are attached to the [v1.0 release](https://github.com/thesylenus/compute-belief/releases/tag/v1.0). The previews in `previews/` are small, compressed copies: do not judge quality from them.
 
 | | Left | Right | Side by side |
 |---|---|---|---|
