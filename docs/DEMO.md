@@ -15,7 +15,7 @@ Briefs 2, 7 and 12, weak and strong arm. Each starts from **run 1 of that brief 
 Frames 0, 120, 240, 360 and 479 are rendered as a test, on the same type of GPU as the final render. If the page fails or all five frames are one flat colour (a film may open on black), the agent gets the error message and nothing else, at most three times. It gets no comment on looks or speed. A video that still fails is reported as failed.
 
 ## Rendering
-- All six on the same GPU machine, with the same browser and encoder settings.
+- All six on an NVIDIA L4 in Google Colab, with the same browser and encoder settings. If no L4 is available, the render waits; no other GPU is used.
 - The settings the agent chose are not changed.
 - At most three hours per video. One that does not finish is reported as unfinished, not lowered in quality.
 - Render time is reported for each video as a description.
