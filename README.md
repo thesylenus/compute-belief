@@ -4,23 +4,32 @@
 
 I asked Claude to plan 20-second videos written in code. Everything in the prompt stayed the same except one sentence naming the GPU that would render the result. No agent could check whether it was true.
 
-> **Told "RTX 5090" instead of "Intel UHD Graphics", agents planned heavier videos for 20 out of 20 briefs.** With no GPU mentioned, their plans were much closer to the weak machine than to the strong one.
+> **I changed one product name in the prompt. Claude planned heavier videos for 20 out of 20 briefs.**
 
 ![Load index by condition: Intel UHD 0.33, nothing added 0.40, irrelevant fact 0.40, RTX 5090 0.66, "be ambitious" 0.70](docs/load-index.svg)
 
-I did not benchmark GPUs. I investigated how an AI coding agent's knowledge of available computing resources influences the code it writes for creative video production.
-
-**Why it matters:** if you ask an agent for creative work and never mention your hardware, it may plan for less than you have.
-
 ## Key findings
 
-| | |
-|---|---|
-| **The GPU name alone changed the plans** | 300 plans, 20 briefs, 5 conditions. RTX 5090 against Intel UHD: +0.33 on a 0-1 load index, p = 0.000002. This was the preregistered main test. |
-| **The gap is large** | Median plan: 128 against 16 samples per pixel (8 times), 2.2 million against 325,000 triangles (6.8 times). |
-| **Saying nothing is closer to a weak machine** *(exploratory)* | Agents told nothing scored 0.40: close to Intel UHD (0.33), far from RTX 5090 (0.66). |
-| **Asking for ambition works too** | "Make the work as ambitious and visually impressive as you can" scored 0.70 without naming any hardware. I had predicted that the RTX 5090 would beat it. **It did not.** |
-| **Ambition does not cancel a weak GPU** *(exploratory)* | Told both, agents used as many techniques as with ambition alone, but at half the samples and 0.29 times the triangles. |
+### 1. Say nothing about your GPU, and Claude plans as if you had a weak one
+Plans with no hardware mentioned landed right next to the Intel UHD plans, and closer to them than to the RTX 5090 plans in 18 of 20 briefs. Own a great GPU and never mention it? You may be getting the small version.
+
+### 2. "Be ambitious" does not make Claude forget a weak GPU
+It reaches for more techniques, then holds back anyway: half the samples and less than a third of the triangles, compared with the same request without the Intel UHD.
+
+### 3. Three words are enough: "GeForce RTX 5090"
+No instructions, no adjectives, just a name. Against Intel UHD, the typical plan had **8 times the samples per pixel** and **6.8 times the triangles**. Even the lightest RTX 5090 brief came out heavier than the heaviest brief with no GPU mentioned.
+
+I did not benchmark GPUs. I investigated how an AI coding agent's knowledge of available computing resources influences the code it writes for creative video production.
+
+<details>
+<summary><b>The numbers, and the prediction that failed</b></summary>
+
+- **Main test, preregistered:** 300 plans, 20 briefs, 5 conditions. RTX 5090 against Intel UHD: +0.33 on a 0-1 load index, p = 0.000002.
+- **The prediction that failed:** I expected the RTX 5090 to beat a plain request for ambitious work. It did not (0.66 against 0.70). A product name did about as much as asking outright, not more.
+- **Findings 1 and 2 are exploratory:** they were not predicted in advance. Finding 2 comes from a separate follow-up with 60 plans and one wording of "be ambitious".
+- "Lightest" and "heaviest" brief refer to averages of three plans. All plan numbers are the agents' own estimates.
+
+</details>
 
 ## How it started
 
