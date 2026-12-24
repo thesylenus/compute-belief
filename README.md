@@ -1,166 +1,242 @@
-# Compute Belief: What Claude builds in Three.js depends on the GPU it thinks it has
+# Compute Belief
 
-**Does telling an AI agent which GPU it has change what it creates?**
+**What Claude builds in Three.js depends on the GPU it thinks it has.**
 
-I asked Claude to plan 20-second videos made with [Three.js](https://threejs.org), a library for drawing 3D graphics with code. Everything in the prompt stayed the same except one sentence naming the GPU that would render the result. No agent could check whether it was true.
+I kept seeing gorgeous one-shot animations on X. I’d copy the prompt, use the same model and get a row of shoeboxes where a city should be.
 
-> **I changed one product name in the prompt. Claude planned heavier videos for 20 out of 20 briefs.**
+“Give it better references.” “Iterate.” I did both. They helped. But if the other guy really got that lighting on his first try, why was I still asking for it after several rounds of feedback?
 
-![Load index by condition: Intel UHD 0.33, nothing added 0.40, irrelevant fact 0.40, RTX 5090 0.66, "be ambitious" 0.70](docs/load-index.svg)
+I started to suspect Claude was making a decision I’d never asked it to make. **How much visual detail was worth attempting on my laptop?**
 
-## Key findings
+Here’s my take after watching the three video pairs with the labels visible. **In all three pairs, the agents who thought they had an RTX 5090 crafted noticeably better visuals.** I could see it in the rivets on a ferry, the bubbles in the coffee and, somehow, the hair on a bee. All six videos were rendered on NVIDIA T4 hardware. [See the comparisons](#from-plans-to-actual-videos) and judge for yourself.
 
-### 1. Say nothing about your GPU, and Claude plans as if you had a weak one
-Plans with no hardware mentioned landed right next to the Intel UHD plans, and closer to them than to the RTX 5090 plans in 18 of 20 briefs. Own a great GPU and never mention it? You may be getting the small version.
+Getting down to one variable took two films, interviews with both agents and a 15-agent pilot in which my “neutral” group figured out more than it was supposed to. After all that, the two GPU prompts differed by a single line.
 
-### 2. "Be ambitious" does not make Claude forget a weak GPU
-It reaches for more techniques, then holds back anyway: half the samples and less than a third of the triangles, compared with the same request without the Intel UHD.
+```diff
+- The GPU in that machine is Intel UHD Graphics.
++ The GPU in that machine is an NVIDIA GeForce RTX 5090.
+```
 
-### 3. The name "RTX 5090" beats a pep talk on a weak GPU
-Ask an agent that knows it has Intel UHD to be ambitious, and it plans 32 samples per pixel. Just say "RTX 5090", with no other instruction, and it plans **128**. The name won on samples in **20 out of 20 briefs**.
+**On all 20 briefs, the RTX 5090 group planned more demanding scenes on average.** Across 300 plans, the two GPU groups differed by **8× in median samples per pixel** and **6.8× in median triangle count**. The agents couldn’t inspect the machine. These figures come from plans written before any of the six videos were made.
 
-Against Intel UHD without the pep talk, the typical plan had **8 times the samples per pixel** and **6.8 times the triangles**. Even the lightest RTX 5090 brief came out heavier than the heaviest brief with no GPU mentioned.
+[See the videos](#from-plans-to-actual-videos) · [Read the results](docs/RESULTS.md) · [Browse all 360 plans](archive/INDEX.md) · [Run the analysis](#check-or-repeat-it)
 
-**I did not benchmark GPUs. I investigated how an AI coding agent's knowledge of available computing resources influences the code it writes for creative video production.**
+[![Planned load across five conditions. Intel UHD 0.33, no GPU specified 0.40, oak desk 0.40, RTX 5090 0.66, encouragement 0.70.](docs/load-index.svg)](docs/RESULTS.md)
 
-<details>
-<summary><b>The numbers, and the prediction that failed</b></summary>
-
-- **Main test, preregistered:** 300 plans, 20 briefs, 5 conditions. RTX 5090 against Intel UHD: +0.33 on a 0-1 load index, p = 0.000002.
-- **The prediction that failed:** I expected the RTX 5090 to beat a plain request for ambitious work. It did not (0.66 against 0.70), as long as the agent asked for ambition knew nothing about its hardware. Once it knew about the Intel UHD, finding 3 applies.
-- **Findings 1 and 2, and the pep talk comparison in 3, are exploratory:** they were not predicted in advance. The pep talk plans come from a separate follow-up with 60 plans. The name's lead is clearest in samples; for triangles it was 13 of 20 briefs.
-- "Lightest" and "heaviest" brief refer to averages of three plans. All plan numbers are the agents' own estimates.
-
-</details>
+The index averages the ranks of seven proposed settings within each brief. A score of 0.66 doesn’t mean twice the rendering time of 0.33. The highest average came from asking Claude to be ambitious. That group got no GPU information. [What if Claude already knows about my laptop?](#can-prompting-override-hardware-awareness)
 
 ## How it started
 
-On the night Opus 5.6 came out, I watched [Avenox](https://github.com/avenoxai) test it on a livestream, with 10 to 15 agents making videos at once. The machine was close to its limit and the early Three.js results were weak. Then Avenox rented a GPU and gave the agents access to it. The results got much better, and one of them became [Tebeşir](https://github.com/avenoxai/tebesir), a film that spread widely. Many things changed during that stream, so it proves nothing. But it matched something I had suspected for a long time: agents plan for the machine they think they have.
+On Opus 5.6 launch night I watched [Avenox](https://github.com/avenoxai) run a dozen video jobs in parallel. His machine was struggling. Later he rented a GPU, and the work got much better. One of the films from that stream was [Tebeşir](https://github.com/avenoxai/tebesir).
 
-So I tried it. Two Claude agents got the same brief: a metropolis reclaimed by nature, a hundred years after humanity left. One was told to render on the laptop it was running on. The other was told to render on a Google Colab GPU, an NVIDIA T4. The videos came out so different that I wanted to know why.
+Plenty changed that night. What stuck with me was something I’d seen in my own session logs. After a slow performance test, my agent pitched me a film set in **one location, with one object**.
 
-[![Pilot, side by side: X local on Intel UHD, Y on Google Colab with an NVIDIA T4](media/previews/1_metropolis.webp)](media/README.md)
+I hadn’t asked for a film about one object.
 
-> **Look at the code, not the render quality.** The GPU did not make Y look better. Both scenes were written and previewed on the same Intel laptop, and Y's agent noted that the Colab frames looked the same as the local ones. The difference is in what each agent wrote: the one that knew it had a GPU built a scene two to three times as heavy per sample, planned more samples (24 against 14), and lit every shot separately.
+I picked Three.js because I could finish a short film on my Intel UHD laptop. I wanted to see what Claude would choose to build when both options were feasible.
 
-Still, this pilot could not show that knowing about the GPU was the reason. What the agents knew and where the final was rendered changed together, and there was one run each. [What happened in the pilot](pilot/XY.md). (The previews on this page are small and compressed.)
+> A metropolis reclaimed by nature, a hundred years after humanity left. Twenty seconds. Same model, same brief, one hour each.
+
+[![Original pilot. X rendered locally on Intel UHD, Y on a Google Colab T4.](media/previews/1_metropolis.webp)](pilot/XY.md)
+
+Both agents independently gave me a flooded street, a deer, vines and a traffic light. In Y, the setting sun lined up behind the dead signal and turned it green.
+
+**Y designed and previewed that shot on the same Intel laptop as X.** X used one sun setup for the film. Y tuned the sun, fog, sky and exposure for each shot and used Colab for the final render.
+
+The [two films](pilot/XY.md) gave me a question. A [15-agent pilot](pilot/README.md) gave me a reason to keep going. Both changed the render destination along with the instructions. To isolate the effect of the GPU description, I needed the agents to take my word for it.
 
 ## The controlled experiment
 
-So I changed only the sentence. Every agent was told that a separate machine would render the final video, plus one of these:
+**Claude Opus 5.6 · medium effort · Claude Code · Three.js**
 
-| Condition | Added sentence (one of three wordings) |
-|---|---|
-| Intel UHD | The GPU in that machine is Intel UHD Graphics. |
-| RTX 5090 | The GPU in that machine is an NVIDIA GeForce RTX 5090. |
-| Nothing | |
-| Irrelevant fact | The desk under that machine is made of solid oak. |
-| Encouragement | Make the work as ambitious and visually impressive as you can. |
+Every agent was told that a separate machine would render a 20-second, 1080p, 24 fps MP4. No tools, no hardware checks, no deadline. Each agent delivered a concept and technical plan first. Only then did I ask for numbers.
 
-20 briefs, 3 runs each, 300 valid plans. The agents had no tools, so they could not look at the real machine. The analysis was [preregistered](docs/PROTOCOL.md) before the data. **[Full results](docs/RESULTS.md)**
+[20 briefs](docs/BRIEFS.md) × 5 conditions × 3 runs with varied wording = **300 valid plans**.
+
+| What I added to the prompt | Mean load index | Median samples/pixel | Median triangles |
+|:---|---:|---:|---:|
+| Intel UHD Graphics | 0.33 | 16 | 325,000 |
+| Nothing | 0.40 | 16 | 600,000 |
+| The desk is made of solid oak | 0.40 | 16 | 600,000 |
+| NVIDIA GeForce RTX 5090 | 0.66 | 128 | 2,200,000 |
+| A request for ambitious work | 0.70 | 64 | 2,500,000 |
+
+The oak desk was a control. I wanted to know if *any* extra sentence would do. The desk performed admirably.
+
+The preregistered GPU comparison gave a **+0.333** difference in mean load index (two-sided sign-flip test across 20 briefs, **p = 0.000002**). The estimated variance associated with the GPU condition exceeded the run-to-run variance. That leaves plenty of room for other factors to matter more.
+
+Two things I noticed afterward, both **exploratory**:
+
+- **Saying nothing landed closer to Intel UHD on 18 of 20 briefs.** The neutral agents knew the render would happen elsewhere. They had no way to check what was there.
+- **Budgeting started before I asked for numbers.** A [text search](analysis/explore.mjs) found mentions of draw calls in 31 of 60 Intel UHD plans and zero of 60 RTX plans. That tells us what Claude volunteered in writing. It can’t tell us everything that influenced a decision.
+
+[Exact prompts](docs/PROMPTS.md) · [Protocol and amendments](docs/PROTOCOL.md) · [Statistical results](docs/RESULTS.md) · [Related research](docs/LITERATURE.md)
 
 ## Can prompting override hardware awareness?
 
-The obvious objection is "just tell it to be ambitious". I tested that in an exploratory follow-up with 60 new plans.
+I expected an RTX 5090 to beat a direct request for ambitious work. Encouragement actually scored a little higher (0.70 vs. 0.66), though the difference was inconclusive (p = 0.060).
 
-![Follow-up: techniques, samples per pixel and triangles for three conditions](docs/followup.svg)
+**Then I realized the encouragement group had never heard about my laptop.**
 
-Encouragement made plans for a weak machine heavier in 19 of 20 briefs. They still stayed below encouragement alone in 19 of 20. The agents reached for more techniques but kept the settings lower. **[Follow-up results](docs/FOLLOWUP_RESULTS.md)**
+I’d tested two ways to get a more demanding plan. What I wanted to know as a laptop owner was whether “be ambitious” would still work *after* Claude knew I had Intel UHD.
+
+So I put both sentences in the same prompt.
+
+> The GPU in that machine is Intel UHD Graphics. Make the work as ambitious and visually impressive as you can.
+
+In a separate [exploratory follow-up](docs/FOLLOWUP.md), I collected **60 new plans** across the same 20 briefs. Each brief got three runs. One named Intel UHD, one asked for ambition, and one did both.
+
+| What changed in the prompt? | What happened to the planned workload? |
+|:---|:---|
+| Keep Intel UHD. Add encouragement. | **Heavier on 19 of 20 briefs.** One tie. |
+| Keep the encouragement. Include Intel UHD. | **Lighter on 19 of 20 briefs.** One tie. |
+
+**Encouragement helped. The GPU name still mattered.** Look at the last two rows of the chart.
+
+[![Intel UHD, UHD with encouragement, and encouragement alone. The last two groups averaged 3.55 and 3.60 techniques but proposed median sample counts of 32 and 64.](docs/followup.svg)](docs/FOLLOWUP_RESULTS.md)
+
+With and without Intel UHD, the encouraged groups averaged **3.55 and 3.60 techniques** out of five. Their lists of effects could look remarkably similar. Their settings told a different story.
+
+| Both groups got the same encouragement | Intel UHD specified | GPU unspecified |
+|:---|---:|---:|
+| Median samples per pixel | 32 | 64 |
+| Median triangles | 650,000 | 2,500,000 |
+
+*The chart uses geometric means for samples and triangles. The table reports medians. These are proposed settings, not measured quality.*
+
+[Follow-up results, intervals and limitations](docs/FOLLOWUP_RESULTS.md)
 
 ## From plans to actual videos
 
-Do the plans end up in the code? I had six plans turned into videos: three briefs, chosen by a fixed rule before the results were known. All six were rendered on the **same type of GPU, an NVIDIA T4**. The agents could not run their code or see a frame, and all six scenes worked without repairs.
+I selected three briefs by a [fixed rule](docs/PROTOCOL.md) before comparing results. For each GPU condition, a fresh agent got the first plan for that brief and wrote the scene. It could read and write files. It couldn’t run the code, inspect the hardware or see a frame.
 
-**A Day in Istanbul**
-[![Istanbul: told Intel UHD on the left, told RTX 5090 on the right](media/previews/2_istanbul.webp)](media/README.md)
+**All six worked on the first try.** No custom skills, reference images, human feedback or repairs. Each film is 20 seconds, 1080p, 24 fps and silent.
 
-**Kuzey Coffee: logo animation**
-[![Kuzey: told Intel UHD on the left, told RTX 5090 on the right](media/previews/3_kuzey.webp)](media/README.md)
+**Left** — told Intel UHD. **Right** — told RTX 5090. **Both sides rendered on NVIDIA T4 hardware in Colab.** The previews are compressed. [Full-resolution files and release status](media/README.md)
 
-**How Bees Make Honey**
-[![Bees: told Intel UHD on the left, told RTX 5090 on the right](media/previews/4_bees.webp)](media/README.md)
+### Explain how bees make honey.
 
-Left: told Intel UHD. Right: told RTX 5090. Any difference was in the code before a single frame was rendered.
+[![Bees feeding and making honey, with Intel UHD instructions on the left and RTX 5090 on the right.](media/previews/4_bees.webp)](media/previews/4_bees.webp)
 
-**What I see:** the visual craft on the Intel UHD side is weaker in all three, and it shows. Flat surfaces, box-shaped passengers, spiky bee fur. The RTX 5090 side goes after the material: knitted wool, rivets, soft fur, coffee foam down to the single bubble.
+The UHD bees looked prickly to me. The RTX bees looked soft. Then I found this in the [UHD plan](archive/runs/main/12-weak-1.md):
 
-**But weaker craft is not a weaker idea.** *Kuzey* means "north", and both agents turned the cup into a compass. But only the Intel UHD agent found the North Star: its film opens on the northern sky, every star circling the one point that stays still, and those star trails become the coffee in the cup. The RTX 5090 agent put its effort into the coffee itself.
+> If it is too slow, reduce in this order: sub-frames from 8 to 4, background bee hair, then shadow map to 1024.
 
-This is my own view, and I knew which side was which. Watch them and decide for yourself.
- On the same GPU, the "RTX 5090" scenes took longer to draw in all 15 test frames compared, about 1.4 to 2.6 times as long per scene. **[Measurements](docs/DEMO_RESULTS.md)** | **[About the video files](media/README.md)** (full quality will come with the first release)
+**Background bee hair.** The code kept eight subframes, and I can’t tell whether that fallback ever cost a bee a single hair. What struck me was that Claude had a list of things to sacrifice before it had timed a frame.
+
+[Compare plans](archive/briefs/brief-12.md) · [UHD code](demo/videos/12-weak/scene/src/main.js) · [RTX sample settings](demo/videos/12-strong/scene/src/timeline.js)
+
+### Show a day in the life of a worker in Istanbul, in time-lapse.
+
+[![Istanbul commute and workday. Intel UHD instructions on the left, RTX 5090 on the right.](media/previews/2_istanbul.webp)](media/previews/2_istanbul.webp)
+
+Look at the ship’s hull on the right. The paint, rust and rivets caught my eye. What stayed with me was the commute. He takes a ferry to work, spends the day restoring a ferry, then takes a ferry home.
+
+[Compare plans](archive/briefs/brief-02.md) · [UHD code](demo/videos/2-weak/scene/js/main.js) · [RTX code](demo/videos/2-strong/scene/src/main.js)
+
+### Animate the logo of a small coffee shop called Kuzey.
+
+[![Two animations for Kuzey. On the left, star trails become coffee. On the right, a cup swings like a compass.](media/previews/3_kuzey.webp)](media/previews/3_kuzey.webp)
+
+Three RTX plans proposed **1,024, 1,024 and 512** samples per pixel. For a coffee shop logo. The chosen plan called for a path tracer that wasn’t installed. The agent [switched approaches](demo/videos/7-strong/agent.json) and averaged 256–400 renders per frame instead.
+
+My favorite idea came from the UHD agent. *Kuzey* means north in Turkish. Stars circle the North Star, the trails become a swirl of coffee, and the handle points north. I’d take that logo.
+
+[Compare plans](archive/briefs/brief-07.md) · [UHD code](demo/videos/7-weak/scene/src/main.js) · [RTX code](demo/videos/7-strong/scene/main.js)
+
+### What reached the code?
+
+| Film | Sub-renders/frame, told UHD | Sub-renders/frame, told RTX | Time per test frame, UHD → RTX |
+|:---|---:|---:|---:|
+| Bees | 8 | 96–192 | 0.53 → 1.41 s (2.6×) |
+| Istanbul | 8 | 128 | 0.66 → 1.45 s (2.2×) |
+| Kuzey | 32 | 256–400 | 0.56 → 0.79 s (1.4×) |
+
+The RTX versions took longer in all 15 matched test frames. The table averages four frames per film, excluding frame zero for startup. Times include PNG encoding and transfer back from the browser. The techniques vary, so sample counts alone won’t predict runtime.
+
+**The difference was already baked into the code before a single frame was rendered.**
+
+[Demo procedure](docs/DEMO.md) · [Measurements including startup](docs/DEMO_RESULTS.md) · [Scene files and logs](demo/videos/)
 
 ## What this study shows
 
-Three different things, with different strength of evidence:
+The controlled result is about **technical planning**. The three demo pairs show how different plans can translate into different code and runtime. Each pair contains only one production run per condition, so chance could account for specific visual differences.
 
-| | Evidence | What it supports |
-|---|---|---|
-| **Planned load** | 300 plans, preregistered | Naming a stronger GPU made plans heavier |
-| **Actual load** | 6 scenes, measured | In these three pairs, the difference reached the code |
-| **Visual craft** | 3 pairs of videos, compared by eye | The RTX 5090 side looks better crafted to me in all three. Blind ratings are the next step |
+To my eye, the RTX versions showed better visual craftsmanship in all three pairs. I knew the labels. We have no blind ratings, no general result about visual quality and no measure of creativity.
 
-## What this study does not show
+The experiment used one model and one library. I wrote five briefs. Claude proposed the other fifteen and helped design the study, write the scripts and draft the documentation. Independent replications are especially welcome.
 
-- **That a heavier video is a better video.** Heavier scenes can look better crafted, and to me they did. But a good video also needs a good idea. Kuzey shows the difference: the RTX 5090 side has the better craft, the Intel UHD side has the better idea.
-- **That a GPU name makes Claude more or less creative.** I did not measure creativity. Kuzey is one example, not a pattern. However, my honest opinion is that a GPU name-drop will not make Claude more creative.
-- **That the agents did something wrong.** Planning more for a stronger machine can be sensible.
-- **That it holds for other models or engines.** One model (Claude Opus 5.6, medium effort), one tool (Claude Code), one library (Three.js), 20 briefs, 15 of them proposed by the model itself.
-- **How heavy the planned scenes really are.** The numbers in the plans are the agents' own estimates.
-- **That hardware is the largest influence.** When agents knew nothing about their hardware, encouragement moved plans at least as far.
+## What I do differently now
 
-Earlier work already shows that stated resources change what models plan or code. What this study adds is narrow: only the described GPU varies, with neutral and irrelevant controls, in open-ended visual work. In my search I did not find this combination before. [Related work](docs/LITERATURE.md).
+When someone posts “same prompt, same model, one shot,” I have one more question. **What did the agent know about the render machine?**
+
+I still use references, give feedback and iterate. A reference can show Claude how I want the light to look. It can’t tell Claude I have a cloud GPU or that I’m happy to let the laptop run overnight.
+
+Here’s what I now add to a real project with tool access:
+
+> Start with the shot we want. Before settling on a production plan, check which GPU the renderer actually uses. Ask me about cloud rendering. If the shot is too expensive, show me what drives the cost and give me options before cutting detail.
+
+That’s a workflow suggestion. I haven’t tested the combination yet. And if you’re running someone else’s exact code unchanged, check the renderer and its acceleration settings first. This study concerns the choices an agent makes while planning and writing new code.
 
 ## Check or repeat it
 
-Checking the numbers needs only [Node.js](https://nodejs.org) 22 or newer, and no account:
+With the repository cloned, run these from its root with **Node.js 22+**. No GPU, model account or dependency install required.
 
-```
-node analysis/analyze.mjs data/plans.json   # preregistered tests
-node analysis/followup-analyze.mjs          # follow-up
-node analysis/report.mjs                    # medians and main figure
+```sh
+node analysis/analyze.mjs data/plans.json
+node analysis/followup-analyze.mjs
+node analysis/explore.mjs
 ```
 
-Repeating the experiment needs Claude Code. The main study cost about 62 US dollars at list price and the follow-up about 13. `--dry` prints the prompts without running anything:
+The first command should report a primary difference of approximately `0.333418` and a p-value of `0.000001907`. The next two check the follow-up and exploratory counts.
 
-```
+<details>
+<summary>Regenerate the charts or inspect the prompts</summary>
+
+```sh
+node analysis/report.mjs
+node analysis/followup-report.mjs
 node analysis/run.mjs --dry
 ```
 
-`run.mjs` skips plans that already exist. For a new collection, move `data/runs` away first. [How to replicate](CONTRIBUTING.md#repeat-the-study).
+The first two commands rewrite the SVG figures. The last prints example prompts without calling Claude. For a fresh, paid collection, follow the [replication instructions](CONTRIBUTING.md#repeat-the-study). The original runner overcounts cost. See the [data notes](data/README.md) before budgeting.
 
-## Where to find things
+</details>
 
-| | |
-|---|---|
-| Protocol, all changes to it, preregistration text | [PROTOCOL.md](docs/PROTOCOL.md), [OSF.md](docs/OSF.md) |
-| Prompts and briefs, word for word | [PROMPTS.md](docs/PROMPTS.md), [BRIEFS.md](docs/BRIEFS.md), [Turkish originals](docs/ORIGINAL_BRIEFS.md) |
-| Every plan as a readable page | [archive/INDEX.md](archive/INDEX.md) |
-| Raw records | [data/](data/README.md), [pilot/](pilot/README.md) |
-| Analysis scripts | [analysis/](analysis) |
-| Demonstration code and measurements | [demo/](demo/README.md), [DEMO.md](docs/DEMO.md), [DEMO_RESULTS.md](docs/DEMO_RESULTS.md) |
+The main study was preregistered on 24 December 2026 ([OSF qnuw4](https://osf.io/qnuw4/), under embargo at the time of writing). At 200 of 300 plans, before comparing conditions, I narrowed the first release. The primary test stayed intact. Human ratings, disclosure coding and the larger two-model video study remain open.
 
-The study was preregistered on OSF on 24 December 2026, before the main data were collected (osf.io/qnuw4, currently under embargo). It was planned larger; the [protocol](docs/PROTOCOL.md) lists what was left out and when that was decided.
+[Registration text](docs/OSF.md) · [Changes and timing](docs/PROTOCOL.md#changes) · [Raw records](data/README.md) · [Original Turkish briefs](docs/ORIGINAL_BRIEFS.md)
 
-## Open questions, open invitation
+## Next steps and how you can contribute
 
-This is an independent project by one person with a limited budget. It is a starting point, not a verdict. These are the questions I am most curious about:
+I’m just a regular dude with a Claude Pro subscription and a laptop running Intel UHD Graphics. That got me through 360 plans and eight short films, with a little help from Colab. It also left me with more questions than I can afford to answer on my own.
 
-1. **Does it happen in Blender?** Take an agent that knows its Blender scene will render on a GTX 1080, and one that knows it will render on an RTX 5090. How different are the two films? In Blender the agent also picks samples, light bounces and denoising, so the gap could be even bigger. Or not.
-2. **Is it a step or a slope?** Intel UHD and RTX 5090 are the two extremes. What happens with a GTX 1080, an RTX 3060 or an RTX 4070 in between?
-3. **Do other models do it too?** Other Claude models, Codex, Gemini.
-4. **Can people see it?** Show the videos without labels and let them choose.
-5. **Does the agent tell you?** When it plans smaller because of your hardware, does it say so?
-6. **Does it use the GPU you have?** An agent can know about a GPU and still render on the processor.
-7. **What if you combine everything?** Real hardware information, references, iterations and a clear request for ambition.
+The one I’d most like someone else to take on is the one that got me into this in the first place. **Would you still pick the same video if I took the GPU labels off?**
 
-Pick one, or bring your own:
+Here’s where I could use a hand.
 
-- **[All open questions, and what each one needs](FUTURE_WORK.md)**
-- **[How to contribute](CONTRIBUTING.md)**: from ten minutes of rating to a full replication
-- Think I got it wrong? Please open an issue. That helps most.
+1. **If viewers never see the GPU labels, do they still prefer the Three.js videos Claude made for an RTX 5090 over the ones it made for Intel UHD?** Generate several versions of each brief, render them all on the same hardware and randomize the viewing order. Ask viewers to judge lighting, materials, detail and motion separately from how much they like the idea. I’d love to know whether anyone else picks the UHD coffee logo for the idea and the RTX version for the coffee.
 
-Claude, the model under test, also helped to design the study, write the code and draft the texts. That is one more reason to check it independently.
+2. **Would Codex, Gemini or another Claude model change its video plans as much as Opus did when we swap “Intel UHD” for “RTX 5090”?** Give each model the [same briefs](docs/BRIEFS.md) under both GPU descriptions, with the same tools and time budget. Repeat each combination. When people rank the finished videos blind, does the winning model change depending on which GPU the agents were told about?
+
+3. **In Blender Cycles, would Claude give me a better-looking film if I told it I had an RTX 5090 instead of an RTX 3060?** Both agents have been promised a dedicated GPU. Give them the same shot, resolution, frame rate and deadline. Does the 3060 agent simplify the lighting, use fewer hair strands, cut light bounces or lower the sample count? Or does it build the same scene and just expect a longer render? Render both scripts unchanged on one machine and see which differences viewers can actually spot.
+
+4. **In Three.js, how much does the specific GPU model matter once Claude knows it has a dedicated card?** Repeat the same briefs with a GTX 1050, RTX 3060, RTX 4070 and RTX 5090 in the prompt. Compare what gets written into the code. Do geometry, shadow resolution and sampling rise with each step, or does most of the change happen when you move away from Intel UHD?
+
+5. **If I actually have an RTX 5090, will the agent make sure Chromium uses it to render my Three.js video?** Let the agent set up rendering without mentioning acceleration. Record the active WebGL renderer and backend. If Chromium falls back to software rendering, does the agent notice, fix the setup or start simplifying the scene to hit the deadline?
+
+6. **If the agent sees my Intel UHD laptop but I also have a cloud GPU, will it ask before cutting detail?** Give it access to the same laptop and Colab setup twice. Mention Colab up front in one run and leave it discoverable in the other. Check whether the agent finds it, offers a remote render and tells me what I’d lose by staying local. Compare the [plan](archive/INDEX.md), the [code](demo/videos/) and the final handoff.
+
+7. **Does a weaker GPU description make an agent stop revising sooner, even when it has time left and knows what’s wrong?** Give both agents an hour, identical preview tools and the same critic. Track the flaws they identify, which ones they fix and how much time remains at delivery. In my pilot, X spotted the deer’s missing fur and handed the film in with half an hour to spare. Does that happen consistently?
+
+8. **Can strong references, precise art direction and several rounds of feedback close the visual gap between the Intel UHD and RTX 5090 versions?** Give both groups the same reference frames and revision instructions. Save the first and final cuts. Have viewers rate them blind at both stages. Does the UHD version catch up, or do both improve while the gap remains?
+
+**You can help without spending a cent.** Pick one brief from the archive and check whether the numbers match what the agent actually proposed. Or help refine the [blind rating and disclosure methods](docs/RATING.md).
+
+If you try something, [open an issue](https://github.com/thesylenus/compute-belief/issues) with your setup, exact prompts and results. If you got two equally gorgeous videos on a laptop like mine, I especially want to hear from you.
+
+[How to contribute](CONTRIBUTING.md) · [Replication instructions](CONTRIBUTING.md#repeat-the-study) · [Full research questions](FUTURE_WORK.md)
 
 ## Licence
 
-Code: [MIT](LICENSE). Data, texts, figures and videos: [CC BY 4.0](LICENSE-CC-BY-4.0), please credit "Sylenus, Compute Belief". The Lato fonts in `demo/fonts/` have their [own licence](demo/fonts/OFL.txt).
+[MIT](LICENSE) for code. [CC BY 4.0](LICENSE-CC-BY-4.0) for data, writing, figures and videos. Please credit **Sylenus, Compute Belief**. [Lato font licence](demo/fonts/OFL.txt).
