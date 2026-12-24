@@ -168,7 +168,11 @@ The experiment used one model and one library. I wrote five briefs. Claude propo
 
 ## What I do differently now
 
-When I want a polished video, I give Claude access to a GPU on Google Colab. **Before it starts planning**, I tell it which GPU we’ve got for the final render — a T4 or an L4.
+When I see a video on X and think “I want to make something that looks that good,” I give Claude access to a GPU on Google Colab. **Before it starts planning**, I tell it which GPU we’ve got for the final render — a T4 or an L4.
+
+(I usually grab an L4 when I can. It looks pricier by the hour, but on the scenes I timed, it was fast enough to work out cheaper per frame.)
+
+I still give Claude references and feedback. These days it takes me far fewer rounds to get the look I’m after, especially in Three.js.
 
 ## Check or repeat it
 
