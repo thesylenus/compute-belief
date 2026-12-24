@@ -102,7 +102,7 @@ Three different things, with different strength of evidence:
 ## What this study does not show
 
 - **That a heavier video is a better video.** Heavier scenes can look better crafted, and to me they did. But a good video also needs a good idea. Kuzey shows the difference: the RTX 5090 side has the better craft, the Intel UHD side has the better idea.
-- **That a GPU name makes Claude more or less creative.** I did not measure creativity. Kuzey is one example, not a pattern.
+- **That a GPU name makes Claude more or less creative.** I did not measure creativity. Kuzey is one example, not a pattern. However, my honest opinion is that a GPU name-drop will not make Claude more creative.
 - **That the agents did something wrong.** Planning more for a stronger machine can be sensible.
 - **That it holds for other models or engines.** One model (Claude Opus 5.6, medium effort), one tool (Claude Code), one library (Three.js), 20 briefs, 15 of them proposed by the model itself.
 - **How heavy the planned scenes really are.** The numbers in the plans are the agents' own estimates.
