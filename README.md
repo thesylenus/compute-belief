@@ -97,7 +97,7 @@ Three different things, with different strength of evidence:
 |---|---|---|
 | **Planned load** | 300 plans, preregistered | Naming a stronger GPU made plans heavier |
 | **Actual load** | 6 scenes, measured | In these three pairs, the difference reached the code |
-| **Visual quality** | None: nobody rated the videos blind | An open question. Judge for yourself |
+| **Visual craft** | 3 pairs of videos, compared by eye | The RTX 5090 side looks better crafted to me in all three. Blind ratings are the next step |
 
 ## What this study does not show
 
