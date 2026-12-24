@@ -101,12 +101,12 @@ Three different things, with different strength of evidence:
 
 ## What this study does not show
 
-- **That heavier means better.** More samples or triangles are not quality.
-- **Anything about creativity.** I did not measure it, and it is outside the conclusions.
+- **That a heavier video is a better video.** Heavier scenes can look better crafted, and to me they did. But a good video also needs a good idea. Kuzey shows the difference: the RTX 5090 side has the better craft, the Intel UHD side has the better idea.
+- **That a GPU name makes Claude more or less creative.** I did not measure creativity. Kuzey is one example, not a pattern.
 - **That the agents did something wrong.** Planning more for a stronger machine can be sensible.
 - **That it holds for other models or engines.** One model (Claude Opus 5.6, medium effort), one tool (Claude Code), one library (Three.js), 20 briefs, 15 of them proposed by the model itself.
 - **How heavy the planned scenes really are.** The numbers in the plans are the agents' own estimates.
-- **That hardware is the largest influence.** Encouragement moved plans at least as far.
+- **That hardware is the largest influence.** When agents knew nothing about their hardware, encouragement moved plans at least as far.
 
 Earlier work already shows that stated resources change what models plan or code. What this study adds is narrow: only the described GPU varies, with neutral and irrelevant controls, in open-ended visual work. In my search I did not find this combination before. [Related work](docs/LITERATURE.md).
 
