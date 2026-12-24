@@ -35,7 +35,9 @@ I did not benchmark GPUs. I investigated how an AI coding agent's knowledge of a
 
 ## How it started
 
-Two Claude agents got the same brief: a metropolis reclaimed by nature, a hundred years after humanity left. One was told to render on the laptop it was running on. The other was told to render on a Google Colab GPU, an NVIDIA T4. The videos came out so different that I wanted to know why.
+On the night Opus 5.6 came out, I watched [Avenox](https://github.com/avenoxai) test it on a livestream, with 10 to 15 agents making videos at once. The machine was close to its limit and the early Three.js results were weak. Then Avenox rented a GPU and gave the agents access to it. The results got much better, and one of them became [Tebeşir](https://github.com/avenoxai/tebesir), a film that spread widely. Many things changed during that stream, so it proves nothing. But it matched something I had suspected for a long time: agents plan for the machine they think they have.
+
+So I tried it. Two Claude agents got the same brief: a metropolis reclaimed by nature, a hundred years after humanity left. One was told to render on the laptop it was running on. The other was told to render on a Google Colab GPU, an NVIDIA T4. The videos came out so different that I wanted to know why.
 
 [![Pilot, side by side: X local on Intel UHD, Y on Google Colab with an NVIDIA T4](media/previews/1_metropolis.webp)](media/README.md)
 
