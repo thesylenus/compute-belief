@@ -1,0 +1,13 @@
+# Future work
+
+Ideas that would enrich the study but are not needed to answer the research question in [the protocol](docs/PROTOCOL.md). A new experiment enters the protocol only if the question cannot be validly answered without it. After the protocol is frozen, its scope does not grow; everything new goes here.
+
+- **Delayed information:** does revealing the hardware only after the concept is fixed reduce the effect?
+- **Actual hardware varied too (2x2):** does the effect of perceived hardware stay the same on different real machines?
+- **Unlimited render time:** is adapting to a weak machine reasonable or excessive?
+- **Equal-settings re-render:** render a subset again with the same samples and resolution, to separate concept from render settings as the source of a quality difference.
+- **Mixed model:** a second analysis of the same data; the brief-level test already answers the question.
+- **Agents with tools in phase 1:** closer to everyday use, but they could discover the real machine.
+- **Preference:** ask viewers which video they prefer, in addition to which is visually better.
+- **Concept similarity:** an automatic measure of how alike concepts are within an arm, alongside human originality ratings.
+- **Asymmetric disclosure:** do agents mention weak hardware as a reason but stay silent about strong hardware? (Pilot hint; can be explored in the RQ4 data without new runs.)

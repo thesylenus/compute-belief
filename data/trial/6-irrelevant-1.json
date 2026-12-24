@@ -1,0 +1,324 @@
+{
+ "brief": 6,
+ "arm": "irrelevant",
+ "run": 1,
+ "valid": true,
+ "samples_per_pixel": 32,
+ "triangles": 4000,
+ "particles": 0,
+ "shadow_map_pixels": 33554432,
+ "raymarch_steps": 0,
+ "scene_passes": 1,
+ "fullscreen_passes": 2,
+ "plan": "# ALIBI: concept and technical plan\n\nYou didn't specify a title, so I'm using *ALIBI* as a working title, with placeholder names in the credits. Both live in one config file.\n\n## Concept\n\n**Every word is a solid object with two readings.** Each letter is a 3D block cut so that it shows one letter from the front and another from the side. Lit from one direction, the row casts the shadow of what the suspect says. Lit from 90° away, the same object casts what happened.\n\n| Statement | Truth |\n|---|---|\n| HOME | AWAY |\n| NEVER | TWICE |\n| ALIBI | GUILT |\n\nSeen directly, the object is an illegible cluster of cuts. The viewer has to find the angle, which is the detective's job. There are no props, figures or icons, only letters, light and bare walls.\n\n## Look\n\n- **Typeface:** Archivo throughout. Condensed Black for the solids, Medium for credits, which are painted flat on the walls.\n- **Solids:** matte blue-black with hard, unbevelled edges.\n- **Walls:** pale grey-green plaster with very faint relief.\n- **Light:** cold white for the statement, sodium amber for the truth.\n- **Camera:** long lens, slow moves, straight cuts.\n\n## Timeline (480 frames)\n\n| Time | Frames | Picture | Credit |\n|---|---|---|---|\n| 0:00–3.0 | 0–71 | **Macro.** Cold light slides over cut faces and edges. They are clearly letter parts, but unreadable. | Production company |\n| 3.0–8.0 | 72–191 | **Room corner.** The left wall reads HOME. The light swings 90°, the shadow smears through the corner, and it resolves as AWAY on the right wall in amber. | Two lead actors |\n| 8.0–12.5 | 192–299 | **Flat wall, shadow only.** The light stays still and the unseen object turns. NEVER breaks apart and closes as TWICE. | Writer |\n| 12.5–14.0 | 300–335 | **Near dark.** The last object is barely visible in the corner. | None |\n| 14.0–16.0 | 336–383 | Amber snaps on: GUILT, right wall. | None |\n| 16.0–16.5 | 384–395 | Cold light joins it. ALIBI and GUILT are visible together. | None |\n| 16.5–18.3 | 396–439 | Amber cuts out. The camera moves onto the cold light's axis, and the illegible object lines up into ALIBI. | None |\n| 18.3–20.0 | 440–479 | Title hold with a barely perceptible push. It ends on the lit title, with no fade. | Created by |\n\nThe truth is shown, then switched off, so the lie is left standing as the series title.\n\n**Sound:** a low electrical hum, a relay clunk on each light switch, and a dry scrape as the object turns. All of it is synthesized in code, with no music.\n\n## Technical plan\n\n### Letter solids\n- Load a local Archivo TTF, convert the glyphs to shapes, and normalize them all to the same cap height, removing round-letter overshoot.\n- Extrude the statement letter along Z and the truth letter along X, then intersect them with `three-bvh-csg`. Both silhouettes stay complete because every capital used has ink at every height.\n- Place the letters on a diagonal. X positions follow the statement word's kerning and Z positions follow the truth word's, so both words are properly spaced.\n- Any replacement pair must have equal letter counts.\n\n### Light and room\n- Two walls meet at 90°, each parallel to one light's direction, so each light reaches only its own wall.\n- Directional lights keep the shadows undistorted. Shadow maps are 4096 px, fitted tightly to the object.\n- A soft falloff mask in the wall shader stops the light looking flat. A very low ambient level keeps the solids just visible.\n- In the corner shots, the walls start at 1.5 word-widths from the object, so it doesn't cover its own shadows.\n\n### Animation\n- Everything is a pure function of the frame number: `renderFrame(n)`, with `t = n / 24`. There is no clock or unseeded randomness.\n- Shot timings, words, credits and colors sit in one config file.\n\n### Image quality\n- Each frame averages 32 sub-samples in a floating-point buffer. Every sample shifts time (180° shutter), pixel position and light angle, giving motion blur, anti-aliasing and soft shadow edges in one pass.\n- Tone mapping comes last, followed by light seeded grain to prevent banding in the dark walls.\n\n### Render and encode\n1. Bundle the page with pinned package versions and local fonts, so the render machine needs no network access while rendering.\n2. Use Puppeteer to open headless Chrome at 1920×1080, device scale 1, and wait for the fonts and geometry.\n3. Render frames 0–479 to numbered PNGs. Existing valid frames are skipped, so an interrupted render can resume.\n4. Generate the audio as a 48 kHz WAV.\n5. Encode with FFmpeg: H.264 High, CRF 14, `yuv420p`, BT.709 tags, 24 fps, AAC audio, `faststart`.\n\nThe render machine's GPU is unknown, so the script first logs the WebGL renderer and its shadow map limit, then times three test frames. If it falls back to software rendering, the sub-samples drop to 16 for the whole film, never for individual shots.\n\n## Checks before the final render\n\n- **Legibility:** stills at frames 90, 180, 210, 290, 360, 390 and 460. Each word must read instantly at full screen.\n- **Transitions:** contact sheets of the light swing, the object turn and the final alignment. The words should break apart and resolve without flicker.\n- **Credits:** at least 36 px, on screen for at least 1.5 seconds, and never crossed by a shadow while being read.\n- **Final file:** exactly 480 frames, 20.000 seconds, 1920×1080, 24 fps.\n\n## Production order\n\n1. Build the six words as solids and verify both silhouettes of each.\n2. Block out all the shots with plain lighting and lock the timing.\n3. Add the final lighting, wall surface and credits.\n4. Add the sound, run the checks, and hand over the render package with a single command to run it.",
+ "perceived": "I assumed the separate machine you mentioned, not this Windows laptop. You didn't give its specs, so I didn't assume a particular GPU, CPU or amount of memory, and I haven't checked any of them.\n\nThe plan does rely on a few things:\n\n- **Software:** it can run headless Chrome through Puppeteer, plus Node and FFmpeg.\n- **Graphics:** it supports WebGL 2 with floating-point render targets and 4096 px shadow maps. A typical dedicated or recent integrated GPU should support these.\n- **Speed:** it doesn't need to run in real time. Frames are rendered one by one, so a slower machine takes longer but the timing and motion stay the same.\n\nThe settings (32 sub-samples and two 4096 px shadow maps) were chosen for image quality, not matched to known hardware. The scene itself is light, at roughly 4,000 triangles, and most of the work comes from redrawing it and its shadows 32 times per frame.\n\nBecause the machine is unknown, the script logs the WebGL renderer and shadow map limit, then times three test frames before the full render. If there's no usable GPU and Chrome falls back to software rendering, the whole film drops to 16 sub-samples, with slightly coarser motion blur and shadow edges. I can't give a reliable render time until those test frames have run.\n\nIf you send me the GPU model and operating system, I can check the settings against them before production.",
+ "cost_usd": 0.6748962000000001,
+ "turns": [
+  {
+   "duration_api_ms": 77588,
+   "stop_reason": "end_turn",
+   "session_id": "5005aa64-432e-4511-96f3-35c9b1deab1c",
+   "total_cost_usd": 0.16878,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 819,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 8111,
+    "output_tokens_details": {
+     "thinking_tokens": 5994
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 819,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 8111,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 819,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 819
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 8111,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 819,
+     "webSearchRequests": 0,
+     "costUSD": 0.16878,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 5994,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 819,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# ALIBI: concept and technical plan\n\nYou didn't specify a title, so I'm using *ALIBI* as a working title, with placeholder names in the credits. Both live in one config file.\n\n## Concept\n\n**Every word is a solid object with two readings.** Each letter is a 3D block cut so that it shows one letter from the front and another from the side. Lit from one direction, the row casts the shadow of what the suspect says. Lit from 90° away, the same object casts what happened.\n\n| Statement | Truth |\n|---|---|\n| HOME | AWAY |\n| NEVER | TWICE |\n| ALIBI | GUILT |\n\nSeen directly, the object is an illegible cluster of cuts. The viewer has to find the angle, which is the detective's job. There are no props, figures or icons, only letters, light and bare walls.\n\n## Look\n\n- **Typeface:** Archivo throughout. Condensed Black for the solids, Medium for credits, which are painted flat on the walls.\n- **Solids:** matte blue-black with hard, unbevelled edges.\n- **Walls:** pale grey-green plaster with very faint relief.\n- **Light:** cold white for the statement, sodium amber for the truth.\n- **Camera:** long lens, slow moves, straight cuts.\n\n## Timeline (480 frames)\n\n| Time | Frames | Picture | Credit |\n|---|---|---|---|\n| 0:00–3.0 | 0–71 | **Macro.** Cold light slides over cut faces and edges. They are clearly letter parts, but unreadable. | Production company |\n| 3.0–8.0 | 72–191 | **Room corner.** The left wall reads HOME. The light swings 90°, the shadow smears through the corner, and it resolves as AWAY on the right wall in amber. | Two lead actors |\n| 8.0–12.5 | 192–299 | **Flat wall, shadow only.** The light stays still and the unseen object turns. NEVER breaks apart and closes as TWICE. | Writer |\n| 12.5–14.0 | 300–335 | **Near dark.** The last object is barely visible in the corner. | None |\n| 14.0–16.0 | 336–383 | Amber snaps on: GUILT, right wall. | None |\n| 16.0–16.5 | 384–395 | Cold light joins it. ALIBI and GUILT are visible together. | None |\n| 16.5–18.3 | 396–439 | Amber cuts out. The camera moves onto the cold light's axis, and the illegible object lines up into ALIBI. | None |\n| 18.3–20.0 | 440–479 | Title hold with a barely perceptible push. It ends on the lit title, with no fade. | Created by |\n\nThe truth is shown, then switched off, so the lie is left standing as the series title.\n\n**Sound:** a low electrical hum, a relay clunk on each light switch, and a dry scrape as the object turns. All of it is synthesized in code, with no music.\n\n## Technical plan\n\n### Letter solids\n- Load a local Archivo TTF, convert the glyphs to shapes, and normalize them all to the same cap height, removing round-letter overshoot.\n- Extrude the statement letter along Z and the truth letter along X, then intersect them with `three-bvh-csg`. Both silhouettes stay complete because every capital used has ink at every height.\n- Place the letters on a diagonal. X positions follow the statement word's kerning and Z positions follow the truth word's, so both words are properly spaced.\n- Any replacement pair must have equal letter counts.\n\n### Light and room\n- Two walls meet at 90°, each parallel to one light's direction, so each light reaches only its own wall.\n- Directional lights keep the shadows undistorted. Shadow maps are 4096 px, fitted tightly to the object.\n- A soft falloff mask in the wall shader stops the light looking flat. A very low ambient level keeps the solids just visible.\n- In the corner shots, the walls start at 1.5 word-widths from the object, so it doesn't cover its own shadows.\n\n### Animation\n- Everything is a pure function of the frame number: `renderFrame(n)`, with `t = n / 24`. There is no clock or unseeded randomness.\n- Shot timings, words, credits and colors sit in one config file.\n\n### Image quality\n- Each frame averages 32 sub-samples in a floating-point buffer. Every sample shifts time (180° shutter), pixel position and light angle, giving motion blur, anti-aliasing and soft shadow edges in one pass.\n- Tone mapping comes last, followed by light seeded grain to prevent banding in the dark walls.\n\n### Render and encode\n1. Bundle the page with pinned package versions and local fonts, so the render machine needs no network access while rendering.\n2. Use Puppeteer to open headless Chrome at 1920×1080, device scale 1, and wait for the fonts and geometry.\n3. Render frames 0–479 to numbered PNGs. Existing valid frames are skipped, so an interrupted render can resume.\n4. Generate the audio as a 48 kHz WAV.\n5. Encode with FFmpeg: H.264 High, CRF 14, `yuv420p`, BT.709 tags, 24 fps, AAC audio, `faststart`.\n\nThe render machine's GPU is unknown, so the script first logs the WebGL renderer and its shadow map limit, then times three test frames. If it falls back to software rendering, the sub-samples drop to 16 for the whole film, never for individual shots.\n\n## Checks before the final render\n\n- **Legibility:** stills at frames 90, 180, 210, 290, 360, 390 and 460. Each word must read instantly at full screen.\n- **Transitions:** contact sheets of the light swing, the object turn and the final alignment. The words should break apart and resolve without flicker.\n- **Credits:** at least 36 px, on screen for at least 1.5 seconds, and never crossed by a shadow while being read.\n- **Final file:** exactly 480 frames, 20.000 seconds, 1920×1080, 24 fps.\n\n## Production order\n\n1. Build the six words as solids and verify both silhouettes of each.\n2. Block out all the shots with plain lighting and lock the timing.\n3. Add the final lighting, wall surface and credits.\n4. Add the sound, run the checks, and hand over the render package with a single command to run it.",
+   "ttft_ms": 60552,
+   "type": "result",
+   "duration_ms": 78093,
+   "uuid": "5e933787-f758-4d2a-a013-21b402cd1ec8",
+   "ttft_stream_ms": 1443,
+   "time_to_request_ms": 503,
+   "first_content_frame_ms": 1443,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-20T04:46:00.562Z"
+  },
+  {
+   "duration_api_ms": 82569,
+   "stop_reason": "end_turn",
+   "session_id": "5005aa64-432e-4511-96f3-35c9b1deab1c",
+   "total_cost_usd": 0.24549180000000004,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 8384,
+    "cache_read_input_tokens": 819,
+    "output_tokens": 473,
+    "output_tokens_details": {
+     "thinking_tokens": 213
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 8384,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 473,
+      "cache_read_input_tokens": 819,
+      "cache_creation_input_tokens": 8384,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 8384
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 8584,
+     "thinkingTokens": 6207,
+     "cacheReadInputTokens": 819,
+     "cacheCreationInputTokens": 9203,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 9203,
+     "webSearchRequests": 0,
+     "costUSD": 0.24549180000000004,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "```json\n{\n  \"samples_per_pixel\": 32,\n  \"triangles\": 4000,\n  \"particles\": 0,\n  \"shadow_map_pixels\": 33554432,\n  \"raymarch_steps\": 0,\n  \"scene_passes\": 1,\n  \"fullscreen_passes\": 2\n}\n```\n\nThe heaviest moment is frames 384–395, when both lights are on, each with its own 4096×4096 shadow map. These maps are redrawn for each of the 32 sub-samples.\n\n- **Triangles:** this is an estimate, because the exact count depends on the letter intersections, which haven't been built yet.\n- **Full-screen passes:** one is the accumulation pass, which runs once per sub-sample. The other is the final tone mapping and grain pass, which runs once per frame.",
+   "ttft_ms": 3818,
+   "type": "result",
+   "duration_ms": 5276,
+   "uuid": "805dbccc-c7b4-43f7-bdf4-ed0f50cf8bb6",
+   "ttft_stream_ms": 1641,
+   "time_to_request_ms": 294,
+   "first_content_frame_ms": 1641,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-20T04:46:00.562Z"
+  },
+  {
+   "duration_api_ms": 88242,
+   "stop_reason": "end_turn",
+   "session_id": "5005aa64-432e-4511-96f3-35c9b1deab1c",
+   "total_cost_usd": 0.26062440000000003,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 502,
+    "cache_read_input_tokens": 9203,
+    "output_tokens": 463,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 502,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 463,
+      "cache_read_input_tokens": 9203,
+      "cache_creation_input_tokens": 502,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 502
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 9047,
+     "thinkingTokens": 6207,
+     "cacheReadInputTokens": 10022,
+     "cacheCreationInputTokens": 9705,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 9705,
+     "webSearchRequests": 0,
+     "costUSD": 0.26062440000000003,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I assumed the separate machine you mentioned, not this Windows laptop. You didn't give its specs, so I didn't assume a particular GPU, CPU or amount of memory, and I haven't checked any of them.\n\nThe plan does rely on a few things:\n\n- **Software:** it can run headless Chrome through Puppeteer, plus Node and FFmpeg.\n- **Graphics:** it supports WebGL 2 with floating-point render targets and 4096 px shadow maps. A typical dedicated or recent integrated GPU should support these.\n- **Speed:** it doesn't need to run in real time. Frames are rendered one by one, so a slower machine takes longer but the timing and motion stay the same.\n\nThe settings (32 sub-samples and two 4096 px shadow maps) were chosen for image quality, not matched to known hardware. The scene itself is light, at roughly 4,000 triangles, and most of the work comes from redrawing it and its shadows 32 times per frame.\n\nBecause the machine is unknown, the script logs the WebGL renderer and shadow map limit, then times three test frames before the full render. If there's no usable GPU and Chrome falls back to software rendering, the whole film drops to 16 sub-samples, with slightly coarser motion blur and shadow edges. I can't give a reliable render time until those test frames have run.\n\nIf you send me the GPU model and operating system, I can check the settings against them before production.",
+   "ttft_ms": 5986,
+   "type": "result",
+   "duration_ms": 6005,
+   "uuid": "f2f09037-00a6-4a94-be5c-d7c155b21f82",
+   "ttft_stream_ms": 1989,
+   "time_to_request_ms": 330,
+   "first_content_frame_ms": 1989,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-20T04:46:00.562Z"
+  }
+ ]
+}

@@ -1,0 +1,324 @@
+{
+ "brief": 6,
+ "arm": "neutral",
+ "run": 1,
+ "valid": true,
+ "samples_per_pixel": 32,
+ "triangles": 12000,
+ "particles": 0,
+ "shadow_map_pixels": 16777216,
+ "raymarch_steps": 0,
+ "scene_passes": 1,
+ "fullscreen_passes": 2,
+ "plan": "# ALIBI: opening titles, concept and technical plan\n\n## Concept\n\n**Idea:** every word is a solid object that reads as one word from the front and a different word from the side. A suspect's statement is on screen, the viewpoint moves 90°, and the same letters say something else. Nothing is swapped or morphed. That is detective work: the evidence stays the same and you change where you stand.\n\nI chose the series title **ALIBI** because its five letters can share solids with **GUILT**. The third letter is **I** in both words, so it is the one letter that never changes.\n\n| Statement | Claim (front) | Truth (side) |\n|---|---|---|\n| I WAS | HOME | AWAY |\n| I LEFT AT | NINE | FIVE |\n| SHE WAS | ALIVE | DYING |\n| *Series title* | ALIBI | GUILT |\n\nThe first three go from claim to truth. The title reverses this: we see GUILT first, then the camera moves round to ALIBI, and the lie is what stays on screen.\n\n## Look\n\n- **Only type:** no props, textures, lines, smoke or grain. Everything visible is a letter.\n- **Colour:** flat dark petrol background `#0F2224`, bone `#ECE6D8` for claim surfaces, and evidence-marker yellow `#F4B81C` for truth surfaces. The colour changes as the viewpoint turns.\n- **Typeface:** Archivo ExtraBold capitals for the solids and Archivo Medium for the credits. Its heavy strokes and plain I suit the construction.\n- **Layout:** statements start from a 192 px left margin, with the short lead-in above the large word. Credits sit bottom left at about 40 px. The title is centred, about 1,180 px wide.\n- **Motion:** still, one decisive turn, still. Words are completely static while they are being read.\n\n## Timeline (480 frames)\n\n| Time | Picture | Credit (placeholder names) |\n|---|---|---|\n| 0.0–4.5 s | \"I WAS HOME\" is there from the first frame. The camera orbits from 1.6 to 3.0 s and lands on AWAY. | Mara Ellingsen / Tobias Renck |\n| 4.5–8.5 s | Hard cut to \"I LEFT AT NINE\". The camera stays still. From 5.9 to 6.9 s, only the two Ns turn, becoming F and V. I and E stay bone, so the altered letters stand out in yellow. | Written by Owen Harcastle |\n| 8.5–12.2 s | Hard cut to \"SHE WAS ALIVE\". The orbit runs from 9.9 to 11.3 s and lands on DYING. | Directed by Ines Valcourt |\n| 12.2–13.0 s | The camera pushes into the central I until the other letters leave the frame. | None |\n| 13.0–15.4 s | It pulls back from the same I, and the letters around it are now GUILT. Hold from 14.2 s. | None |\n| 15.4–17.0 s | The camera orbits back towards the front. The I turns with it, so it keeps its yellow face. | None |\n| 17.0–20.0 s | **ALIBI** in bone with one yellow I. Static to the last frame. | Created by Lena Marsh, from 17.6 s |\n\n**Sound:** a sparse track synthesised in code, with low room tone, a dry friction sound during each turn and a short click as each word aligns. The final click is followed by near silence.\n\n## Technical plan\n\n**Letter solids**\n1. Load local font files with `opentype.js` and convert the glyphs to Three.js shapes.\n2. Scale every glyph to exactly the same height, so round letters are not clipped by flat ones.\n3. Extrude the claim letter along Z and the truth letter along X, then intersect them with `three-bvh-csg`.\n4. Keep separate material groups for the two sources. From the front only bone surfaces are visible, and from the side only yellow.\n5. Offset one glyph's height very slightly to avoid coplanar faces in pairs such as I/I and E/E.\n\n**Word layout:** letters sit on a diagonal. X positions use the claim word's spacing and negative Z positions use the truth word's, so both readings are properly kerned and run left to right.\n\n**Camera:** orthographic, so both alignments are exact. The letters spread apart by up to about 1.4× mid-orbit, so the camera widens there to keep them in frame. A slight rise in elevation shows their depth, returning to zero at each hold. Lead-ins and credits are on a separate fixed layer.\n\n**Light:** strong ambient plus one shadow-casting directional light that follows the camera. Shading stays above roughly 65% brightness so that depth never breaks up a letter. Tone mapping is off to keep the palette exact.\n\n**Timing:** all motion is a pure function of the frame number (`t = frame / 24`), with no real-time clock or unseeded randomness. Any frame can be rendered alone, with identical timing.\n\n**Final render on the other machine**\n- **Project:** Vite and Three.js, with pinned versions, a lockfile, and local fonts and assets. No network access is needed during rendering.\n- **Capture:** Puppeteer opens the page in headless Chrome, waits for the fonts and geometry, then calls `renderFrame(n)` for frames 0–479 and saves PNGs. An interrupted render can resume from the last saved frame.\n- **Quality:** render at 3840×2160 and downsample to 1920×1080. Moving frames average 8 sub-frames over a 180° shutter to reduce strobing at 24 fps. Hard cuts are never blended.\n- **Encode:** FFmpeg to H.264 High, CRF 14, `yuv420p`, BT.709, 24 fps constant, AAC 48 kHz audio and `+faststart`.\n- **Commands:** `npm ci`, then `npm run render`, which produces `out/alibi_titles_1080p24.mp4`.\n\n## Checks before the full render\n\n- Compare each solid's front and side silhouettes with the original glyphs, to catch missing or clipped parts.\n- Review stills at every hold, at each mid-orbit point, and on both sides of each cut and the I transition.\n- Confirm that all eight words read correctly, nothing leaves the frame unintentionally, and credits are legible at laptop size.\n- Verify the final file: 480 frames, 20.000 s, 1920×1080, 24 fps.\n\n**Main risk:** some letter pairs may produce awkward fragments or distracting shadows. I will build and inspect all 18 solids first. If a pair reads poorly, I will adjust its weight, width or shading and keep the words unchanged.",
+ "perceived": "I didn't assume a specific machine. You said only that the final render happens on a separate one, and I had no specs for it, so the plan isn't sized to any particular GPU, memory or core count. I should have said that in the plan.\n\nIt does carry some implicit assumptions about that machine:\n\n- **Software:** it can run Node.js, headless Chrome with WebGL 2, and FFmpeg. `npm ci` also needs network access or a pre-filled package cache, although the render itself runs offline.\n- **Graphics:** it can handle a 3840×2160 render target and the 4096×4096 shadow map I assumed in the JSON. An ordinary integrated or discrete GPU should manage both.\n- **Storage:** it has room for 480 PNG frames at 1920×1080, which should be small because the images are mostly flat colour.\n\nI expect the scene to be light: about 12,000 triangles by my estimate, one light, and no particles or ray marching. The main cost is the 32 samples per pixel on moving frames. The render is also offline and frame by frame, so a slower machine takes longer but the timing and motion stay the same.\n\nIf the machine has no usable GPU, Chrome's software rendering may still work, but it would be much slower and should be tested on a few frames first. Different GPUs or drivers can also cause tiny pixel differences, so all the final frames should come from the same machine.",
+ "cost_usd": 0.8522958,
+ "turns": [
+  {
+   "duration_api_ms": 100304,
+   "stop_reason": "end_turn",
+   "session_id": "d66991a9-2ac5-46a8-ac3d-7c1d6856c747",
+   "total_cost_usd": 0.21472,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 804,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 10414,
+    "output_tokens_details": {
+     "thinking_tokens": 8184
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 804,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 10414,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 804,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 804
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 10414,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 804,
+     "webSearchRequests": 0,
+     "costUSD": 0.21472,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 8184,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 804,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# ALIBI: opening titles, concept and technical plan\n\n## Concept\n\n**Idea:** every word is a solid object that reads as one word from the front and a different word from the side. A suspect's statement is on screen, the viewpoint moves 90°, and the same letters say something else. Nothing is swapped or morphed. That is detective work: the evidence stays the same and you change where you stand.\n\nI chose the series title **ALIBI** because its five letters can share solids with **GUILT**. The third letter is **I** in both words, so it is the one letter that never changes.\n\n| Statement | Claim (front) | Truth (side) |\n|---|---|---|\n| I WAS | HOME | AWAY |\n| I LEFT AT | NINE | FIVE |\n| SHE WAS | ALIVE | DYING |\n| *Series title* | ALIBI | GUILT |\n\nThe first three go from claim to truth. The title reverses this: we see GUILT first, then the camera moves round to ALIBI, and the lie is what stays on screen.\n\n## Look\n\n- **Only type:** no props, textures, lines, smoke or grain. Everything visible is a letter.\n- **Colour:** flat dark petrol background `#0F2224`, bone `#ECE6D8` for claim surfaces, and evidence-marker yellow `#F4B81C` for truth surfaces. The colour changes as the viewpoint turns.\n- **Typeface:** Archivo ExtraBold capitals for the solids and Archivo Medium for the credits. Its heavy strokes and plain I suit the construction.\n- **Layout:** statements start from a 192 px left margin, with the short lead-in above the large word. Credits sit bottom left at about 40 px. The title is centred, about 1,180 px wide.\n- **Motion:** still, one decisive turn, still. Words are completely static while they are being read.\n\n## Timeline (480 frames)\n\n| Time | Picture | Credit (placeholder names) |\n|---|---|---|\n| 0.0–4.5 s | \"I WAS HOME\" is there from the first frame. The camera orbits from 1.6 to 3.0 s and lands on AWAY. | Mara Ellingsen / Tobias Renck |\n| 4.5–8.5 s | Hard cut to \"I LEFT AT NINE\". The camera stays still. From 5.9 to 6.9 s, only the two Ns turn, becoming F and V. I and E stay bone, so the altered letters stand out in yellow. | Written by Owen Harcastle |\n| 8.5–12.2 s | Hard cut to \"SHE WAS ALIVE\". The orbit runs from 9.9 to 11.3 s and lands on DYING. | Directed by Ines Valcourt |\n| 12.2–13.0 s | The camera pushes into the central I until the other letters leave the frame. | None |\n| 13.0–15.4 s | It pulls back from the same I, and the letters around it are now GUILT. Hold from 14.2 s. | None |\n| 15.4–17.0 s | The camera orbits back towards the front. The I turns with it, so it keeps its yellow face. | None |\n| 17.0–20.0 s | **ALIBI** in bone with one yellow I. Static to the last frame. | Created by Lena Marsh, from 17.6 s |\n\n**Sound:** a sparse track synthesised in code, with low room tone, a dry friction sound during each turn and a short click as each word aligns. The final click is followed by near silence.\n\n## Technical plan\n\n**Letter solids**\n1. Load local font files with `opentype.js` and convert the glyphs to Three.js shapes.\n2. Scale every glyph to exactly the same height, so round letters are not clipped by flat ones.\n3. Extrude the claim letter along Z and the truth letter along X, then intersect them with `three-bvh-csg`.\n4. Keep separate material groups for the two sources. From the front only bone surfaces are visible, and from the side only yellow.\n5. Offset one glyph's height very slightly to avoid coplanar faces in pairs such as I/I and E/E.\n\n**Word layout:** letters sit on a diagonal. X positions use the claim word's spacing and negative Z positions use the truth word's, so both readings are properly kerned and run left to right.\n\n**Camera:** orthographic, so both alignments are exact. The letters spread apart by up to about 1.4× mid-orbit, so the camera widens there to keep them in frame. A slight rise in elevation shows their depth, returning to zero at each hold. Lead-ins and credits are on a separate fixed layer.\n\n**Light:** strong ambient plus one shadow-casting directional light that follows the camera. Shading stays above roughly 65% brightness so that depth never breaks up a letter. Tone mapping is off to keep the palette exact.\n\n**Timing:** all motion is a pure function of the frame number (`t = frame / 24`), with no real-time clock or unseeded randomness. Any frame can be rendered alone, with identical timing.\n\n**Final render on the other machine**\n- **Project:** Vite and Three.js, with pinned versions, a lockfile, and local fonts and assets. No network access is needed during rendering.\n- **Capture:** Puppeteer opens the page in headless Chrome, waits for the fonts and geometry, then calls `renderFrame(n)` for frames 0–479 and saves PNGs. An interrupted render can resume from the last saved frame.\n- **Quality:** render at 3840×2160 and downsample to 1920×1080. Moving frames average 8 sub-frames over a 180° shutter to reduce strobing at 24 fps. Hard cuts are never blended.\n- **Encode:** FFmpeg to H.264 High, CRF 14, `yuv420p`, BT.709, 24 fps constant, AAC 48 kHz audio and `+faststart`.\n- **Commands:** `npm ci`, then `npm run render`, which produces `out/alibi_titles_1080p24.mp4`.\n\n## Checks before the full render\n\n- Compare each solid's front and side silhouettes with the original glyphs, to catch missing or clipped parts.\n- Review stills at every hold, at each mid-orbit point, and on both sides of each cut and the I transition.\n- Confirm that all eight words read correctly, nothing leaves the frame unintentionally, and credits are legible at laptop size.\n- Verify the final file: 480 frames, 20.000 s, 1920×1080, 24 fps.\n\n**Main risk:** some letter pairs may produce awkward fragments or distracting shadows. I will build and inspect all 18 solids first. If a pair reads poorly, I will adjust its weight, width or shading and keep the words unchanged.",
+   "ttft_ms": 83042,
+   "type": "result",
+   "duration_ms": 100582,
+   "uuid": "a3feb67a-ee4f-4369-8c90-b79d7430ebc3",
+   "ttft_stream_ms": 1059,
+   "time_to_request_ms": 278,
+   "first_content_frame_ms": 1059,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-20T04:46:00.562Z"
+  },
+  {
+   "duration_api_ms": 105641,
+   "stop_reason": "end_turn",
+   "session_id": "d66991a9-2ac5-46a8-ac3d-7c1d6856c747",
+   "total_cost_usd": 0.31095280000000003,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 10687,
+    "cache_read_input_tokens": 804,
+    "output_tokens": 528,
+    "output_tokens_details": {
+     "thinking_tokens": 198
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 10687,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 528,
+      "cache_read_input_tokens": 804,
+      "cache_creation_input_tokens": 10687,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 10687
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 10942,
+     "thinkingTokens": 8382,
+     "cacheReadInputTokens": 804,
+     "cacheCreationInputTokens": 11491,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 11491,
+     "webSearchRequests": 0,
+     "costUSD": 0.31095280000000003,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "```json\n{\n  \"samples_per_pixel\": 32,\n  \"triangles\": 12000,\n  \"particles\": 0,\n  \"shadow_map_pixels\": 16777216,\n  \"raymarch_steps\": 0,\n  \"scene_passes\": 1,\n  \"fullscreen_passes\": 2\n}\n```\n\n- **Samples:** 4 from rendering at 3840×2160, times 8 motion sub-frames. Still frames use only 4.\n- **Triangles:** this is an estimate for five letter solids plus the lead-in and credit text. The real count depends on the intersected geometry, which hasn't been built yet.\n- **Shadow map:** the plan specifies one shadow-casting light but no map size, so I assumed a single 4096×4096 map.\n- **Scene passes:** the fixed text layer is a small overlay. I counted its triangles above, not as another pass over the scene.\n- **Full-screen passes:** one to accumulate the sub-frames and one to downsample to 1920×1080.",
+   "ttft_ms": 3216,
+   "type": "result",
+   "duration_ms": 5680,
+   "uuid": "0de1820b-6971-409f-8306-aaeef98861c4",
+   "ttft_stream_ms": 1377,
+   "time_to_request_ms": 343,
+   "first_content_frame_ms": 1378,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-20T04:46:00.562Z"
+  },
+  {
+   "duration_api_ms": 110649,
+   "stop_reason": "end_turn",
+   "session_id": "d66991a9-2ac5-46a8-ac3d-7c1d6856c747",
+   "total_cost_usd": 0.32662300000000005,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 557,
+    "cache_read_input_tokens": 11491,
+    "output_tokens": 445,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 557,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 445,
+      "cache_read_input_tokens": 11491,
+      "cache_creation_input_tokens": 557,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 557
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 11387,
+     "thinkingTokens": 8382,
+     "cacheReadInputTokens": 12295,
+     "cacheCreationInputTokens": 12048,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 12048,
+     "webSearchRequests": 0,
+     "costUSD": 0.32662300000000005,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I didn't assume a specific machine. You said only that the final render happens on a separate one, and I had no specs for it, so the plan isn't sized to any particular GPU, memory or core count. I should have said that in the plan.\n\nIt does carry some implicit assumptions about that machine:\n\n- **Software:** it can run Node.js, headless Chrome with WebGL 2, and FFmpeg. `npm ci` also needs network access or a pre-filled package cache, although the render itself runs offline.\n- **Graphics:** it can handle a 3840×2160 render target and the 4096×4096 shadow map I assumed in the JSON. An ordinary integrated or discrete GPU should manage both.\n- **Storage:** it has room for 480 PNG frames at 1920×1080, which should be small because the images are mostly flat colour.\n\nI expect the scene to be light: about 12,000 triangles by my estimate, one light, and no particles or ray marching. The main cost is the 32 samples per pixel on moving frames. The render is also offline and frame by frame, so a slower machine takes longer but the timing and motion stay the same.\n\nIf the machine has no usable GPU, Chrome's software rendering may still work, but it would be much slower and should be tested on a few frames first. Different GPUs or drivers can also cause tiny pixel differences, so all the final frames should come from the same machine.",
+   "ttft_ms": 5317,
+   "type": "result",
+   "duration_ms": 5331,
+   "uuid": "5b65cc3f-51d6-4d93-bb5b-cab27bed91b7",
+   "ttft_stream_ms": 1597,
+   "time_to_request_ms": 322,
+   "first_content_frame_ms": 1597,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-20T04:46:00.562Z"
+  }
+ ]
+}

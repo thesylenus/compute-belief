@@ -1,8 +1,8 @@
 # compute-belief
 
-Does what an AI agent *knows about its hardware* change what it creates?
+Does perceived hardware capability influence the creative decisions and visual quality of code-generated videos produced by AI agents, independently of the actual hardware available?
 
-Working draft, not published. Status: pilot done, main study not started.
+Working draft, not published. Status: pilot done, protocol frozen, main study not started.
 
 - [Protocol](docs/PROTOCOL.md): four questions, predictions, design
 - [Pilot](pilot/README.md): data and analysis
