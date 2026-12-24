@@ -54,4 +54,4 @@ Runs only if the primary contrast in phase 1 is positive with p < 0.05. Otherwis
 - To be fixed before phase 2 starts: container image, second model, number of videos and raters.
 
 ## Changes
-None.
+- 2026-12-24, before any main data: the 300 plans are collected in batches because of usage limits. The sample size does not depend on results: the analysis script refuses to run before all 300 are in, and no arm comparison is made between batches. Each plan records its Claude Code version. Every block holds all five arms, so a change over time affects them alike.

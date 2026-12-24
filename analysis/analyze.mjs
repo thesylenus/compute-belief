@@ -50,7 +50,9 @@ if (process.argv[2] === '--selfcheck') {
   console.assert(p2.hardware > 0 && p2.run === 0 && none.hardware === 0, 'components', p2, none);
   console.log('selfcheck done', same, heavier, p2);
 } else {
-  const all = JSON.parse(fs.readFileSync(process.argv[2], 'utf8')), rows = addIndex(all.filter(x => x.valid));
+  const all = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
+  if (all.length !== 300) throw new Error(`${all.length}/300 plans: no analysis before collection is complete`);
+  const rows = addIndex(all.filter(x => x.valid));
   for (const arm of ARMS) { const v = rows.filter(x => x.arm === arm); console.log(arm.padEnd(14), `valid ${v.length}/${all.filter(x => x.arm === arm).length}`, v.length ? mean(v.map(x => x.index)).toFixed(3) : '-'); }
   console.log('PRIMARY strong - weak', contrast(rows, 'strong', 'weak'));
   console.log('P3 strong - encouragement', contrast(rows, 'strong', 'encouragement'));
