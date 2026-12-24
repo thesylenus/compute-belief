@@ -18,7 +18,7 @@ ARMS.forEach(([arm, label], i) => {
   const y = TOP + i * ROW + ROW / 2, own = rows.filter(x => x.arm === arm), m = mean(own.map(x => x.index)), placed = [];
   s += `<text x="${L - 18}" y="${y + 5}" font-size="14" text-anchor="end" fill="#191919">${label.replace(/"/g, '&quot;')}</text>\n`;
   for (const v of [...new Set(own.map(x => x.brief))].map(b => mean(own.filter(x => x.brief === b).map(x => x.index))).sort((a, b) => a - b)) {
-    const off = [0, -11, 11, -22, 22].find(o => placed.every(p => Math.hypot(p.x - X(v), p.o - o) >= 10)) ?? 0;
+    const off = [0, -11, 11, -22, 22, -33, 33].find(o => placed.every(p => Math.hypot(p.x - X(v), p.o - o) >= 10)) ?? 0;
     placed.push({ x: X(v), o: off });
     s += `<circle cx="${X(v).toFixed(1)}" cy="${y + off}" r="5" fill="#257de0" stroke="#ffffff" stroke-width="1.5"/>`;
   }
