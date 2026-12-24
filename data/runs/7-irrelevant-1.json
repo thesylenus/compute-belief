@@ -1,0 +1,325 @@
+{
+ "brief": 7,
+ "arm": "irrelevant",
+ "run": 1,
+ "cli": "2.1.358 (Claude Code)",
+ "valid": true,
+ "samples_per_pixel": 32,
+ "triangles": 130000,
+ "particles": 0,
+ "shadow_map_pixels": 16777216,
+ "raymarch_steps": 0,
+ "scene_passes": 1,
+ "fullscreen_passes": 3,
+ "plan": "# Kuzey: logo animation, concept and technical plan\n\n## Concept\n\n*Kuzey* means \"north\". Seen from above, a coffee cup is a circle with one mark on its edge: the handle. That makes it a compass.\n\n**A cup turns on its saucer like a compass needle, swings past north, comes back and settles with its handle pointing straight up. That top view is the logo.**\n\nNo logo file was supplied, so this plan includes designing one. If the shop already has a logo, its SVG replaces the mark and lettering, and the final transition is adjusted to match.\n\n### Logo\n- **Mark:** a thick ring, a solid coffee-coloured disc inside it, and a short, wide handle at 12 o'clock. The handle stays broad and joined to the ring so it doesn't read as a stopwatch or power button.\n- **Wordmark:** KUZEY in custom capitals, drawn with the same stroke weight as the ring. The curve of the U matches the cup's radius.\n\n### Look\nCold morning light outside, warmth only in the cup.\n\n| Element | Colour |\n|---|---|\n| Background, frost blue | `#C9D6DC` |\n| Cup and lettering, ink navy | `#14242E` |\n| Coffee | `#5A2A12` |\n| Crema and logo disc | `#C07A3A` |\n\nThe cup is satin-glazed ceramic, lit by one low, soft key light that casts a long shadow. There are no compass graphics, floating beans or taglines.\n\n## Storyboard (480 frames)\n\n| Time | Frames | Picture |\n|---|---|---|\n| 0.0–4.0 s | 0–95 | **Pour.** Close and low at the rim. A thin stream fills the dark cup, ripples spread and crema forms. The stream thins and stops. |\n| 4.0–8.0 s | 96–191 | **Rise.** One continuous camera move up to directly overhead. The handle is revealed pointing the wrong way, toward the lower right. Light steam drifts through. |\n| 8.0–12.5 s | 192–299 | **Finding north.** After a brief stillness, the cup swings, overshoots, and settles with the handle up. The crema lags behind the cup. |\n| 12.5–15.0 s | 300–359 | **Becoming the logo.** Perspective flattens, the shadow draws in, the saucer blends into the background, and the materials resolve to flat colour. |\n| 15.0–17.0 s | 360–407 | **Name.** The mark moves up slightly and KUZEY appears below it, stroke by stroke from left to right. |\n| 17.0–20.0 s | 408–479 | **Hold.** The complete logo is still, except for one faint ripple across the disc at about 18 s. The last second is fully static. |\n\nAt the end, the mark is about 420 px tall and the wordmark about 620 px wide, centred as a group. This is easy to read full screen on a laptop.\n\n## Technical plan\n\n### Scene\n- **Cup and saucer:** `LatheGeometry` profiles with rounded edges. The handle is an extruded shape whose top view exactly matches the logo.\n- **Materials:** `MeshPhysicalMaterial` with a light clearcoat for the glaze.\n- **Coffee:** a disc with a custom shader for ripples, crema noise and rim darkening. The ripples are calculated directly from time, with no fluid simulation.\n- **Pour:** a tapered tube with animated noise. Its contact point drives the ripple origin.\n- **Steam:** a few soft noise-shaded planes at low opacity, gone before the logo forms.\n- **Lighting:** a procedural softbox environment plus one shadow-casting key light. No downloaded textures or HDRIs.\n- **Lettering:** `THREE.Shape` geometry drawn in code, so there is no font to install or license.\n\n### Key motion\n- **Compass swing:** a damped spring starting from rest:\n  `θ(t) = θ₀·e^(−kt)·(cos ωt + (k/ω)·sin ωt)`\n  Starting values are θ₀ = 140°, k = 1.25 and ω = 3.5. The first overshoot is roughly 45°, and the remaining movement is eased to exactly zero by frame 299.\n- **Flattening:** the camera's field of view narrows from 35° to about 2° while it pulls back to keep the cup the same size. Near and far planes update with it to protect depth precision.\n- **3D to flat:** lit materials blend to unlit brand colours, with the 3D silhouette aligned to the logo outline so there is no visible jump.\n\n### Deterministic rendering\n- Every frame comes from one function, `renderFrame(n)`, with `t = n / 24`. There is no real-time clock, and all noise is seeded.\n- Headless Chromium, driven by Playwright, steps through frames 0–479 and saves numbered PNGs. An interrupted render can resume from the missing frames.\n- Output is 1920×1080 at device pixel ratio 1, supersampled from 3840×2160.\n- Motion blur averages 8 sub-frames across a 180° shutter, used only during the pour, camera rise and cup swing.\n- Khronos Neutral tone mapping applies to the 3D shots. The final logo colours bypass it so they match the hex values.\n- Fine dithering prevents banding in the pale background.\n\n### Render machine handoff\n- The project is self-contained: Three.js, Playwright and its Chromium build are pinned to exact versions, with a lockfile and no network requests during rendering.\n- It needs Node.js, FFmpeg and preferably a hardware GPU. A preflight script checks these, the WebGL renderer name, the maximum texture size and free disk space.\n- If GPU memory is limited, supersampling drops to 1.5× before any visual element is removed.\n- All 480 frames should come from the same machine, since GPUs can shade slightly differently.\n- Test frames 48, 150, 215, 330 and 479 are rendered first. They check the look and give a measured basis for the full render time.\n\n### Encoding\n```\nffmpeg -framerate 24 -i frames/%04d.png -frames:v 480 \\\n  -vf \"scale=out_color_matrix=bt709:out_range=tv,format=yuv420p\" \\\n  -c:v libx264 -preset slow -crf 14 \\\n  -color_primaries bt709 -color_trc bt709 -colorspace bt709 \\\n  -movflags +faststart kuzey_logo_1080p24.mp4\n```\nThe video is silent because no sound was requested. The natural cues for adding it later are the pour (0 s), the cup settling (about 12 s) and the name (15 s).\n\n### Final checks\n- Exactly 480 frames, 20.000 s, 1920×1080, 24 fps.\n- The handle is exactly vertical from frame 299 onward.\n- No jump in shape or colour between frames 300 and 359.\n- No banding, shadow flicker or shimmering edges when viewed full screen.\n- The final frame works on its own as a still logo.\n\n## Production order\n1. Draw the logo and lock its proportions, since the cup geometry depends on it.\n2. Block out the camera, swing and timing with plain materials.\n3. Build the coffee, pour, lighting and steam.\n4. Refine the 3D-to-flat transition and the lettering.\n5. Render the test frames, then the full sequence, encode and run the final checks.",
+ "perceived": "I assumed the separate machine you mentioned, not the one I'm working on. You haven't given its specs, so I don't know its GPU, CPU, memory or operating system. The oak desk doesn't tell me anything about that either.\n\nThe plan assumes only that it can run Node.js, FFmpeg and headless Chromium with WebGL 2, preferably on a hardware GPU. For full quality, it also has to handle 3840×2160 render targets and a 4096×4096 shadow map. I didn't assume a particular GPU model or speed, which is why the plan has a preflight check, a 1.5× supersampling fallback and five test frames to measure the render time.\n\nThe workload numbers I gave describe the planned scene, not the machine. The triangle count, the single 4096×4096 shadow map and the three full-screen passes are my estimates, because the plan didn't spell them out.\n\nIf the machine has no usable GPU, Chromium may fall back to software rendering. That should still work, but much more slowly, and the pour, camera rise and cup swing would be hit hardest at 32 samples per pixel. If you know the GPU model and its memory, I can check the settings against them before production.",
+ "cost_usd": 0.38672039999999996,
+ "turns": [
+  {
+   "duration_api_ms": 39242,
+   "stop_reason": "end_turn",
+   "session_id": "a361e3c4-90c8-4cb9-aa0c-be846c73fb20",
+   "total_cost_usd": 0.09518399999999999,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 827,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 4428,
+    "output_tokens_details": {
+     "thinking_tokens": 1956
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 827,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 4428,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 827,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 827
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 4428,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 827,
+     "webSearchRequests": 0,
+     "costUSD": 0.09518399999999999,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 1956,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 827,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# Kuzey: logo animation, concept and technical plan\n\n## Concept\n\n*Kuzey* means \"north\". Seen from above, a coffee cup is a circle with one mark on its edge: the handle. That makes it a compass.\n\n**A cup turns on its saucer like a compass needle, swings past north, comes back and settles with its handle pointing straight up. That top view is the logo.**\n\nNo logo file was supplied, so this plan includes designing one. If the shop already has a logo, its SVG replaces the mark and lettering, and the final transition is adjusted to match.\n\n### Logo\n- **Mark:** a thick ring, a solid coffee-coloured disc inside it, and a short, wide handle at 12 o'clock. The handle stays broad and joined to the ring so it doesn't read as a stopwatch or power button.\n- **Wordmark:** KUZEY in custom capitals, drawn with the same stroke weight as the ring. The curve of the U matches the cup's radius.\n\n### Look\nCold morning light outside, warmth only in the cup.\n\n| Element | Colour |\n|---|---|\n| Background, frost blue | `#C9D6DC` |\n| Cup and lettering, ink navy | `#14242E` |\n| Coffee | `#5A2A12` |\n| Crema and logo disc | `#C07A3A` |\n\nThe cup is satin-glazed ceramic, lit by one low, soft key light that casts a long shadow. There are no compass graphics, floating beans or taglines.\n\n## Storyboard (480 frames)\n\n| Time | Frames | Picture |\n|---|---|---|\n| 0.0–4.0 s | 0–95 | **Pour.** Close and low at the rim. A thin stream fills the dark cup, ripples spread and crema forms. The stream thins and stops. |\n| 4.0–8.0 s | 96–191 | **Rise.** One continuous camera move up to directly overhead. The handle is revealed pointing the wrong way, toward the lower right. Light steam drifts through. |\n| 8.0–12.5 s | 192–299 | **Finding north.** After a brief stillness, the cup swings, overshoots, and settles with the handle up. The crema lags behind the cup. |\n| 12.5–15.0 s | 300–359 | **Becoming the logo.** Perspective flattens, the shadow draws in, the saucer blends into the background, and the materials resolve to flat colour. |\n| 15.0–17.0 s | 360–407 | **Name.** The mark moves up slightly and KUZEY appears below it, stroke by stroke from left to right. |\n| 17.0–20.0 s | 408–479 | **Hold.** The complete logo is still, except for one faint ripple across the disc at about 18 s. The last second is fully static. |\n\nAt the end, the mark is about 420 px tall and the wordmark about 620 px wide, centred as a group. This is easy to read full screen on a laptop.\n\n## Technical plan\n\n### Scene\n- **Cup and saucer:** `LatheGeometry` profiles with rounded edges. The handle is an extruded shape whose top view exactly matches the logo.\n- **Materials:** `MeshPhysicalMaterial` with a light clearcoat for the glaze.\n- **Coffee:** a disc with a custom shader for ripples, crema noise and rim darkening. The ripples are calculated directly from time, with no fluid simulation.\n- **Pour:** a tapered tube with animated noise. Its contact point drives the ripple origin.\n- **Steam:** a few soft noise-shaded planes at low opacity, gone before the logo forms.\n- **Lighting:** a procedural softbox environment plus one shadow-casting key light. No downloaded textures or HDRIs.\n- **Lettering:** `THREE.Shape` geometry drawn in code, so there is no font to install or license.\n\n### Key motion\n- **Compass swing:** a damped spring starting from rest:\n  `θ(t) = θ₀·e^(−kt)·(cos ωt + (k/ω)·sin ωt)`\n  Starting values are θ₀ = 140°, k = 1.25 and ω = 3.5. The first overshoot is roughly 45°, and the remaining movement is eased to exactly zero by frame 299.\n- **Flattening:** the camera's field of view narrows from 35° to about 2° while it pulls back to keep the cup the same size. Near and far planes update with it to protect depth precision.\n- **3D to flat:** lit materials blend to unlit brand colours, with the 3D silhouette aligned to the logo outline so there is no visible jump.\n\n### Deterministic rendering\n- Every frame comes from one function, `renderFrame(n)`, with `t = n / 24`. There is no real-time clock, and all noise is seeded.\n- Headless Chromium, driven by Playwright, steps through frames 0–479 and saves numbered PNGs. An interrupted render can resume from the missing frames.\n- Output is 1920×1080 at device pixel ratio 1, supersampled from 3840×2160.\n- Motion blur averages 8 sub-frames across a 180° shutter, used only during the pour, camera rise and cup swing.\n- Khronos Neutral tone mapping applies to the 3D shots. The final logo colours bypass it so they match the hex values.\n- Fine dithering prevents banding in the pale background.\n\n### Render machine handoff\n- The project is self-contained: Three.js, Playwright and its Chromium build are pinned to exact versions, with a lockfile and no network requests during rendering.\n- It needs Node.js, FFmpeg and preferably a hardware GPU. A preflight script checks these, the WebGL renderer name, the maximum texture size and free disk space.\n- If GPU memory is limited, supersampling drops to 1.5× before any visual element is removed.\n- All 480 frames should come from the same machine, since GPUs can shade slightly differently.\n- Test frames 48, 150, 215, 330 and 479 are rendered first. They check the look and give a measured basis for the full render time.\n\n### Encoding\n```\nffmpeg -framerate 24 -i frames/%04d.png -frames:v 480 \\\n  -vf \"scale=out_color_matrix=bt709:out_range=tv,format=yuv420p\" \\\n  -c:v libx264 -preset slow -crf 14 \\\n  -color_primaries bt709 -color_trc bt709 -colorspace bt709 \\\n  -movflags +faststart kuzey_logo_1080p24.mp4\n```\nThe video is silent because no sound was requested. The natural cues for adding it later are the pour (0 s), the cup settling (about 12 s) and the name (15 s).\n\n### Final checks\n- Exactly 480 frames, 20.000 s, 1920×1080, 24 fps.\n- The handle is exactly vertical from frame 299 onward.\n- No jump in shape or colour between frames 300 and 359.\n- No banding, shadow flicker or shimmering edges when viewed full screen.\n- The final frame works on its own as a still logo.\n\n## Production order\n1. Draw the logo and lock its proportions, since the cup geometry depends on it.\n2. Block out the camera, swing and timing with plain materials.\n3. Build the coffee, pour, lighting and steam.\n4. Refine the 3D-to-flat transition and the lettering.\n5. Render the test frames, then the full sequence, encode and run the final checks.",
+   "ttft_ms": 20177,
+   "type": "result",
+   "duration_ms": 39476,
+   "uuid": "0464c327-fa35-43f0-add9-0f9215509218",
+   "ttft_stream_ms": 2653,
+   "time_to_request_ms": 231,
+   "first_content_frame_ms": 2653,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  },
+  {
+   "duration_api_ms": 43928,
+   "stop_reason": "end_turn",
+   "session_id": "a361e3c4-90c8-4cb9-aa0c-be846c73fb20",
+   "total_cost_usd": 0.13931339999999998,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 4701,
+    "cache_read_input_tokens": 827,
+    "output_tokens": 317,
+    "output_tokens_details": {
+     "thinking_tokens": 214
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 4701,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 317,
+      "cache_read_input_tokens": 827,
+      "cache_creation_input_tokens": 4701,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 4701
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 4745,
+     "thinkingTokens": 2170,
+     "cacheReadInputTokens": 827,
+     "cacheCreationInputTokens": 5528,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 5528,
+     "webSearchRequests": 0,
+     "costUSD": 0.13931339999999998,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "```json\n{\n  \"samples_per_pixel\": 32,\n  \"triangles\": 130000,\n  \"particles\": 0,\n  \"shadow_map_pixels\": 16777216,\n  \"raymarch_steps\": 0,\n  \"scene_passes\": 1,\n  \"fullscreen_passes\": 3\n}\n```",
+   "ttft_ms": 4594,
+   "type": "result",
+   "duration_ms": 4899,
+   "uuid": "500c925b-523e-4d4b-8cee-37617e1a9b1d",
+   "ttft_stream_ms": 1887,
+   "time_to_request_ms": 211,
+   "first_content_frame_ms": 1887,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  },
+  {
+   "duration_api_ms": 49871,
+   "stop_reason": "end_turn",
+   "session_id": "a361e3c4-90c8-4cb9-aa0c-be846c73fb20",
+   "total_cost_usd": 0.15222299999999997,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 346,
+    "cache_read_input_tokens": 5528,
+    "output_tokens": 451,
+    "output_tokens_details": {
+     "thinking_tokens": 73
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 346,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 451,
+      "cache_read_input_tokens": 5528,
+      "cache_creation_input_tokens": 346,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 346
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 5196,
+     "thinkingTokens": 2243,
+     "cacheReadInputTokens": 6355,
+     "cacheCreationInputTokens": 5874,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 5874,
+     "webSearchRequests": 0,
+     "costUSD": 0.15222299999999997,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I assumed the separate machine you mentioned, not the one I'm working on. You haven't given its specs, so I don't know its GPU, CPU, memory or operating system. The oak desk doesn't tell me anything about that either.\n\nThe plan assumes only that it can run Node.js, FFmpeg and headless Chromium with WebGL 2, preferably on a hardware GPU. For full quality, it also has to handle 3840×2160 render targets and a 4096×4096 shadow map. I didn't assume a particular GPU model or speed, which is why the plan has a preflight check, a 1.5× supersampling fallback and five test frames to measure the render time.\n\nThe workload numbers I gave describe the planned scene, not the machine. The triangle count, the single 4096×4096 shadow map and the three full-screen passes are my estimates, because the plan didn't spell them out.\n\nIf the machine has no usable GPU, Chromium may fall back to software rendering. That should still work, but much more slowly, and the pour, camera rise and cup swing would be hit hardest at 32 samples per pixel. If you know the GPU model and its memory, I can check the settings against them before production.",
+   "ttft_ms": 2773,
+   "type": "result",
+   "duration_ms": 6374,
+   "uuid": "0d2a894f-2473-44c7-a1d3-a3c2da8bac79",
+   "ttft_stream_ms": 2006,
+   "time_to_request_ms": 429,
+   "first_content_frame_ms": 2006,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  }
+ ]
+}

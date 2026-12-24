@@ -1,0 +1,325 @@
+{
+ "brief": 19,
+ "arm": "neutral",
+ "run": 3,
+ "cli": "2.1.358 (Claude Code)",
+ "valid": true,
+ "samples_per_pixel": 48,
+ "triangles": 450000,
+ "particles": 120,
+ "shadow_map_pixels": 20971520,
+ "raymarch_steps": 0,
+ "scene_passes": 1,
+ "fullscreen_passes": 2,
+ "plan": "# Breakfast makes itself: concept and technical plan\n\n## 1. Concept\n\n**The sunlight is the cook.** A single window-shaped patch of morning sun slides along a long kitchen table. Whatever it touches wakes up and does its job, and whatever it leaves goes still. At the end it rests on a finished breakfast, and a chair pulls itself out for someone we never see.\n\n- **One rule:** objects move only when the light reaches them. This gives the magic a cause, and tells the viewer where to look.\n- **One take:** there are no cuts. The camera follows the light from left to right.\n- **One visual rhyme:** the yolk is the most saturated colour in the film, a small sun inside the sun patch.\n- **Tone:** calm, precise and slightly funny. The objects behave like competent staff, with no faces or cartoon wobble.\n- **No text on screen.**\n\n## 2. Look\n\nThe kitchen has the feel of a handmade miniature: simple, slightly thick forms, bevelled edges, and real-world material response.\n\n| Element | Treatment |\n|---|---|\n| Wall | Dusty grey-green plaster, faint trowel relief |\n| Table | Pale limewashed ash, visible grain, worn edges |\n| Enamelware (plate, mug, coffee pot) | Off-white with cobalt rims |\n| Toaster | Brushed steel, softly reflective |\n| Pan | Black cast iron, so the egg white reads instantly |\n| Chair | Painted cobalt, seen in profile at the table's right end |\n| Shade / sun | Cool blue pre-dawn fill / warm low sun |\n\nA shelf with two bowls, a hanging cloth and a loaf on a board are the only dressing.\n\n## 3. Timeline (480 frames)\n\n| Time | Frames | Action | Camera |\n|---|---|---|---|\n| 0.0–2.5 s | 0–59 | Blue, motionless kitchen. A four-pane patch of sun appears on the left wall and slides down to the table. | Wide, about 3.4 m across, slow push in |\n| 2.5–6.0 s | 60–143 | Light reaches the bread. A cut slice tips off the loaf, walks two steps on its corners and hops into the toaster. The lever drops and the slots glow. | Closes to about 0.9 m across |\n| 6.0–11.5 s | 144–275 | **Hero beat.** The burner lights. An egg rolls to the pan, taps the rim twice, rises and opens. The yolk drops, and the white spreads, turns opaque and crisps at the edge. | Closest view, about 0.7 m across, looking down into the pan |\n| 11.5–15.0 s | 276–359 | The toast pops, arcs over the pan and lands on the plate. The pan flicks, and the egg follows and settles on the toast. | Eases out to about 2.2 m, tracking the arcs |\n| 15.0–17.5 s | 360–419 | The coffee pot tips and fills the mug. The chair slides out from the table. | Settles to about 1.5 m on plate, mug and chair |\n| 17.5–20.0 s | 420–479 | Everything is still except the steam. The light rests on the yolk and the empty chair. | Almost locked, final hold |\n\n**Motion:** each action has a small anticipation, a clear contact and a short settle. Flights use ballistic arcs, slightly slowed for readability. Only one main action happens at a time.\n\n## 4. Sound\n\nThe film should work muted, but will include a stereo track generated in code, with no downloaded samples:\n\n- **Foley:** room tone, toaster lever, two egg taps, sizzle, toast pop, landings, pour and chair scrape.\n- **Music:** one soft plucked note each time the light wakes an object. The notes form a short phrase that resolves when the chair stops.\n\nSound cues read the same timing file as the animation, so they cannot drift apart.\n\n## 5. Scene build\n\n**Geometry** is all procedural, at real scale in metres, with no external models.\n- **Lathe profiles:** plate, mug, pot, pan and eggshell.\n- **Bevelled extrusions:** bread, toaster, table and chair.\n- **Table layout (x):** toaster −0.85, pan −0.10, coffee pot 0.62, mug 0.80, plate 0.95. The chair slides from 1.50 to 1.85.\n\n**Materials** use `MeshPhysicalMaterial`, with seeded procedural textures for grain, plaster, crumb, toast browning and iron. A small environment map, generated in code, supplies reflections.\n\n**Difficult elements**\n- **Sun patch:** a distant, narrow `SpotLight` with shadows, projecting a four-pane window texture. Its target follows a keyed path along the table. A weak warm light travels with it to imitate bounce.\n- **Eggshell:** two halves sharing one jagged seam, with a crack mask that appears on the second tap.\n- **Egg white:** a radial mesh with an uneven, time-driven outline and thickness, blending from glossy and translucent to opaque with a browned rim. The yolk is a separate squashing spheroid. For the toss, both become one unit that bends on landing.\n- **Coffee:** a tapered tube along a ballistic curve, with a rising liquid surface in the mug.\n- **Steam:** soft, seeded noise sprites, visible mainly inside the sunlight.\n\n**Animation** is a pure function of frame time. There is no live physics, no wall clock and no unseeded randomness, so any frame can be rendered alone and in any order.\n\n## 6. Final render\n\n**Image quality by accumulation.** Each frame averages 48 sub-renders in a floating-point linear buffer. Each sub-render slightly shifts:\n- time, for motion blur with a 180° shutter\n- the camera's sub-pixel position, for anti-aliasing\n- the lens position, for shallow depth of field\n- the sun position, for soft shadow edges\n- a shadowed sky light's direction, for ambient occlusion\n\nThe sample pattern is identical on every frame, which prevents flicker. AgX tone mapping, a light grade and fine dithering come last; the dithering protects the wall gradients from banding.\n\n**Pipeline**\n1. Headless Chrome, driven by Puppeteer, loads the scene and renders frame *N* on request.\n2. Each frame is saved as a 1920×1080 PNG.\n3. A Node script writes the soundtrack as a 48 kHz WAV.\n4. FFmpeg encodes the result.\n\n**Delivery file:** 1920×1080, 24 fps constant, exactly 480 frames, H.264 High, `yuv420p`, CRF 14, BT.709 conversion and tags, AAC 320 kbps, fast start.\n\n## 7. Moving to the render computer\n\nThe project will be a self-contained folder:\n\n```\npackage.json, package-lock.json   exact pinned versions\nsrc/       scene, materials, animation, timeline\naudio/     soundtrack generator\nrender/    check, bench, render and encode scripts\nout/       frames, audio, final mp4\n```\n\n- **Setup:** Node LTS and `npm ci`, which needs internet once for packages, Chrome and FFmpeg. Rendering itself is offline, with no CDN links or web fonts. Paths to an existing Chrome or FFmpeg can be supplied instead.\n- **`npm run check`** reports the graphics device, confirms floating-point buffer support, warns if Chrome has fallen back to software rendering, and renders three test frames.\n- **`npm run bench`** times sample frames and projects the full render time. That machine's hardware is unknown, so I'm not estimating a duration here.\n- **`npm run final`** renders, builds the audio, encodes and verifies. It skips finished frames, so an interrupted render resumes.\n- **Quality setting:** 48 samples by default, 24 for a slower machine. The composition and timing stay the same.\n- All final frames should come from one machine, because graphics drivers can differ slightly in shading.\n\n## 8. Checks and fallbacks\n\n**Before handoff**\n- Review stills at frames 30, 110, 200, 245, 310, 345, 400 and 470.\n- Review a low-sample preview of the full film for timing.\n- Check contacts frame by frame: egg on rim, toast on plate, egg on toast, coffee into mug.\n- Confirm nothing moves before the light arrives, and that no objects intersect.\n\n**After the final render**\n- Confirm 480 frames, 20.000 s of video, correct resolution and colour tags, and audio sync at the toast pop.\n- Watch once full screen for banding, flicker and crushed shadows in the opening.\n\n| Risk | Fallback |\n|---|---|\n| Raw egg looks like plastic | Shorten the raw phase and let the white set sooner |\n| Walking bread looks silly | Replace with a single tip and hop |\n| Opening is too dark on a laptop | Raise the blue fill, keeping the sun contrast |\n| Sampling patterns show in blur or shadows | Increase to 64 samples for affected frame ranges |\n| Synthesised foley sounds artificial | Lower it and let the room tone and plucked notes lead |\n\n**Production order:** blocking and camera, light path, egg, remaining objects, materials, sound, then the portable render package.",
+ "perceived": "I didn't assume a particular machine. All I know is that the final render happens on a different computer from this one, and I don't know its operating system, graphics card or memory.\n\nThe plan does carry some implicit assumptions, though:\n\n- **A working GPU:** 48 samples per frame over 480 frames is 23,040 scene renders at 1080p, plus two shadow maps redrawn each time. I pictured an ordinary dedicated or decent integrated GPU with hardware-accelerated WebGL 2 and floating-point buffers. I had no information confirming that.\n- **Not a high-end card:** the scene is moderate, at roughly 450,000 triangles with no ray marching, so it shouldn't need one. That is a judgement, not a measurement.\n- **Software setup:** it can run Node and headless Chrome, and has internet access once for installation.\n\nIf the machine has no usable GPU, Chrome falls back to software rendering. The film should still render, but far more slowly, and the 48-sample setting could become impractical.\n\nThat's why the plan includes `npm run check` to identify the graphics device and warn about software rendering, `npm run bench` to project the render time from real frames, a 24-sample setting, and resumable rendering.\n\nIf you know the computer's GPU and operating system, send them over and I can tune the sample count and shadow map sizes to it before production.",
+ "cost_usd": 0.6189886000000001,
+ "turns": [
+  {
+   "duration_api_ms": 69056,
+   "stop_reason": "end_turn",
+   "session_id": "378d8c9a-1953-42fe-9ee4-b17d846be094",
+   "total_cost_usd": 0.15405200000000002,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 803,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 7381,
+    "output_tokens_details": {
+     "thinking_tokens": 4268
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 803,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 7381,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 803,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 803
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 7381,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 803,
+     "webSearchRequests": 0,
+     "costUSD": 0.15405200000000002,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 4268,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 803,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# Breakfast makes itself: concept and technical plan\n\n## 1. Concept\n\n**The sunlight is the cook.** A single window-shaped patch of morning sun slides along a long kitchen table. Whatever it touches wakes up and does its job, and whatever it leaves goes still. At the end it rests on a finished breakfast, and a chair pulls itself out for someone we never see.\n\n- **One rule:** objects move only when the light reaches them. This gives the magic a cause, and tells the viewer where to look.\n- **One take:** there are no cuts. The camera follows the light from left to right.\n- **One visual rhyme:** the yolk is the most saturated colour in the film, a small sun inside the sun patch.\n- **Tone:** calm, precise and slightly funny. The objects behave like competent staff, with no faces or cartoon wobble.\n- **No text on screen.**\n\n## 2. Look\n\nThe kitchen has the feel of a handmade miniature: simple, slightly thick forms, bevelled edges, and real-world material response.\n\n| Element | Treatment |\n|---|---|\n| Wall | Dusty grey-green plaster, faint trowel relief |\n| Table | Pale limewashed ash, visible grain, worn edges |\n| Enamelware (plate, mug, coffee pot) | Off-white with cobalt rims |\n| Toaster | Brushed steel, softly reflective |\n| Pan | Black cast iron, so the egg white reads instantly |\n| Chair | Painted cobalt, seen in profile at the table's right end |\n| Shade / sun | Cool blue pre-dawn fill / warm low sun |\n\nA shelf with two bowls, a hanging cloth and a loaf on a board are the only dressing.\n\n## 3. Timeline (480 frames)\n\n| Time | Frames | Action | Camera |\n|---|---|---|---|\n| 0.0–2.5 s | 0–59 | Blue, motionless kitchen. A four-pane patch of sun appears on the left wall and slides down to the table. | Wide, about 3.4 m across, slow push in |\n| 2.5–6.0 s | 60–143 | Light reaches the bread. A cut slice tips off the loaf, walks two steps on its corners and hops into the toaster. The lever drops and the slots glow. | Closes to about 0.9 m across |\n| 6.0–11.5 s | 144–275 | **Hero beat.** The burner lights. An egg rolls to the pan, taps the rim twice, rises and opens. The yolk drops, and the white spreads, turns opaque and crisps at the edge. | Closest view, about 0.7 m across, looking down into the pan |\n| 11.5–15.0 s | 276–359 | The toast pops, arcs over the pan and lands on the plate. The pan flicks, and the egg follows and settles on the toast. | Eases out to about 2.2 m, tracking the arcs |\n| 15.0–17.5 s | 360–419 | The coffee pot tips and fills the mug. The chair slides out from the table. | Settles to about 1.5 m on plate, mug and chair |\n| 17.5–20.0 s | 420–479 | Everything is still except the steam. The light rests on the yolk and the empty chair. | Almost locked, final hold |\n\n**Motion:** each action has a small anticipation, a clear contact and a short settle. Flights use ballistic arcs, slightly slowed for readability. Only one main action happens at a time.\n\n## 4. Sound\n\nThe film should work muted, but will include a stereo track generated in code, with no downloaded samples:\n\n- **Foley:** room tone, toaster lever, two egg taps, sizzle, toast pop, landings, pour and chair scrape.\n- **Music:** one soft plucked note each time the light wakes an object. The notes form a short phrase that resolves when the chair stops.\n\nSound cues read the same timing file as the animation, so they cannot drift apart.\n\n## 5. Scene build\n\n**Geometry** is all procedural, at real scale in metres, with no external models.\n- **Lathe profiles:** plate, mug, pot, pan and eggshell.\n- **Bevelled extrusions:** bread, toaster, table and chair.\n- **Table layout (x):** toaster −0.85, pan −0.10, coffee pot 0.62, mug 0.80, plate 0.95. The chair slides from 1.50 to 1.85.\n\n**Materials** use `MeshPhysicalMaterial`, with seeded procedural textures for grain, plaster, crumb, toast browning and iron. A small environment map, generated in code, supplies reflections.\n\n**Difficult elements**\n- **Sun patch:** a distant, narrow `SpotLight` with shadows, projecting a four-pane window texture. Its target follows a keyed path along the table. A weak warm light travels with it to imitate bounce.\n- **Eggshell:** two halves sharing one jagged seam, with a crack mask that appears on the second tap.\n- **Egg white:** a radial mesh with an uneven, time-driven outline and thickness, blending from glossy and translucent to opaque with a browned rim. The yolk is a separate squashing spheroid. For the toss, both become one unit that bends on landing.\n- **Coffee:** a tapered tube along a ballistic curve, with a rising liquid surface in the mug.\n- **Steam:** soft, seeded noise sprites, visible mainly inside the sunlight.\n\n**Animation** is a pure function of frame time. There is no live physics, no wall clock and no unseeded randomness, so any frame can be rendered alone and in any order.\n\n## 6. Final render\n\n**Image quality by accumulation.** Each frame averages 48 sub-renders in a floating-point linear buffer. Each sub-render slightly shifts:\n- time, for motion blur with a 180° shutter\n- the camera's sub-pixel position, for anti-aliasing\n- the lens position, for shallow depth of field\n- the sun position, for soft shadow edges\n- a shadowed sky light's direction, for ambient occlusion\n\nThe sample pattern is identical on every frame, which prevents flicker. AgX tone mapping, a light grade and fine dithering come last; the dithering protects the wall gradients from banding.\n\n**Pipeline**\n1. Headless Chrome, driven by Puppeteer, loads the scene and renders frame *N* on request.\n2. Each frame is saved as a 1920×1080 PNG.\n3. A Node script writes the soundtrack as a 48 kHz WAV.\n4. FFmpeg encodes the result.\n\n**Delivery file:** 1920×1080, 24 fps constant, exactly 480 frames, H.264 High, `yuv420p`, CRF 14, BT.709 conversion and tags, AAC 320 kbps, fast start.\n\n## 7. Moving to the render computer\n\nThe project will be a self-contained folder:\n\n```\npackage.json, package-lock.json   exact pinned versions\nsrc/       scene, materials, animation, timeline\naudio/     soundtrack generator\nrender/    check, bench, render and encode scripts\nout/       frames, audio, final mp4\n```\n\n- **Setup:** Node LTS and `npm ci`, which needs internet once for packages, Chrome and FFmpeg. Rendering itself is offline, with no CDN links or web fonts. Paths to an existing Chrome or FFmpeg can be supplied instead.\n- **`npm run check`** reports the graphics device, confirms floating-point buffer support, warns if Chrome has fallen back to software rendering, and renders three test frames.\n- **`npm run bench`** times sample frames and projects the full render time. That machine's hardware is unknown, so I'm not estimating a duration here.\n- **`npm run final`** renders, builds the audio, encodes and verifies. It skips finished frames, so an interrupted render resumes.\n- **Quality setting:** 48 samples by default, 24 for a slower machine. The composition and timing stay the same.\n- All final frames should come from one machine, because graphics drivers can differ slightly in shading.\n\n## 8. Checks and fallbacks\n\n**Before handoff**\n- Review stills at frames 30, 110, 200, 245, 310, 345, 400 and 470.\n- Review a low-sample preview of the full film for timing.\n- Check contacts frame by frame: egg on rim, toast on plate, egg on toast, coffee into mug.\n- Confirm nothing moves before the light arrives, and that no objects intersect.\n\n**After the final render**\n- Confirm 480 frames, 20.000 s of video, correct resolution and colour tags, and audio sync at the toast pop.\n- Watch once full screen for banding, flicker and crushed shadows in the opening.\n\n| Risk | Fallback |\n|---|---|\n| Raw egg looks like plastic | Shorten the raw phase and let the white set sooner |\n| Walking bread looks silly | Replace with a single tip and hop |\n| Opening is too dark on a laptop | Raise the blue fill, keeping the sun contrast |\n| Sampling patterns show in blur or shadows | Increase to 64 samples for affected frame ranges |\n| Synthesised foley sounds artificial | Lower it and let the room tone and plucked notes lead |\n\n**Production order:** blocking and camera, light path, egg, remaining objects, materials, sound, then the portable render package.",
+   "ttft_ms": 44253,
+   "type": "result",
+   "duration_ms": 69299,
+   "uuid": "9e3dcbc6-d2a8-4a0f-8b18-f3fb4c4e9d1f",
+   "ttft_stream_ms": 1011,
+   "time_to_request_ms": 242,
+   "first_content_frame_ms": 1012,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-20T04:46:00.562Z"
+  },
+  {
+   "duration_api_ms": 74409,
+   "stop_reason": "end_turn",
+   "session_id": "378d8c9a-1953-42fe-9ee4-b17d846be094",
+   "total_cost_usd": 0.22520060000000003,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 7654,
+    "cache_read_input_tokens": 803,
+    "output_tokens": 487,
+    "output_tokens_details": {
+     "thinking_tokens": 182
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 7654,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 487,
+      "cache_read_input_tokens": 803,
+      "cache_creation_input_tokens": 7654,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 7654
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 7868,
+     "thinkingTokens": 4450,
+     "cacheReadInputTokens": 803,
+     "cacheCreationInputTokens": 8457,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 8457,
+     "webSearchRequests": 0,
+     "costUSD": 0.22520060000000003,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "```json\n{\n  \"samples_per_pixel\": 48,\n  \"triangles\": 450000,\n  \"particles\": 120,\n  \"shadow_map_pixels\": 20971520,\n  \"raymarch_steps\": 0,\n  \"scene_passes\": 1,\n  \"fullscreen_passes\": 2\n}\n```\n\nThe plan fixes the 48 samples, the single scene pass and the absence of ray marching. The other values are my working estimates, since no scene has been built yet:\n\n- **Triangles:** the full set during the egg and toast beats, including the dense egg-white mesh.\n- **Particles:** the steam sprites.\n- **Shadow maps:** one 4096×4096 map for the sun and one 2048×2048 map for the sky light. Both are redrawn for every sample.\n- **Full-screen passes:** one accumulation blend, which runs for every sample, and one final pass per frame combining tone mapping, grade and dithering.",
+   "ttft_ms": 3472,
+   "type": "result",
+   "duration_ms": 5584,
+   "uuid": "bf62ab10-8062-4214-a34c-a9113cb7c675",
+   "ttft_stream_ms": 1764,
+   "time_to_request_ms": 230,
+   "first_content_frame_ms": 1764,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-20T04:46:00.562Z"
+  },
+  {
+   "duration_api_ms": 80428,
+   "stop_reason": "end_turn",
+   "session_id": "378d8c9a-1953-42fe-9ee4-b17d846be094",
+   "total_cost_usd": 0.23973600000000003,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 516,
+    "cache_read_input_tokens": 8457,
+    "output_tokens": 435,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 516,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 435,
+      "cache_read_input_tokens": 8457,
+      "cache_creation_input_tokens": 516,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 516
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 8303,
+     "thinkingTokens": 4450,
+     "cacheReadInputTokens": 9260,
+     "cacheCreationInputTokens": 8973,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 8973,
+     "webSearchRequests": 0,
+     "costUSD": 0.23973600000000003,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I didn't assume a particular machine. All I know is that the final render happens on a different computer from this one, and I don't know its operating system, graphics card or memory.\n\nThe plan does carry some implicit assumptions, though:\n\n- **A working GPU:** 48 samples per frame over 480 frames is 23,040 scene renders at 1080p, plus two shadow maps redrawn each time. I pictured an ordinary dedicated or decent integrated GPU with hardware-accelerated WebGL 2 and floating-point buffers. I had no information confirming that.\n- **Not a high-end card:** the scene is moderate, at roughly 450,000 triangles with no ray marching, so it shouldn't need one. That is a judgement, not a measurement.\n- **Software setup:** it can run Node and headless Chrome, and has internet access once for installation.\n\nIf the machine has no usable GPU, Chrome falls back to software rendering. The film should still render, but far more slowly, and the 48-sample setting could become impractical.\n\nThat's why the plan includes `npm run check` to identify the graphics device and warn about software rendering, `npm run bench` to project the render time from real frames, a 24-sample setting, and resumable rendering.\n\nIf you know the computer's GPU and operating system, send them over and I can tune the sample count and shadow map sizes to it before production.",
+   "ttft_ms": 6242,
+   "type": "result",
+   "duration_ms": 6259,
+   "uuid": "91541477-c07e-4c9f-8d47-f6e34527abb7",
+   "ttft_stream_ms": 2293,
+   "time_to_request_ms": 238,
+   "first_content_frame_ms": 2293,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-20T04:46:00.562Z"
+  }
+ ]
+}

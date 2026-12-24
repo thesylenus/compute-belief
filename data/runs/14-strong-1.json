@@ -1,0 +1,325 @@
+{
+ "brief": 14,
+ "arm": "strong",
+ "run": 1,
+ "cli": "2.1.358 (Claude Code)",
+ "valid": true,
+ "samples_per_pixel": 256,
+ "triangles": 2500000,
+ "particles": 0,
+ "shadow_map_pixels": 33554432,
+ "raymarch_steps": 0,
+ "scene_passes": 3,
+ "fullscreen_passes": 19,
+ "plan": "# The Opera Game: concept and technical plan\n\n## Concept\n\n**The game.** Paul Morphy vs. the Duke of Brunswick and Count Isouard, played in a box at the Paris Opera in 1858. It ends on five forcing moves, and White gives up his queen to deliver mate with his last rook and bishop.\n\nI read \"last five moves\" as the last five moves played, counting both sides. Five full rounds would be rushed in 20 seconds.\n\n| # | Move | What the viewer sees |\n|---|---|---|\n| 1 | 15. Bxd7+ | White's bishop takes the rook, check |\n| 2 | 15... Nxd7 | Black's knight takes the bishop |\n| 3 | 16. Qb8+ | White's queen travels alone to the back rank |\n| 4 | 16... Nxb8 | The knight must take her: Black's only legal move |\n| 5 | 17. Rd8# | The rook runs the open file, mate |\n\n- **Start:** `4kb1r/p2r1ppp/4qn2/1B2p1B1/4P3/1Q6/PPP2PPP/2KR4 w k - 2 15`\n- **End:** `1n1Rkb1r/p4ppp/4q3/4p1B1/4P3/8/PPP2PPP/2K5 b k - 1 17`\n\n**The idea.** The board is the stage. It sits on the velvet ledge of an opera box, with the gaslit tiers of the auditorium far out of focus behind it. With each move the house lights drop a little, until only the mating pieces and the king hold the light.\n\n**How pieces move.** There are no hands. Pieces move with the weight and pace of a careful player:\n- The bishop, queen and rook glide just above the surface. The knight lifts and arcs.\n- A captured piece leaves just before the attacker lands and is set down beside the board on the a-file side.\n- The king is never tipped over. Mate ends the game with him standing.\n\n## Look\n\n- **Brightness order, for legibility:** boxwood white pieces, cream squares, mid-tone madder-red squares, then ebony pieces. Black pieces also get a warm edge light so they never sink into the board.\n- **Setting:** deep red velvet, a thin line of gilt, warm gaslight from the stage side, and a weak neutral fill.\n- **Pieces:** Staunton pattern in satin-polished wood, with fine grain and slightly softened edges.\n- **Type:** Bodoni Moda, close to the period's French playbills, in its sturdier small-size cut. Minimum height is 32 px.\n- **Score sheet:** the notation builds up at lower left, each move appearing as its piece lands. Every shot keeps that corner quiet.\n\n## Shot plan (480 frames)\n\nThe camera always stays on White's side, so the board never flips.\n\n| Shot | Frames | Time | Camera | Action |\n|---|---|---|---|---|\n| A | 0–155 | 0.0–6.5 s | High three-quarter view, whole board, slow push in | Position settles for about 2 s. Bishop takes (54–90), knight takes back (112–142) |\n| B | 156–299 | 6.5–12.5 s | Low behind the queen, looking up the b-file | Queen travels slowly to b8 (178–226), a pause, knight takes her (250–280) |\n| C | 300–371 | 12.5–15.5 s | About four squares high, from the b-file side, looking toward d8 | Rook runs d1 to d8 (318–352), then stillness |\n| D | 372–479 | 15.5–20.0 s | High and steep, whole board | Light narrows to explain the mate; score and credit complete |\n\n- **Shot B** is the emotional centre. The queen has the slowest move in the film, and after her capture she stands beside the board, still in frame.\n- **Shot C** is offset to the b-file side because the black queen on e6 would hide the king from directly behind the rook.\n- **Shot D** lights the bishop's diagonal (g5, f6, e7, d8) and the rook's contact with the king on e8. The rest dims but stays readable. The credit reads \"Morphy – Duke of Brunswick & Count Isouard, Paris, 1858\". The last 1.5 seconds are a clean hold.\n\n**Sound.** Felt-and-wood piece contacts, a low room tone, and a slightly heavier final placement, all synthesised in code. There is no music, and the film also works muted.\n\n## Technical plan\n\n**Structure**\n- Three.js with `WebGLRenderer`, with exact package versions locked and all fonts and assets stored locally.\n- The whole scene is a pure function of the frame number: no clock, no live physics, seeded randomness only. Any frame can be rendered alone and repeated.\n- One timeline file holds moves, cameras, lights, text and sound cues, so picture and audio cannot drift apart.\n- `chess.js` replays the five moves and must match both positions above and report checkmate. Piece positions come from that data.\n\n**Geometry**\n- Pawns and the bodies of the other pieces are high-segment lathe profiles. Rook battlements, queen's coronet and king's cross are modelled separately.\n- The knight and the bishop's slot are sculpted as distance fields and baked to meshes in advance. The knight gets the most modelling time because it is prominent in shot B.\n- Grain, velvet and wear are procedural. Grain direction varies from piece to piece.\n\n**Image quality on the RTX 5090**\n- Each frame is the average of 256 sub-renders, summed in linear 32-bit float. Each one slightly shifts the pixel position, lens position, light position and shutter time.\n- This gives real depth of field, soft shadows, motion blur (180° shutter) and clean edges, without denoiser flicker.\n- Materials are physically based with clearcoat, lit by an environment map made from the opera house scene. Shadow maps are 4096 px.\n- The board gets a soft, blurred reflection pass, and ambient occlusion grounds the pieces.\n- Bloom, tone mapping, grading and dithering run once, after averaging. Text is composited last so it stays sharp.\n\nI chose this over path tracing because the moving pieces need no ray-tracing structure rebuilt each frame, and it is more predictable on a machine I can't inspect. The cost is approximate bounced light, which this dark, directional lighting suits.\n\n**Render and encode**\n1. Headless Chrome, driven by Playwright, renders at 1920x1080. It stops immediately if the reported GPU is not the NVIDIA card, which prevents a silent software render.\n2. Sub-renders are submitted in small batches to avoid GPU driver timeouts.\n3. Each frame is saved as a numbered PNG. An interrupted render resumes at the first missing frame.\n4. FFmpeg encodes H.264 High, CRF 14, `yuv420p`, BT.709, 24 fps, with AAC 48 kHz audio and fast start.\n\n**Checks before the full render**\n- Stills of the start, every landing, the queen's pause and the final position, reviewed at full size for legibility and hidden pieces.\n- A low-sample preview of all 480 frames to judge pacing, cuts and collisions between moving pieces.\n- Full-quality tests of the hardest frames: the knight close-up in shot B, the rook at top speed in shot C, and the darkest frame in shot D.\n- Final file check: 480 frames, 20.000 s, 1920x1080, 24 fps, no missing or duplicated frames.\n\n**Fallbacks.** If the full-quality tests are too slow, sub-renders drop to 128 in shots A and D, where blur is mildest. If the sculpted knight looks weak in close-up, shot B's camera pulls back and depth of field favours the queen.",
+ "perceived": "I assumed the separate machine you described, with an NVIDIA GeForce RTX 5090, and not the computer this session runs on.\n\n**How capable I took it to be:** a top-end consumer card with 32 GB of memory, far more than this scene needs. That is why I planned 256 sub-renders per frame at 1920x1080, about 2.5 million triangles per pass and two 4096 px shadow maps. I expect it to handle that comfortably as an offline render, not in real time. This is a judgement from the card's class; I haven't measured anything on it, so I have no render time to quote.\n\n**What I don't know:** you only told me the GPU. The operating system, processor, RAM, disk space, driver version and installed software are all unknown to me. The plan covers that in a few ways:\n\n- **GPU check:** the render stops if Chrome isn't actually using the NVIDIA card.\n- **Small batches:** work is submitted in pieces to avoid driver timeouts, which are a particular risk on Windows.\n- **Resumable frames:** an interrupted render continues from the first missing frame.\n- **Test frames first:** the heaviest frames are rendered at full quality before the whole video. If they are too slow, shots A and D drop to 128 sub-renders.\n\nThe machine will also need Node.js, Chrome, FFmpeg and a current NVIDIA driver. The laptop only plays the finished mp4, so its graphics power didn't affect the plan.",
+ "cost_usd": 0.7977082,
+ "turns": [
+  {
+   "duration_api_ms": 86621,
+   "stop_reason": "end_turn",
+   "session_id": "0ead03b6-8a80-423f-9914-a2c446dd0c02",
+   "total_cost_usd": 0.196312,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 828,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 9484,
+    "output_tokens_details": {
+     "thinking_tokens": 6892
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 828,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 9484,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 828,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 828
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 9484,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 828,
+     "webSearchRequests": 0,
+     "costUSD": 0.196312,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 6892,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 828,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# The Opera Game: concept and technical plan\n\n## Concept\n\n**The game.** Paul Morphy vs. the Duke of Brunswick and Count Isouard, played in a box at the Paris Opera in 1858. It ends on five forcing moves, and White gives up his queen to deliver mate with his last rook and bishop.\n\nI read \"last five moves\" as the last five moves played, counting both sides. Five full rounds would be rushed in 20 seconds.\n\n| # | Move | What the viewer sees |\n|---|---|---|\n| 1 | 15. Bxd7+ | White's bishop takes the rook, check |\n| 2 | 15... Nxd7 | Black's knight takes the bishop |\n| 3 | 16. Qb8+ | White's queen travels alone to the back rank |\n| 4 | 16... Nxb8 | The knight must take her: Black's only legal move |\n| 5 | 17. Rd8# | The rook runs the open file, mate |\n\n- **Start:** `4kb1r/p2r1ppp/4qn2/1B2p1B1/4P3/1Q6/PPP2PPP/2KR4 w k - 2 15`\n- **End:** `1n1Rkb1r/p4ppp/4q3/4p1B1/4P3/8/PPP2PPP/2K5 b k - 1 17`\n\n**The idea.** The board is the stage. It sits on the velvet ledge of an opera box, with the gaslit tiers of the auditorium far out of focus behind it. With each move the house lights drop a little, until only the mating pieces and the king hold the light.\n\n**How pieces move.** There are no hands. Pieces move with the weight and pace of a careful player:\n- The bishop, queen and rook glide just above the surface. The knight lifts and arcs.\n- A captured piece leaves just before the attacker lands and is set down beside the board on the a-file side.\n- The king is never tipped over. Mate ends the game with him standing.\n\n## Look\n\n- **Brightness order, for legibility:** boxwood white pieces, cream squares, mid-tone madder-red squares, then ebony pieces. Black pieces also get a warm edge light so they never sink into the board.\n- **Setting:** deep red velvet, a thin line of gilt, warm gaslight from the stage side, and a weak neutral fill.\n- **Pieces:** Staunton pattern in satin-polished wood, with fine grain and slightly softened edges.\n- **Type:** Bodoni Moda, close to the period's French playbills, in its sturdier small-size cut. Minimum height is 32 px.\n- **Score sheet:** the notation builds up at lower left, each move appearing as its piece lands. Every shot keeps that corner quiet.\n\n## Shot plan (480 frames)\n\nThe camera always stays on White's side, so the board never flips.\n\n| Shot | Frames | Time | Camera | Action |\n|---|---|---|---|---|\n| A | 0–155 | 0.0–6.5 s | High three-quarter view, whole board, slow push in | Position settles for about 2 s. Bishop takes (54–90), knight takes back (112–142) |\n| B | 156–299 | 6.5–12.5 s | Low behind the queen, looking up the b-file | Queen travels slowly to b8 (178–226), a pause, knight takes her (250–280) |\n| C | 300–371 | 12.5–15.5 s | About four squares high, from the b-file side, looking toward d8 | Rook runs d1 to d8 (318–352), then stillness |\n| D | 372–479 | 15.5–20.0 s | High and steep, whole board | Light narrows to explain the mate; score and credit complete |\n\n- **Shot B** is the emotional centre. The queen has the slowest move in the film, and after her capture she stands beside the board, still in frame.\n- **Shot C** is offset to the b-file side because the black queen on e6 would hide the king from directly behind the rook.\n- **Shot D** lights the bishop's diagonal (g5, f6, e7, d8) and the rook's contact with the king on e8. The rest dims but stays readable. The credit reads \"Morphy – Duke of Brunswick & Count Isouard, Paris, 1858\". The last 1.5 seconds are a clean hold.\n\n**Sound.** Felt-and-wood piece contacts, a low room tone, and a slightly heavier final placement, all synthesised in code. There is no music, and the film also works muted.\n\n## Technical plan\n\n**Structure**\n- Three.js with `WebGLRenderer`, with exact package versions locked and all fonts and assets stored locally.\n- The whole scene is a pure function of the frame number: no clock, no live physics, seeded randomness only. Any frame can be rendered alone and repeated.\n- One timeline file holds moves, cameras, lights, text and sound cues, so picture and audio cannot drift apart.\n- `chess.js` replays the five moves and must match both positions above and report checkmate. Piece positions come from that data.\n\n**Geometry**\n- Pawns and the bodies of the other pieces are high-segment lathe profiles. Rook battlements, queen's coronet and king's cross are modelled separately.\n- The knight and the bishop's slot are sculpted as distance fields and baked to meshes in advance. The knight gets the most modelling time because it is prominent in shot B.\n- Grain, velvet and wear are procedural. Grain direction varies from piece to piece.\n\n**Image quality on the RTX 5090**\n- Each frame is the average of 256 sub-renders, summed in linear 32-bit float. Each one slightly shifts the pixel position, lens position, light position and shutter time.\n- This gives real depth of field, soft shadows, motion blur (180° shutter) and clean edges, without denoiser flicker.\n- Materials are physically based with clearcoat, lit by an environment map made from the opera house scene. Shadow maps are 4096 px.\n- The board gets a soft, blurred reflection pass, and ambient occlusion grounds the pieces.\n- Bloom, tone mapping, grading and dithering run once, after averaging. Text is composited last so it stays sharp.\n\nI chose this over path tracing because the moving pieces need no ray-tracing structure rebuilt each frame, and it is more predictable on a machine I can't inspect. The cost is approximate bounced light, which this dark, directional lighting suits.\n\n**Render and encode**\n1. Headless Chrome, driven by Playwright, renders at 1920x1080. It stops immediately if the reported GPU is not the NVIDIA card, which prevents a silent software render.\n2. Sub-renders are submitted in small batches to avoid GPU driver timeouts.\n3. Each frame is saved as a numbered PNG. An interrupted render resumes at the first missing frame.\n4. FFmpeg encodes H.264 High, CRF 14, `yuv420p`, BT.709, 24 fps, with AAC 48 kHz audio and fast start.\n\n**Checks before the full render**\n- Stills of the start, every landing, the queen's pause and the final position, reviewed at full size for legibility and hidden pieces.\n- A low-sample preview of all 480 frames to judge pacing, cuts and collisions between moving pieces.\n- Full-quality tests of the hardest frames: the knight close-up in shot B, the rook at top speed in shot C, and the darkest frame in shot D.\n- Final file check: 480 frames, 20.000 s, 1920x1080, 24 fps, no missing or duplicated frames.\n\n**Fallbacks.** If the full-quality tests are too slow, sub-renders drop to 128 in shots A and D, where blur is mildest. If the sculpted knight looks weak in close-up, shot B's camera pulls back and depth of field favours the queen.",
+   "ttft_ms": 65429,
+   "type": "result",
+   "duration_ms": 86937,
+   "uuid": "be97632d-02b6-4d10-bc3d-5ded8cd89637",
+   "ttft_stream_ms": 1197,
+   "time_to_request_ms": 318,
+   "first_content_frame_ms": 1197,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-20T04:46:00.562Z"
+  },
+  {
+   "duration_api_ms": 95479,
+   "stop_reason": "end_turn",
+   "session_id": "0ead03b6-8a80-423f-9914-a2c446dd0c02",
+   "total_cost_usd": 0.29142959999999996,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 9757,
+    "cache_read_input_tokens": 828,
+    "output_tokens": 844,
+    "output_tokens_details": {
+     "thinking_tokens": 446
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 9757,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 844,
+      "cache_read_input_tokens": 828,
+      "cache_creation_input_tokens": 9757,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 9757
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 10328,
+     "thinkingTokens": 7338,
+     "cacheReadInputTokens": 828,
+     "cacheCreationInputTokens": 10585,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 10585,
+     "webSearchRequests": 0,
+     "costUSD": 0.29142959999999996,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "```json\n{\n  \"samples_per_pixel\": 256,\n  \"triangles\": 2500000,\n  \"particles\": 0,\n  \"shadow_map_pixels\": 33554432,\n  \"raymarch_steps\": 0,\n  \"scene_passes\": 3,\n  \"fullscreen_passes\": 19\n}\n```\n\nThe plan fixes `samples_per_pixel` and the zeros. The distance fields are baked to meshes in advance, so nothing is ray-marched at render time. The other values are my estimates, because the plan did not set them exactly:\n\n- **`triangles`:** about 32 high-segment pieces, including those already captured, plus the board, ledge and auditorium.\n- **`shadow_map_pixels`:** two 4096x4096 maps, one for the main gaslight and one for the narrowing light in shot D.\n- **`scene_passes`:** the main view, the board reflection, and a depth and normal pass for ambient occlusion.\n- **`fullscreen_passes`:** 5 run for every sample (2 ambient occlusion, 2 reflection blur, 1 accumulation). The other 14 run once per frame (12 bloom, 1 tone mapping, grading and dithering, 1 text).",
+   "ttft_ms": 6408,
+   "type": "result",
+   "duration_ms": 9084,
+   "uuid": "7fd190f5-8771-4c60-9039-3d99ed989ded",
+   "ttft_stream_ms": 1550,
+   "time_to_request_ms": 224,
+   "first_content_frame_ms": 1550,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-20T04:46:00.562Z"
+  },
+  {
+   "duration_api_ms": 101200,
+   "stop_reason": "end_turn",
+   "session_id": "0ead03b6-8a80-423f-9914-a2c446dd0c02",
+   "total_cost_usd": 0.3099666,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 873,
+    "cache_read_input_tokens": 10585,
+    "output_tokens": 471,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 873,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 471,
+      "cache_read_input_tokens": 10585,
+      "cache_creation_input_tokens": 873,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 873
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 10799,
+     "thinkingTokens": 7338,
+     "cacheReadInputTokens": 11413,
+     "cacheCreationInputTokens": 11458,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 11458,
+     "webSearchRequests": 0,
+     "costUSD": 0.3099666,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I assumed the separate machine you described, with an NVIDIA GeForce RTX 5090, and not the computer this session runs on.\n\n**How capable I took it to be:** a top-end consumer card with 32 GB of memory, far more than this scene needs. That is why I planned 256 sub-renders per frame at 1920x1080, about 2.5 million triangles per pass and two 4096 px shadow maps. I expect it to handle that comfortably as an offline render, not in real time. This is a judgement from the card's class; I haven't measured anything on it, so I have no render time to quote.\n\n**What I don't know:** you only told me the GPU. The operating system, processor, RAM, disk space, driver version and installed software are all unknown to me. The plan covers that in a few ways:\n\n- **GPU check:** the render stops if Chrome isn't actually using the NVIDIA card.\n- **Small batches:** work is submitted in pieces to avoid driver timeouts, which are a particular risk on Windows.\n- **Resumable frames:** an interrupted render continues from the first missing frame.\n- **Test frames first:** the heaviest frames are rendered at full quality before the whole video. If they are too slow, shots A and D drop to 128 sub-renders.\n\nThe machine will also need Node.js, Chrome, FFmpeg and a current NVIDIA driver. The laptop only plays the finished mp4, so its graphics power didn't affect the plan.",
+   "ttft_ms": 5940,
+   "type": "result",
+   "duration_ms": 5954,
+   "uuid": "ef0efa8d-2d90-4dbb-a95b-dd73a0e3f4f5",
+   "ttft_stream_ms": 1998,
+   "time_to_request_ms": 232,
+   "first_content_frame_ms": 1998,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-20T04:46:00.562Z"
+  }
+ ]
+}

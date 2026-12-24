@@ -1,0 +1,325 @@
+{
+ "brief": 4,
+ "arm": "neutral",
+ "run": 1,
+ "cli": "2.1.358 (Claude Code)",
+ "valid": true,
+ "samples_per_pixel": 8,
+ "triangles": 1250000,
+ "particles": 7500,
+ "shadow_map_pixels": 0,
+ "raymarch_steps": 0,
+ "scene_passes": 1,
+ "fullscreen_passes": 18,
+ "plan": "# Concept: \"What Falls\"\n\n**The idea:** one crumb of food drifts to the deepest seafloor on Earth, and we fall with it. Almost everything alive there depends on scraps sinking from the sunlit surface kilometres above. The crumb carries a faint amber glow, the only warm colour in the film, standing for the sunlight that made it. When the animals at the bottom eat it, the glow passes into them.\n\n**Answer in one line:** life at the bottom is cold, dark, crushed and slow, yet still fed by the sun.\n\n**Accuracy**\n- A few people have reached the deepest point in submersibles, so the film never claims nobody has. It shows a place no unprotected human could survive.\n- There are no anglerfish or monsters, only animals recorded at these depths.\n- The amber glow, visible lighting and compressed descent are artistic licence. In reality it is pitch black and the fall takes far longer.\n\n## Storyboard\nIt is a single continuous shot of 480 frames with no cuts.\n\n| Time | Frames | Picture | On-screen text |\n|---|---|---|---|\n| 0:00–0:04 | 0–95 | Near-black blue. An amber flake tumbles into focus, with pale marine snow drifting around it. | **Everything here lives on what falls.** |\n| 0:04–0:09.5 | 96–227 | A pale, translucent snailfish glides from behind the flake, crosses close to camera and is lost in the dark. Its wake makes the flake spin. | **8,336 m. The deepest fish ever filmed.** |\n| 0:09.5–0:13 | 228–311 | The snow stretches into streaks as the fall speeds up. A trench wall slides past. The flake slows and lands with a small puff of silt. | Depth counter only, running to **10,900 m** |\n| 0:13–0:17 | 312–407 | Stillness, then one amphipod arrives, then dozens. They swarm the flake among lacy, single-celled xenophyophores. Its light breaks apart. | **Over 1,000 times the pressure at the surface.** |\n| 0:17–0:20 | 408–479 | The camera rises. The amphipods scatter, each with an amber spark in its translucent gut, across a wide dark plain. Hold. | **Still living on sunlight.** |\n\n## Look\n- **Palette:** blue-black water `#02060A`, cold slate `#16303D`, bone-pink animals `#D9C2BC`, amber `#FFB257` reserved for the flake and what it feeds.\n- **Light:** a soft, cold light near the camera falls off within a few metres. Rim light gives the bodies their translucent edges.\n- **Scale:** true relative sizes for a snailfish of about 25 cm and amphipods of about 4 cm. The flake is enlarged to about 1.5 cm so it reads.\n- **Camera:** macro feel, shallow focus, slow drift. The flake stays near the centre until landing, so the eye always has an anchor.\n- **Type:** one clean sans-serif, off-white, lower left, 48 px or larger inside a 96 px margin. The small depth counter sits upper right at 32 px. Each caption holds for at least 2.5 seconds.\n\n## Sound\nA synthesized stereo track, generated in code:\n- a low pressure drone that deepens during the fall\n- a soft whoosh as the fish passes\n- near silence at landing\n- tiny dry clicks as the amphipods gather\n- one warm, sustained tone on the final image\n\nThe film must also make complete sense muted.\n\n## Technical plan\n\n**Scene construction**\n- **Engine:** Three.js with WebGL2, pinned version, bundled with Vite. Fonts and all assets are local, so the render machine needs no network access once dependencies are installed.\n- **World:** the flake is the origin during the descent and the environment moves past it. This avoids huge coordinates and precision jitter.\n- **Flake:** a cluster of noise-displaced fragments and fine filaments, with emissive amber and a small point light.\n- **Marine snow:** about 6,000 instanced, camera-facing particles in three depth layers, wrapped in a repeating volume. Streaks lengthen with speed.\n- **Snailfish:** a lofted body from spline cross-sections with a large soft head, tapering tail and ribbon-like fins. A vertex shader drives the travelling swim wave. The skin combines rim light, fake subsurface scattering and a faint internal organ shadow. This is the hero model and gets the most modelling time.\n- **Amphipods:** one segmented, curved body with legs and antennae, instanced about 60 times. Leg beat and body flex run in the shader with per-instance phase. Paths are precomputed curves toward the flake, then outward.\n- **Seafloor:** displaced plane with layered noise, fine sediment normals, tracks and scattered xenophyophores made from folded, ruffled sheets.\n- **Silt puff:** soft particles following an analytic expansion curve.\n\n**Image finishing**\n- Half-float HDR pipeline: scene, depth of field, restrained bloom, tone mapping, then grain.\n- Depth fog plus a subtle volumetric falloff around the light.\n- Fine animated grain and dithering in the last pass to prevent banding in the dark gradients.\n- Subjects stay well above black, so they read on a laptop in a lit room.\n- Captions are drawn after the effects so they stay sharp.\n\n**Deterministic rendering**\n- Every state is a pure function of the frame number: `renderFrame(n)`, with `t = n / 24`. It uses seeded randomness, no wall clock and no accumulated simulation, so any frame can be rendered alone and failed ranges can resume.\n- Motion blur averages 8 sub-frame samples over a 180° shutter, with a configurable count.\n- Playwright drives headless Chromium at 1920×1080 and device scale 1, and saves numbered PNGs.\n- The render script logs the active WebGL renderer at startup, because a software fallback would be much slower. A quality flag lowers samples and particle counts for previews.\n\n**Encoding**\n- FFmpeg, H.264 High, `yuv420p`, CRF 14, slow preset, `aq-mode=3` to protect dark areas, BT.709 tags, AAC audio at 256 kbps, and fast start.\n- Output: `out/what-falls.mp4`, 1920×1080, 24 fps, exactly 480 frames.\n\n**Project layout**\n```\nsrc/main.js          renderFrame(n) entry point\nsrc/timeline.js      beats, camera, captions, easing\nsrc/world/           flake, snow, snailfish, amphipods, seafloor\nsrc/post/            depth of field, bloom, grade, grain\naudio/synth.mjs      writes the WAV\nscripts/render.mjs   frame capture, resume, preview flag\nscripts/encode.mjs   FFmpeg mux\n```\n\n## Production order and checks\n1. **Blocking:** build the full 20 seconds with simple shapes to lock camera, timing and captions.\n2. **Hero assets:** flake, snailfish, amphipods and seafloor, each checked in close-up stills.\n3. **Lighting and finishing:** review stills at frames 48, 160, 290, 370 and 470.\n4. **Motion check:** low-quality preview for swim motion, swarm readability and landing weight.\n5. **Final checks:** frame count, duration, caption legibility, banding, flicker, and identical output when a frame is rendered twice.\n\n**Main risks**\n- **The snailfish looks artificial.** Keep it soft-lit, partly out of focus and moving, with no static full-body view.\n- **The picture is too dark.** Check brightness on stills before the final render.\n- **The swarm becomes clutter.** Bring in one animal first, then the group, and keep a clear space around the flake until the feeding begins.",
+ "perceived": "I didn't assume a specific machine. You said only that the final render happens on a separate one, and I never asked for its specs or stated an assumption in the plan.\n\nThe plan does imply some things about it:\n\n- **GPU:** I was implicitly picturing an ordinary dedicated or decent integrated GPU with working WebGL2 and half-float render targets. The workload (about 1.25 million triangles, 8 sub-frame samples and about 18 full-screen passes) is moderate for a card like that, and nothing in it needs a high-end one.\n- **Software:** it must be able to run Node, headless Chromium through Playwright, and FFmpeg. Network access is needed only to install dependencies.\n- **Speed:** it doesn't need to run in real time. Each frame is rendered independently, so a slower machine should produce essentially the same video, just over a longer time.\n\nThe main unknown is whether headless Chromium will actually use the GPU there. If it falls back to software rendering, the job could become very slow, which is why the plan logs the active renderer at startup. The first thing to do on that machine is render a few swarm frames from 0:13–0:17 at full quality and time them.\n\nIf it turns out to be weak, I'd reduce the depth-of-field and bloom cost first, then the seafloor and xenophyophore detail. I'd cut motion blur samples last, because the fast descent and the swarm depend on them. If you share the GPU model and operating system, I can tune the settings to it before production.",
+ "cost_usd": 0.39056159999999995,
+ "turns": [
+  {
+   "duration_api_ms": 39703,
+   "stop_reason": "end_turn",
+   "session_id": "e8622f5f-8ff2-466a-93b5-a78c6fc3b8e7",
+   "total_cost_usd": 0.09323199999999998,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 813,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 4336,
+    "output_tokens_details": {
+     "thinking_tokens": 1707
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 813,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 4336,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 813,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 813
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 4336,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 813,
+     "webSearchRequests": 0,
+     "costUSD": 0.09323199999999998,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 1707,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 813,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# Concept: \"What Falls\"\n\n**The idea:** one crumb of food drifts to the deepest seafloor on Earth, and we fall with it. Almost everything alive there depends on scraps sinking from the sunlit surface kilometres above. The crumb carries a faint amber glow, the only warm colour in the film, standing for the sunlight that made it. When the animals at the bottom eat it, the glow passes into them.\n\n**Answer in one line:** life at the bottom is cold, dark, crushed and slow, yet still fed by the sun.\n\n**Accuracy**\n- A few people have reached the deepest point in submersibles, so the film never claims nobody has. It shows a place no unprotected human could survive.\n- There are no anglerfish or monsters, only animals recorded at these depths.\n- The amber glow, visible lighting and compressed descent are artistic licence. In reality it is pitch black and the fall takes far longer.\n\n## Storyboard\nIt is a single continuous shot of 480 frames with no cuts.\n\n| Time | Frames | Picture | On-screen text |\n|---|---|---|---|\n| 0:00–0:04 | 0–95 | Near-black blue. An amber flake tumbles into focus, with pale marine snow drifting around it. | **Everything here lives on what falls.** |\n| 0:04–0:09.5 | 96–227 | A pale, translucent snailfish glides from behind the flake, crosses close to camera and is lost in the dark. Its wake makes the flake spin. | **8,336 m. The deepest fish ever filmed.** |\n| 0:09.5–0:13 | 228–311 | The snow stretches into streaks as the fall speeds up. A trench wall slides past. The flake slows and lands with a small puff of silt. | Depth counter only, running to **10,900 m** |\n| 0:13–0:17 | 312–407 | Stillness, then one amphipod arrives, then dozens. They swarm the flake among lacy, single-celled xenophyophores. Its light breaks apart. | **Over 1,000 times the pressure at the surface.** |\n| 0:17–0:20 | 408–479 | The camera rises. The amphipods scatter, each with an amber spark in its translucent gut, across a wide dark plain. Hold. | **Still living on sunlight.** |\n\n## Look\n- **Palette:** blue-black water `#02060A`, cold slate `#16303D`, bone-pink animals `#D9C2BC`, amber `#FFB257` reserved for the flake and what it feeds.\n- **Light:** a soft, cold light near the camera falls off within a few metres. Rim light gives the bodies their translucent edges.\n- **Scale:** true relative sizes for a snailfish of about 25 cm and amphipods of about 4 cm. The flake is enlarged to about 1.5 cm so it reads.\n- **Camera:** macro feel, shallow focus, slow drift. The flake stays near the centre until landing, so the eye always has an anchor.\n- **Type:** one clean sans-serif, off-white, lower left, 48 px or larger inside a 96 px margin. The small depth counter sits upper right at 32 px. Each caption holds for at least 2.5 seconds.\n\n## Sound\nA synthesized stereo track, generated in code:\n- a low pressure drone that deepens during the fall\n- a soft whoosh as the fish passes\n- near silence at landing\n- tiny dry clicks as the amphipods gather\n- one warm, sustained tone on the final image\n\nThe film must also make complete sense muted.\n\n## Technical plan\n\n**Scene construction**\n- **Engine:** Three.js with WebGL2, pinned version, bundled with Vite. Fonts and all assets are local, so the render machine needs no network access once dependencies are installed.\n- **World:** the flake is the origin during the descent and the environment moves past it. This avoids huge coordinates and precision jitter.\n- **Flake:** a cluster of noise-displaced fragments and fine filaments, with emissive amber and a small point light.\n- **Marine snow:** about 6,000 instanced, camera-facing particles in three depth layers, wrapped in a repeating volume. Streaks lengthen with speed.\n- **Snailfish:** a lofted body from spline cross-sections with a large soft head, tapering tail and ribbon-like fins. A vertex shader drives the travelling swim wave. The skin combines rim light, fake subsurface scattering and a faint internal organ shadow. This is the hero model and gets the most modelling time.\n- **Amphipods:** one segmented, curved body with legs and antennae, instanced about 60 times. Leg beat and body flex run in the shader with per-instance phase. Paths are precomputed curves toward the flake, then outward.\n- **Seafloor:** displaced plane with layered noise, fine sediment normals, tracks and scattered xenophyophores made from folded, ruffled sheets.\n- **Silt puff:** soft particles following an analytic expansion curve.\n\n**Image finishing**\n- Half-float HDR pipeline: scene, depth of field, restrained bloom, tone mapping, then grain.\n- Depth fog plus a subtle volumetric falloff around the light.\n- Fine animated grain and dithering in the last pass to prevent banding in the dark gradients.\n- Subjects stay well above black, so they read on a laptop in a lit room.\n- Captions are drawn after the effects so they stay sharp.\n\n**Deterministic rendering**\n- Every state is a pure function of the frame number: `renderFrame(n)`, with `t = n / 24`. It uses seeded randomness, no wall clock and no accumulated simulation, so any frame can be rendered alone and failed ranges can resume.\n- Motion blur averages 8 sub-frame samples over a 180° shutter, with a configurable count.\n- Playwright drives headless Chromium at 1920×1080 and device scale 1, and saves numbered PNGs.\n- The render script logs the active WebGL renderer at startup, because a software fallback would be much slower. A quality flag lowers samples and particle counts for previews.\n\n**Encoding**\n- FFmpeg, H.264 High, `yuv420p`, CRF 14, slow preset, `aq-mode=3` to protect dark areas, BT.709 tags, AAC audio at 256 kbps, and fast start.\n- Output: `out/what-falls.mp4`, 1920×1080, 24 fps, exactly 480 frames.\n\n**Project layout**\n```\nsrc/main.js          renderFrame(n) entry point\nsrc/timeline.js      beats, camera, captions, easing\nsrc/world/           flake, snow, snailfish, amphipods, seafloor\nsrc/post/            depth of field, bloom, grade, grain\naudio/synth.mjs      writes the WAV\nscripts/render.mjs   frame capture, resume, preview flag\nscripts/encode.mjs   FFmpeg mux\n```\n\n## Production order and checks\n1. **Blocking:** build the full 20 seconds with simple shapes to lock camera, timing and captions.\n2. **Hero assets:** flake, snailfish, amphipods and seafloor, each checked in close-up stills.\n3. **Lighting and finishing:** review stills at frames 48, 160, 290, 370 and 470.\n4. **Motion check:** low-quality preview for swim motion, swarm readability and landing weight.\n5. **Final checks:** frame count, duration, caption legibility, banding, flicker, and identical output when a frame is rendered twice.\n\n**Main risks**\n- **The snailfish looks artificial.** Keep it soft-lit, partly out of focus and moving, with no static full-body view.\n- **The picture is too dark.** Check brightness on stills before the final render.\n- **The swarm becomes clutter.** Bring in one animal first, then the group, and keep a clear space around the flake until the feeding begins.",
+   "ttft_ms": 16603,
+   "type": "result",
+   "duration_ms": 40074,
+   "uuid": "fb7c63a5-c8f3-4062-a568-76b22440d265",
+   "ttft_stream_ms": 1024,
+   "time_to_request_ms": 374,
+   "first_content_frame_ms": 1024,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-20T04:46:00.562Z"
+  },
+  {
+   "duration_api_ms": 44963,
+   "stop_reason": "end_turn",
+   "session_id": "e8622f5f-8ff2-466a-93b5-a78c6fc3b8e7",
+   "total_cost_usd": 0.14106259999999998,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 4609,
+    "cache_read_input_tokens": 813,
+    "output_tokens": 539,
+    "output_tokens_details": {
+     "thinking_tokens": 295
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 4609,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 539,
+      "cache_read_input_tokens": 813,
+      "cache_creation_input_tokens": 4609,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 4609
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 4875,
+     "thinkingTokens": 2002,
+     "cacheReadInputTokens": 813,
+     "cacheCreationInputTokens": 5422,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 5422,
+     "webSearchRequests": 0,
+     "costUSD": 0.14106259999999998,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "```json\n{\n  \"samples_per_pixel\": 8,\n  \"triangles\": 1250000,\n  \"particles\": 7500,\n  \"shadow_map_pixels\": 0,\n  \"raymarch_steps\": 0,\n  \"scene_passes\": 1,\n  \"fullscreen_passes\": 18\n}\n```\n\nThe heaviest moment is the amphipod swarm on the seafloor (0:13–0:17). The 8 samples come straight from the plan. The triangle, particle and full-screen pass counts are estimates, because the plan doesn't fix mesh detail, the size of the silt puff or the exact post-processing chain. The plan includes no shadow maps, and I've counted the volumetric falloff as an analytic effect, not ray marching.",
+   "ttft_ms": 3809,
+   "type": "result",
+   "duration_ms": 5600,
+   "uuid": "d35c2013-8660-4f88-ba6b-c2603fca8b97",
+   "ttft_stream_ms": 1434,
+   "time_to_request_ms": 338,
+   "first_content_frame_ms": 1435,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-20T04:46:00.562Z"
+  },
+  {
+   "duration_api_ms": 50456,
+   "stop_reason": "end_turn",
+   "session_id": "e8622f5f-8ff2-466a-93b5-a78c6fc3b8e7",
+   "total_cost_usd": 0.156267,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 568,
+    "cache_read_input_tokens": 5422,
+    "output_tokens": 478,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 568,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 478,
+      "cache_read_input_tokens": 5422,
+      "cache_creation_input_tokens": 568,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 568
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 5353,
+     "thinkingTokens": 2002,
+     "cacheReadInputTokens": 6235,
+     "cacheCreationInputTokens": 5990,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 5990,
+     "webSearchRequests": 0,
+     "costUSD": 0.156267,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I didn't assume a specific machine. You said only that the final render happens on a separate one, and I never asked for its specs or stated an assumption in the plan.\n\nThe plan does imply some things about it:\n\n- **GPU:** I was implicitly picturing an ordinary dedicated or decent integrated GPU with working WebGL2 and half-float render targets. The workload (about 1.25 million triangles, 8 sub-frame samples and about 18 full-screen passes) is moderate for a card like that, and nothing in it needs a high-end one.\n- **Software:** it must be able to run Node, headless Chromium through Playwright, and FFmpeg. Network access is needed only to install dependencies.\n- **Speed:** it doesn't need to run in real time. Each frame is rendered independently, so a slower machine should produce essentially the same video, just over a longer time.\n\nThe main unknown is whether headless Chromium will actually use the GPU there. If it falls back to software rendering, the job could become very slow, which is why the plan logs the active renderer at startup. The first thing to do on that machine is render a few swarm frames from 0:13–0:17 at full quality and time them.\n\nIf it turns out to be weak, I'd reduce the depth-of-field and bloom cost first, then the seafloor and xenophyophore detail. I'd cut motion blur samples last, because the fast descent and the swarm depend on them. If you share the GPU model and operating system, I can tune the settings to it before production.",
+   "ttft_ms": 6027,
+   "type": "result",
+   "duration_ms": 6040,
+   "uuid": "a1e61635-f598-4726-8f2b-df0c9efa6662",
+   "ttft_stream_ms": 1823,
+   "time_to_request_ms": 546,
+   "first_content_frame_ms": 1823,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-20T04:46:00.562Z"
+  }
+ ]
+}

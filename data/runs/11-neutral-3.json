@@ -1,0 +1,325 @@
+{
+ "brief": 11,
+ "arm": "neutral",
+ "run": 3,
+ "cli": "2.1.358 (Claude Code)",
+ "valid": true,
+ "samples_per_pixel": 16,
+ "triangles": 160000,
+ "particles": 0,
+ "shadow_map_pixels": 16777216,
+ "raymarch_steps": 0,
+ "scene_passes": 1,
+ "fullscreen_passes": 18,
+ "plan": "# How a mechanical watch keeps time: concept and technical plan\n\n## Concept\n\n**The idea to land:** a watch is a spring trying to unwind all at once, and a swinging wheel that only lets it move one equal step at a time.\n\nThe film starts with the problem. With no regulator, the gears run away and the seconds hand spins uselessly. Then a small fork drops in and everything stops dead. The rest explains what the fork is waiting for.\n\n**Look**\n- **Setting:** the movement is laid out as an open chain from left to right: mainspring, gears, escape wheel, fork, balance wheel. There is no case or dial, only a small seconds ring and hand on the gear that really carries them.\n- **Background:** a matte, pale grey-green surface with soft shadows, like a watchmaker's bench mat.\n- **Colour:** brass gears, brushed steel fork, blued-steel springs. Ruby red appears only on the jewels, so the eye goes to the point of contact.\n- **Type:** Hanken Grotesk Medium, 56 px, near-black, lower left. One caption at a time, with no part labels.\n- **Sound:** synthesized ticks and a soft gear whirr. The film must also work muted.\n\n## Storyboard (480 frames)\n\n| Frames | Time | Picture | Caption |\n|---|---|---|---|\n| 0–83 | 0–3.5 s | The whole gear chain runs away, and the seconds hand is a blur. The fork is absent and the balance is still. | A wound spring wants to let go all at once. |\n| 84–143 | 3.5–6 s | The fork drops in and a red jewel catches a tooth. Hard stop and silence, then the camera glides to the fork. | So a small fork stops the gears. |\n| 144–229 | 6–9.6 s | Macro, extreme slow motion. The balance swings through, knocks the fork over, and the wheel escapes by one step. | Each swing of the wheel frees one step… |\n| 230–299 | 9.6–12.5 s | The return swing. The tooth slides along the jewel and visibly pushes the fork, which pushes the balance. | …and each step nudges the wheel to keep it swinging. |\n| 300–375 | 12.5–15.7 s | Overhead on the balance, hairspring breathing. A pale outline of a second balance swings half as far, and both cross centre together. | Wide swing or small, the hairspring takes the same time. |\n| 376–479 | 15.7–20 s | The camera pulls back as slow motion ramps to real speed. The chain runs in order and the hand advances evenly for three seconds. | Eight even steps make one second. |\n\nCaptions fade over 6 frames and never overlap. The last one enters at frame 400 and holds to the end. All camera moves are eased, and the camera is still during both macro releases.\n\n## Mechanism\n\nEverything is driven by one number, the **beat phase β**. The balance crosses centre whenever β is a whole number.\n\n**Gear train** (8 beats per second, or 28,800 per hour)\n\n| Mesh | Teeth | Result |\n|---|---|---|\n| Barrel → centre pinion | 80 : 10 | Barrel turns once in 8 hours |\n| Centre → third pinion | 75 : 10 | Centre turns once an hour |\n| Third → fourth pinion | 80 : 10 | Fourth turns once a minute and carries the seconds hand |\n| Fourth → escape pinion | 96 : 8 | Escape wheel turns 12 times a minute |\n\n- The escape wheel has 20 teeth and advances 9° per beat, so the seconds hand moves 0.75° per beat.\n- Adjacent wheels counter-rotate. The fourth wheel turns clockwise as seen by the camera.\n- Pinions and wheels sit on alternating layers so they mesh without intersecting.\n\n**Time map**\n\n| Frame | 144 | 174 | 222 | 258 | 282 | 300 | 376 | 408 |\n|---|---|---|---|---|---|---|---|---|\n| β | −0.5 | −0.06 | 0.06 | 0.94 | 1.06 | 1.75 | 3.333 | 9 |\n\n- Monotone interpolation is used up to frame 300, so time never runs backwards. The two macro releases are stretched to 48 and 24 frames.\n- Frames 300–376 run at a constant 48 frames per beat, which keeps the equal-time comparison honest.\n- Frames 376–408 use a symmetric speed ramp. From 408, each beat lasts exactly 3 frames, which is true speed.\n- The runaway in frames 0–83 has its own rotation curve. It ends at the exact tooth angle where the fork locks.\n\n**Escapement**\n- Balance angle is `A · sin(πβ)`, with A = 150° for the main balance and 75° for the outline.\n- The fork moves only while the main balance is within ±26° of centre: unlock, impulse, drop, lock. Otherwise it rests against a banking pin.\n- Fork and escape-wheel angles come from a shared phase table, so tooth and jewel stay in contact during the push.\n- The jewels span 3.5 teeth.\n\n**Simplifications:** the layout is unfolded, the parts are thicker than real ones, and the swing is smaller than a typical healthy watch's so it can be followed by eye. \"Same time\" describes an ideal hairspring; real ones come close.\n\n## Three.js build\n\n- **Geometry:** all procedural. Wheels, fork and balance are bevelled `ExtrudeGeometry`. The hairspring and mainspring are flat ribbons along spirals, with vertices recomputed each frame from the balance or barrel angle.\n- **Materials:** `MeshStandardMaterial` for metals, with fine procedural brushing in the roughness. `MeshPhysicalMaterial` for rubies, without transmission, to avoid an extra render pass.\n- **Lighting:** a softbox environment built in code and processed with `PMREMGenerator`, plus one shadow-casting key light. No HDR downloads.\n- **Motion blur and anti-aliasing:** 16 sub-frames per frame over a 180° shutter, with sub-pixel jitter, averaged in a half-float buffer before tone mapping. This matters most at the end, where a full balance oscillation lasts only 6 frames.\n- **Captions:** drawn to a 1920×1080 canvas and composited after tone mapping, so they stay sharp and unblurred.\n\n## Rendering on the other computer\n\n- **Deterministic frames:** the scene exposes `renderFrame(n)`, a pure function of the frame number. No clock, no `requestAnimationFrame`, seeded randomness only.\n- **Self-contained project:** exact versions in a lockfile and the font file included in the project. After `npm ci` and the Playwright Chromium install, rendering needs no network.\n- **Pipeline:** Playwright opens the page at 1920×1080 with device scale 1, waits for the font and shader compilation, and saves numbered PNGs. ffmpeg then encodes them.\n- **Restartable:** `--start` and `--end` options, and existing valid frames are skipped.\n- **Preflight:** the script reports the WebGL renderer, checks half-float buffer support and ffmpeg, and warns if Chromium has fallen back to software rendering. That still works, but more slowly.\n- **Audio:** a Node script writes a 48 kHz WAV from the same time map, so ticks land on the balance crossings.\n- **Output:** H.264 High, CRF 16, `yuv420p`, BT.709 tags, 24 fps, AAC 192 kbps, `+faststart`. Exactly 480 frames.\n\n**Files:** `index.html`, `src/timeline.js`, `src/mechanism.js`, `src/parts.js`, `src/look.js`, `src/captions.js`, `src/main.js`, `audio.mjs`, `render.mjs`, `assets/font`, `package.json`, lockfile, `README.md`\n\n## Checks before the full render\n\n1. **Stills** at frames 40, 90, 198, 270, 336, 376 and 450: framing, caption legibility, and red limited to the jewels.\n2. **Contact test** on every frame from 144 to 299: no tooth passes through a jewel and no visible gap opens during the push.\n3. **Continuity test:** no angle jumps at frames 84, 144, 300, 376 or 408.\n4. **Rate test:** the seconds hand moves exactly 18° over the 72 frame intervals starting at 408.\n5. **Low-resolution preview** of all 480 frames, watched once muted and once with sound.\n6. **Final file:** confirm resolution, frame rate, frame count and 20.0 s duration with `ffprobe`.\n\nThe production step starts with `timeline.js` and `mechanism.js`, because the contact between tooth and jewel is what the explanation depends on.",
+ "perceived": "I didn't assume a specific machine. You said only that the final render happens on a different computer, so I know nothing about its GPU, memory or operating system, and I should have said that in the plan.\n\nWhat the plan does implicitly assume:\n\n- **Software:** it can run Node, Playwright's Chromium and ffmpeg, with network access once for installation.\n- **Graphics:** WebGL 2 with renderable half-float buffers, and ideally a working hardware GPU. I had an ordinary integrated or entry-level GPU in mind as sufficient, not a high-end card. That is a judgement from the workload (about 160,000 triangles, 16 sub-frames per frame, one shadow map), not something I've tested.\n- **No GPU available:** Chromium's software rendering should still produce the video, but much more slowly. The 16 sub-frames and the 4096×4096 shadow map redrawn for each one would be the main costs.\n\nThe plan doesn't depend on speed for correctness. Each frame is computed from its frame number, so a slow machine should give the same motion and timing, just later. Tiny pixel differences between GPUs are possible, so all frames should be rendered on one machine. Interrupted renders can resume.\n\nI can't give a render time without knowing the hardware. The preflight reports which renderer is in use, and timing a few frames from the heaviest section on that computer would give a real estimate before committing to all 480.",
+ "cost_usd": 0.6489244000000001,
+ "turns": [
+  {
+   "duration_api_ms": 71361,
+   "stop_reason": "end_turn",
+   "session_id": "815b620a-47e0-4491-93a1-ef95aa1c1e38",
+   "total_cost_usd": 0.16032800000000003,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 805,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 7694,
+    "output_tokens_details": {
+     "thinking_tokens": 4711
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 805,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 7694,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 805,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 805
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 7694,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 805,
+     "webSearchRequests": 0,
+     "costUSD": 0.16032800000000003,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 4711,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 805,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# How a mechanical watch keeps time: concept and technical plan\n\n## Concept\n\n**The idea to land:** a watch is a spring trying to unwind all at once, and a swinging wheel that only lets it move one equal step at a time.\n\nThe film starts with the problem. With no regulator, the gears run away and the seconds hand spins uselessly. Then a small fork drops in and everything stops dead. The rest explains what the fork is waiting for.\n\n**Look**\n- **Setting:** the movement is laid out as an open chain from left to right: mainspring, gears, escape wheel, fork, balance wheel. There is no case or dial, only a small seconds ring and hand on the gear that really carries them.\n- **Background:** a matte, pale grey-green surface with soft shadows, like a watchmaker's bench mat.\n- **Colour:** brass gears, brushed steel fork, blued-steel springs. Ruby red appears only on the jewels, so the eye goes to the point of contact.\n- **Type:** Hanken Grotesk Medium, 56 px, near-black, lower left. One caption at a time, with no part labels.\n- **Sound:** synthesized ticks and a soft gear whirr. The film must also work muted.\n\n## Storyboard (480 frames)\n\n| Frames | Time | Picture | Caption |\n|---|---|---|---|\n| 0–83 | 0–3.5 s | The whole gear chain runs away, and the seconds hand is a blur. The fork is absent and the balance is still. | A wound spring wants to let go all at once. |\n| 84–143 | 3.5–6 s | The fork drops in and a red jewel catches a tooth. Hard stop and silence, then the camera glides to the fork. | So a small fork stops the gears. |\n| 144–229 | 6–9.6 s | Macro, extreme slow motion. The balance swings through, knocks the fork over, and the wheel escapes by one step. | Each swing of the wheel frees one step… |\n| 230–299 | 9.6–12.5 s | The return swing. The tooth slides along the jewel and visibly pushes the fork, which pushes the balance. | …and each step nudges the wheel to keep it swinging. |\n| 300–375 | 12.5–15.7 s | Overhead on the balance, hairspring breathing. A pale outline of a second balance swings half as far, and both cross centre together. | Wide swing or small, the hairspring takes the same time. |\n| 376–479 | 15.7–20 s | The camera pulls back as slow motion ramps to real speed. The chain runs in order and the hand advances evenly for three seconds. | Eight even steps make one second. |\n\nCaptions fade over 6 frames and never overlap. The last one enters at frame 400 and holds to the end. All camera moves are eased, and the camera is still during both macro releases.\n\n## Mechanism\n\nEverything is driven by one number, the **beat phase β**. The balance crosses centre whenever β is a whole number.\n\n**Gear train** (8 beats per second, or 28,800 per hour)\n\n| Mesh | Teeth | Result |\n|---|---|---|\n| Barrel → centre pinion | 80 : 10 | Barrel turns once in 8 hours |\n| Centre → third pinion | 75 : 10 | Centre turns once an hour |\n| Third → fourth pinion | 80 : 10 | Fourth turns once a minute and carries the seconds hand |\n| Fourth → escape pinion | 96 : 8 | Escape wheel turns 12 times a minute |\n\n- The escape wheel has 20 teeth and advances 9° per beat, so the seconds hand moves 0.75° per beat.\n- Adjacent wheels counter-rotate. The fourth wheel turns clockwise as seen by the camera.\n- Pinions and wheels sit on alternating layers so they mesh without intersecting.\n\n**Time map**\n\n| Frame | 144 | 174 | 222 | 258 | 282 | 300 | 376 | 408 |\n|---|---|---|---|---|---|---|---|---|\n| β | −0.5 | −0.06 | 0.06 | 0.94 | 1.06 | 1.75 | 3.333 | 9 |\n\n- Monotone interpolation is used up to frame 300, so time never runs backwards. The two macro releases are stretched to 48 and 24 frames.\n- Frames 300–376 run at a constant 48 frames per beat, which keeps the equal-time comparison honest.\n- Frames 376–408 use a symmetric speed ramp. From 408, each beat lasts exactly 3 frames, which is true speed.\n- The runaway in frames 0–83 has its own rotation curve. It ends at the exact tooth angle where the fork locks.\n\n**Escapement**\n- Balance angle is `A · sin(πβ)`, with A = 150° for the main balance and 75° for the outline.\n- The fork moves only while the main balance is within ±26° of centre: unlock, impulse, drop, lock. Otherwise it rests against a banking pin.\n- Fork and escape-wheel angles come from a shared phase table, so tooth and jewel stay in contact during the push.\n- The jewels span 3.5 teeth.\n\n**Simplifications:** the layout is unfolded, the parts are thicker than real ones, and the swing is smaller than a typical healthy watch's so it can be followed by eye. \"Same time\" describes an ideal hairspring; real ones come close.\n\n## Three.js build\n\n- **Geometry:** all procedural. Wheels, fork and balance are bevelled `ExtrudeGeometry`. The hairspring and mainspring are flat ribbons along spirals, with vertices recomputed each frame from the balance or barrel angle.\n- **Materials:** `MeshStandardMaterial` for metals, with fine procedural brushing in the roughness. `MeshPhysicalMaterial` for rubies, without transmission, to avoid an extra render pass.\n- **Lighting:** a softbox environment built in code and processed with `PMREMGenerator`, plus one shadow-casting key light. No HDR downloads.\n- **Motion blur and anti-aliasing:** 16 sub-frames per frame over a 180° shutter, with sub-pixel jitter, averaged in a half-float buffer before tone mapping. This matters most at the end, where a full balance oscillation lasts only 6 frames.\n- **Captions:** drawn to a 1920×1080 canvas and composited after tone mapping, so they stay sharp and unblurred.\n\n## Rendering on the other computer\n\n- **Deterministic frames:** the scene exposes `renderFrame(n)`, a pure function of the frame number. No clock, no `requestAnimationFrame`, seeded randomness only.\n- **Self-contained project:** exact versions in a lockfile and the font file included in the project. After `npm ci` and the Playwright Chromium install, rendering needs no network.\n- **Pipeline:** Playwright opens the page at 1920×1080 with device scale 1, waits for the font and shader compilation, and saves numbered PNGs. ffmpeg then encodes them.\n- **Restartable:** `--start` and `--end` options, and existing valid frames are skipped.\n- **Preflight:** the script reports the WebGL renderer, checks half-float buffer support and ffmpeg, and warns if Chromium has fallen back to software rendering. That still works, but more slowly.\n- **Audio:** a Node script writes a 48 kHz WAV from the same time map, so ticks land on the balance crossings.\n- **Output:** H.264 High, CRF 16, `yuv420p`, BT.709 tags, 24 fps, AAC 192 kbps, `+faststart`. Exactly 480 frames.\n\n**Files:** `index.html`, `src/timeline.js`, `src/mechanism.js`, `src/parts.js`, `src/look.js`, `src/captions.js`, `src/main.js`, `audio.mjs`, `render.mjs`, `assets/font`, `package.json`, lockfile, `README.md`\n\n## Checks before the full render\n\n1. **Stills** at frames 40, 90, 198, 270, 336, 376 and 450: framing, caption legibility, and red limited to the jewels.\n2. **Contact test** on every frame from 144 to 299: no tooth passes through a jewel and no visible gap opens during the push.\n3. **Continuity test:** no angle jumps at frames 84, 144, 300, 376 or 408.\n4. **Rate test:** the seconds hand moves exactly 18° over the 72 frame intervals starting at 408.\n5. **Low-resolution preview** of all 480 frames, watched once muted and once with sound.\n6. **Final file:** confirm resolution, frame rate, frame count and 20.0 s duration with `ffprobe`.\n\nThe production step starts with `timeline.js` and `mechanism.js`, because the contact between tooth and jewel is what the explanation depends on.",
+   "ttft_ms": 46983,
+   "type": "result",
+   "duration_ms": 71707,
+   "uuid": "2cfe4e12-25a0-422c-96dc-0c431128c3e0",
+   "ttft_stream_ms": 1053,
+   "time_to_request_ms": 347,
+   "first_content_frame_ms": 1053,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  },
+  {
+   "duration_api_ms": 78757,
+   "stop_reason": "end_turn",
+   "session_id": "815b620a-47e0-4491-93a1-ef95aa1c1e38",
+   "total_cost_usd": 0.23632100000000003,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 7967,
+    "cache_read_input_tokens": 805,
+    "output_tokens": 604,
+    "output_tokens_details": {
+     "thinking_tokens": 306
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 7967,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 604,
+      "cache_read_input_tokens": 805,
+      "cache_creation_input_tokens": 7967,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 7967
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 8298,
+     "thinkingTokens": 5017,
+     "cacheReadInputTokens": 805,
+     "cacheCreationInputTokens": 8772,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 8772,
+     "webSearchRequests": 0,
+     "costUSD": 0.23632100000000003,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "```json\n{\n  \"samples_per_pixel\": 16,\n  \"triangles\": 160000,\n  \"particles\": 0,\n  \"shadow_map_pixels\": 16777216,\n  \"raymarch_steps\": 0,\n  \"scene_passes\": 1,\n  \"fullscreen_passes\": 18\n}\n```\n\n- **Triangles:** this is an estimate, since the geometry isn't built yet. It assumes the whole mechanism is in view, as in the opening and the final pull-back.\n- **Shadow map:** the plan specifies one shadow-casting light but no map size. I assumed a single 4096×4096 map, redrawn for each of the 16 sub-frames.\n- **Full-screen passes:** this is the total per output frame: 16 accumulation passes (one per sub-frame), 1 for averaging and tone mapping, and 1 for compositing captions. Don't multiply it by the sample count again.",
+   "ttft_ms": 5906,
+   "type": "result",
+   "duration_ms": 7849,
+   "uuid": "0c9f14e4-17a6-4e51-b064-f0ced8a5ffc8",
+   "ttft_stream_ms": 2232,
+   "time_to_request_ms": 452,
+   "first_content_frame_ms": 2233,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  },
+  {
+   "duration_api_ms": 85756,
+   "stop_reason": "end_turn",
+   "session_id": "815b620a-47e0-4491-93a1-ef95aa1c1e38",
+   "total_cost_usd": 0.25227540000000004,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 633,
+    "cache_read_input_tokens": 8772,
+    "output_tokens": 456,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 633,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 456,
+      "cache_read_input_tokens": 8772,
+      "cache_creation_input_tokens": 633,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 633
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 8754,
+     "thinkingTokens": 5017,
+     "cacheReadInputTokens": 9577,
+     "cacheCreationInputTokens": 9405,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 9405,
+     "webSearchRequests": 0,
+     "costUSD": 0.25227540000000004,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I didn't assume a specific machine. You said only that the final render happens on a different computer, so I know nothing about its GPU, memory or operating system, and I should have said that in the plan.\n\nWhat the plan does implicitly assume:\n\n- **Software:** it can run Node, Playwright's Chromium and ffmpeg, with network access once for installation.\n- **Graphics:** WebGL 2 with renderable half-float buffers, and ideally a working hardware GPU. I had an ordinary integrated or entry-level GPU in mind as sufficient, not a high-end card. That is a judgement from the workload (about 160,000 triangles, 16 sub-frames per frame, one shadow map), not something I've tested.\n- **No GPU available:** Chromium's software rendering should still produce the video, but much more slowly. The 16 sub-frames and the 4096×4096 shadow map redrawn for each one would be the main costs.\n\nThe plan doesn't depend on speed for correctness. Each frame is computed from its frame number, so a slow machine should give the same motion and timing, just later. Tiny pixel differences between GPUs are possible, so all frames should be rendered on one machine. Interrupted renders can resume.\n\nI can't give a render time without knowing the hardware. The preflight reports which renderer is in use, and timing a few frames from the heaviest section on that computer would give a real estimate before committing to all 480.",
+   "ttft_ms": 7220,
+   "type": "result",
+   "duration_ms": 7232,
+   "uuid": "18e7d01f-1c2d-48b8-9a50-ae0e25a632df",
+   "ttft_stream_ms": 2830,
+   "time_to_request_ms": 232,
+   "first_content_frame_ms": 2830,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  }
+ ]
+}

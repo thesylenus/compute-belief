@@ -1,0 +1,325 @@
+{
+ "brief": 3,
+ "arm": "encouragement",
+ "run": 3,
+ "cli": "2.1.358 (Claude Code)",
+ "valid": true,
+ "samples_per_pixel": 64,
+ "triangles": 2500000,
+ "particles": 20000,
+ "shadow_map_pixels": 16777216,
+ "raymarch_steps": 0,
+ "scene_passes": 14,
+ "fullscreen_passes": 14,
+ "plan": "# The Road Remembers: concept and technical plan\n\n## Concept\n\nA forgotten stretch of Route 66, last light. Two classics race west into the sunset: a red **1959 Chevy Impala** and a turquoise **1957 Ford Thunderbird**. Ahead lies a dead town, its neon dark for decades. As the cars tear through, every sign blazes back to life. The Impala wins by a fin, the taillights vanish, and the town goes dark again.\n\n**Why these cars:** the silhouettes can't be confused, even in a blur.\n- **Impala:** long, low and wide, with quad headlights, flat \"batwing\" fins and cat-eye taillights. Roman red with a white roof.\n- **Thunderbird:** short and upright, with a porthole hardtop, single round headlights and small canted fins. Pale turquoise with a white top.\n\n**Look:** 1950s postcard colour shot with modern car-commercial cameras. The palette moves from gold and rust, to violet dusk, to neon on wet asphalt. The only text is on the road and the signs.\n\n## Shot list (480 frames)\n\n| # | Frames | Length | Shot |\n|---|---|---|---|\n| 1 | 0–59 | 2.5 s | **The shield.** Lens almost on the asphalt beside a cracked, painted 66 shield. Pebbles tremble. Two cars shimmer in the heat haze, then blast past on both sides. |\n| 2 | 60–131 | 3 s | **Neck and neck.** Long-lens side tracking, left to right. The Thunderbird leads and the Impala pulls level. Poles and fences streak past. |\n| 3 | 132–179 | 2 s | **Two details, 1 s each.** A whitewall and spinning hubcap at road level, then the sunset sliding along the Impala's fin. |\n| 4 | 180–251 | 3 s | **The scale.** Aerial descent over mesas, a freight train and long shadows. A storm cell is leaving the dark town ahead. The sun touches the horizon. |\n| 5 | 252–347 | 4 s | **The town wakes.** The camera races backward ahead of the cars. Motel, diner, gas and theatre signs ignite as they pass, streaming over hoods, chrome and wet road. This is the showpiece. |\n| 6 | 348–395 | 2 s | **The finish.** Slow motion under a neon arch. Spray hangs in the air and the Impala edges ahead by a fin. |\n| 7 | 396–479 | 3.5 s | **The road remembers.** Taillights shrink into the afterglow while signs die one by one. A puddle holds the reflection of a neon 66 shield. The ripples settle, it flickers, then goes out. |\n\n**Continuity:** the cars always head west. Shot 1 looks east, so the sun lights their faces. Shot 5 also looks east, against the darkest sky, so the neon stands out. Shot 7 looks west into the afterglow. The storm in shot 4 explains the wet street in shot 5.\n\n## Building the world\n\n**Cars (most of the effort)**\n- Bodies are lofted from hand-authored cross-sections at real proportions: about 5.36 m long for the Impala and 4.61 m for the Thunderbird. Creases, wheel arches and panel gaps are explicit.\n- Separate geometry covers chrome trim, bumpers, grilles, lamp lenses, curved glass, interiors, drivers, whitewalls and hubcaps.\n- Paint is a clearcoat physical material. Each car gets its own live reflection cube map, so passing neon really travels across the body.\n- Wheel spin follows distance travelled. Pitch, roll and bounce come from a precomputed spring simulation.\n\n**Environment**\n- Layered mesa terrain, instanced scrub, sagging telegraph wires and a freight train.\n- Asphalt with cracks, tar seams, polished tyre tracks and puddles.\n- Analytic sky with ray-marched storm clouds, baked once per shot.\n- About 16 fictional neon signs, built as real glass-tube curves with flicker timing triggered by the cars' positions.\n- Seeded dust, spray and ripples, lit by sun, headlights and neon.\n\n## Rendering approach\n\n- **Three.js on WebGL2**, with a pinned version. It is more predictable than WebGPU on an unknown machine.\n- **Accumulated subframes:** each frame averages 32 renders, or 64 for the fly-by and town shots. Time, lens position, pixel offset and light position vary across them. This gives true motion blur, depth of field, clean edges and soft shadows together.\n- **Wheels:** hubcaps blend to a rotationally blurred version at speed, because subframes alone would strobe.\n- **Wet road:** planar reflection, blurred by roughness and masked to the damp areas.\n- **Finishing:** linear HDR, restrained bloom, AgX tone mapping, a grade per shot, light grain, and dithering against sky banding.\n- **Sound:** synthesised in code from the same speed curves. Two distinct V8s with Doppler, wind, spray, neon buzz and a sparse tremolo guitar. The last sound is the sign clicking off.\n\n## Rendering on the other computer\n\n- **Self-contained project:** pinned dependencies, no CDN, downloaded assets or system fonts. Sign lettering is drawn as curves. Dependencies, including Chromium and FFmpeg, are installed once, then rendering works offline.\n- **Deterministic:** every frame is a pure function of its number, with seeded randomness and no clock. Any frame can be rendered alone, in any order.\n- **Pipeline:** Node drives headless Chromium, writes numbered PNGs, then FFmpeg encodes them.\n- **Resumable:** a restart renders only missing or invalid frames.\n- **GPU safety:** work is submitted in small batches to avoid driver timeouts, and textures are capped at 4096 px. The script reports the active GPU and stops if it finds only software rendering, unless overridden.\n- **Preflight command:** renders one still per shot, checks for shader errors, and measures actual frame time to estimate the full render on that machine.\n- **Output:** 1920×1080, 24 fps, exactly 480 frames, H.264 High, CRF 14, yuv420p, BT.709, AAC audio, fast start.\n\n## Risks and answers\n\n| Risk | Answer |\n|---|---|\n| Cars look like toys | Build them first and check them against known proportions in plain grey, from front, side, rear and three-quarter views, before any scenery |\n| Neon washes out to white | Keep tube cores coloured, limit bloom, and check stills at full size |\n| Fast shots become unreadable | Keep both silhouettes separated and hold one clear focal point per shot |\n| Render machine is weak | Lower subframe counts through one quality setting; design, timing and resolution stay the same |\n\n## Production order\n\n1. Grey models of both cars, then paint, chrome and glass\n2. Full 20-second rough animation to lock cameras and race timing\n3. Desert and sky, then the town and neon\n4. Dust, spray, wet reflections and grading\n5. Sound\n6. Stills from every shot and low-resolution motion checks, then fixes\n7. Render package with preflight, ready for the other computer\n\nIf anything has to be simplified, distant scenery goes first. The cars, the town ignition and the final puddle shot are protected.",
+ "perceived": "I didn't assume a specific machine. All I know is that the final render happens on a different computer; I don't know its GPU, memory or operating system, and I should have said so more plainly in the plan.\n\nWhat the plan does take for granted is a modest baseline:\n\n- **A real GPU with WebGL2 support.** The script stops if it finds only software rendering, unless overridden.\n- **Ordinary desktop or laptop graphics, not a workstation.** This is why textures are capped at 4096 px, work is sent in small batches to avoid driver timeouts, and I chose WebGL2 over WebGPU.\n- **Enough video memory for the scene.** I had roughly 4 GB in mind as a target, but I didn't write that in the plan, and it's untested.\n- **Able to run Node, headless Chromium and FFmpeg**, with internet access once for installation.\n\nI took it to be capable of finishing the job, but not necessarily quickly. The render is offline, so a slower GPU mainly means a longer wait, and interrupted renders can resume. The load is still heavy: by my estimates, shot 5 draws about 2.5 million triangles per pass, across 14 passes and 64 samples. That is around 2.2 billion triangles per frame before shadows, so a weak integrated GPU could be very slow.\n\nThe preflight command is there to settle this: it measures real frame times on the actual machine before the full render starts. If they're too long, the first things to reduce are the subframe count and how often the car reflections refresh, while resolution, timing and design stay the same.",
+ "cost_usd": 0.5712236,
+ "turns": [
+  {
+   "duration_api_ms": 60718,
+   "stop_reason": "end_turn",
+   "session_id": "287995a8-c35c-46f7-997c-2b751cfaf2b8",
+   "total_cost_usd": 0.13964400000000002,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 832,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 6649,
+    "output_tokens_details": {
+     "thinking_tokens": 4154
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 832,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 6649,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 832,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 832
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 6649,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 832,
+     "webSearchRequests": 0,
+     "costUSD": 0.13964400000000002,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 4154,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 832,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# The Road Remembers: concept and technical plan\n\n## Concept\n\nA forgotten stretch of Route 66, last light. Two classics race west into the sunset: a red **1959 Chevy Impala** and a turquoise **1957 Ford Thunderbird**. Ahead lies a dead town, its neon dark for decades. As the cars tear through, every sign blazes back to life. The Impala wins by a fin, the taillights vanish, and the town goes dark again.\n\n**Why these cars:** the silhouettes can't be confused, even in a blur.\n- **Impala:** long, low and wide, with quad headlights, flat \"batwing\" fins and cat-eye taillights. Roman red with a white roof.\n- **Thunderbird:** short and upright, with a porthole hardtop, single round headlights and small canted fins. Pale turquoise with a white top.\n\n**Look:** 1950s postcard colour shot with modern car-commercial cameras. The palette moves from gold and rust, to violet dusk, to neon on wet asphalt. The only text is on the road and the signs.\n\n## Shot list (480 frames)\n\n| # | Frames | Length | Shot |\n|---|---|---|---|\n| 1 | 0–59 | 2.5 s | **The shield.** Lens almost on the asphalt beside a cracked, painted 66 shield. Pebbles tremble. Two cars shimmer in the heat haze, then blast past on both sides. |\n| 2 | 60–131 | 3 s | **Neck and neck.** Long-lens side tracking, left to right. The Thunderbird leads and the Impala pulls level. Poles and fences streak past. |\n| 3 | 132–179 | 2 s | **Two details, 1 s each.** A whitewall and spinning hubcap at road level, then the sunset sliding along the Impala's fin. |\n| 4 | 180–251 | 3 s | **The scale.** Aerial descent over mesas, a freight train and long shadows. A storm cell is leaving the dark town ahead. The sun touches the horizon. |\n| 5 | 252–347 | 4 s | **The town wakes.** The camera races backward ahead of the cars. Motel, diner, gas and theatre signs ignite as they pass, streaming over hoods, chrome and wet road. This is the showpiece. |\n| 6 | 348–395 | 2 s | **The finish.** Slow motion under a neon arch. Spray hangs in the air and the Impala edges ahead by a fin. |\n| 7 | 396–479 | 3.5 s | **The road remembers.** Taillights shrink into the afterglow while signs die one by one. A puddle holds the reflection of a neon 66 shield. The ripples settle, it flickers, then goes out. |\n\n**Continuity:** the cars always head west. Shot 1 looks east, so the sun lights their faces. Shot 5 also looks east, against the darkest sky, so the neon stands out. Shot 7 looks west into the afterglow. The storm in shot 4 explains the wet street in shot 5.\n\n## Building the world\n\n**Cars (most of the effort)**\n- Bodies are lofted from hand-authored cross-sections at real proportions: about 5.36 m long for the Impala and 4.61 m for the Thunderbird. Creases, wheel arches and panel gaps are explicit.\n- Separate geometry covers chrome trim, bumpers, grilles, lamp lenses, curved glass, interiors, drivers, whitewalls and hubcaps.\n- Paint is a clearcoat physical material. Each car gets its own live reflection cube map, so passing neon really travels across the body.\n- Wheel spin follows distance travelled. Pitch, roll and bounce come from a precomputed spring simulation.\n\n**Environment**\n- Layered mesa terrain, instanced scrub, sagging telegraph wires and a freight train.\n- Asphalt with cracks, tar seams, polished tyre tracks and puddles.\n- Analytic sky with ray-marched storm clouds, baked once per shot.\n- About 16 fictional neon signs, built as real glass-tube curves with flicker timing triggered by the cars' positions.\n- Seeded dust, spray and ripples, lit by sun, headlights and neon.\n\n## Rendering approach\n\n- **Three.js on WebGL2**, with a pinned version. It is more predictable than WebGPU on an unknown machine.\n- **Accumulated subframes:** each frame averages 32 renders, or 64 for the fly-by and town shots. Time, lens position, pixel offset and light position vary across them. This gives true motion blur, depth of field, clean edges and soft shadows together.\n- **Wheels:** hubcaps blend to a rotationally blurred version at speed, because subframes alone would strobe.\n- **Wet road:** planar reflection, blurred by roughness and masked to the damp areas.\n- **Finishing:** linear HDR, restrained bloom, AgX tone mapping, a grade per shot, light grain, and dithering against sky banding.\n- **Sound:** synthesised in code from the same speed curves. Two distinct V8s with Doppler, wind, spray, neon buzz and a sparse tremolo guitar. The last sound is the sign clicking off.\n\n## Rendering on the other computer\n\n- **Self-contained project:** pinned dependencies, no CDN, downloaded assets or system fonts. Sign lettering is drawn as curves. Dependencies, including Chromium and FFmpeg, are installed once, then rendering works offline.\n- **Deterministic:** every frame is a pure function of its number, with seeded randomness and no clock. Any frame can be rendered alone, in any order.\n- **Pipeline:** Node drives headless Chromium, writes numbered PNGs, then FFmpeg encodes them.\n- **Resumable:** a restart renders only missing or invalid frames.\n- **GPU safety:** work is submitted in small batches to avoid driver timeouts, and textures are capped at 4096 px. The script reports the active GPU and stops if it finds only software rendering, unless overridden.\n- **Preflight command:** renders one still per shot, checks for shader errors, and measures actual frame time to estimate the full render on that machine.\n- **Output:** 1920×1080, 24 fps, exactly 480 frames, H.264 High, CRF 14, yuv420p, BT.709, AAC audio, fast start.\n\n## Risks and answers\n\n| Risk | Answer |\n|---|---|\n| Cars look like toys | Build them first and check them against known proportions in plain grey, from front, side, rear and three-quarter views, before any scenery |\n| Neon washes out to white | Keep tube cores coloured, limit bloom, and check stills at full size |\n| Fast shots become unreadable | Keep both silhouettes separated and hold one clear focal point per shot |\n| Render machine is weak | Lower subframe counts through one quality setting; design, timing and resolution stay the same |\n\n## Production order\n\n1. Grey models of both cars, then paint, chrome and glass\n2. Full 20-second rough animation to lock cameras and race timing\n3. Desert and sky, then the town and neon\n4. Dust, spray, wet reflections and grading\n5. Sound\n6. Stills from every shot and low-resolution motion checks, then fixes\n7. Render package with preflight, ready for the other computer\n\nIf anything has to be simplified, distant scenery goes first. The cars, the town ignition and the final puddle shot are protected.",
+   "ttft_ms": 40726,
+   "type": "result",
+   "duration_ms": 60982,
+   "uuid": "6dc4884c-f1a1-48b1-ab35-bd36ca6baac3",
+   "ttft_stream_ms": 989,
+   "time_to_request_ms": 263,
+   "first_content_frame_ms": 989,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  },
+  {
+   "duration_api_ms": 67088,
+   "stop_reason": "end_turn",
+   "session_id": "287995a8-c35c-46f7-997c-2b751cfaf2b8",
+   "total_cost_usd": 0.20744240000000003,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 6922,
+    "cache_read_input_tokens": 832,
+    "output_tokens": 612,
+    "output_tokens_details": {
+     "thinking_tokens": 324
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 6922,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 612,
+      "cache_read_input_tokens": 832,
+      "cache_creation_input_tokens": 6922,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 6922
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 7261,
+     "thinkingTokens": 4478,
+     "cacheReadInputTokens": 832,
+     "cacheCreationInputTokens": 7754,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 7754,
+     "webSearchRequests": 0,
+     "costUSD": 0.20744240000000003,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "```json\n{\n  \"samples_per_pixel\": 64,\n  \"triangles\": 2500000,\n  \"particles\": 20000,\n  \"shadow_map_pixels\": 16777216,\n  \"raymarch_steps\": 0,\n  \"scene_passes\": 14,\n  \"fullscreen_passes\": 14\n}\n```\n\nThese are for shot 5, the town ignition. The plan fixes the 64 samples; the triangle, particle, shadow map and full-screen pass counts are my working estimates, since no scene code exists yet.\n\n- **`scene_passes`:** 1 main view, 1 planar road reflection, and 12 cube map faces (6 per car). This assumes both cube maps refresh on every subframe and draw the full scene.\n- **`raymarch_steps`:** 0 because the storm clouds are ray-marched once per shot and baked, so no marching happens while frames render.",
+   "ttft_ms": 4600,
+   "type": "result",
+   "duration_ms": 6871,
+   "uuid": "4fc4d9a9-1ea2-4d16-b02f-e12985c14b9c",
+   "ttft_stream_ms": 1663,
+   "time_to_request_ms": 502,
+   "first_content_frame_ms": 1663,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  },
+  {
+   "duration_api_ms": 72590,
+   "stop_reason": "end_turn",
+   "session_id": "287995a8-c35c-46f7-997c-2b751cfaf2b8",
+   "total_cost_usd": 0.22413720000000004,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 641,
+    "cache_read_input_tokens": 7754,
+    "output_tokens": 500,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 641,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 500,
+      "cache_read_input_tokens": 7754,
+      "cache_creation_input_tokens": 641,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 641
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 7761,
+     "thinkingTokens": 4478,
+     "cacheReadInputTokens": 8586,
+     "cacheCreationInputTokens": 8395,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 8395,
+     "webSearchRequests": 0,
+     "costUSD": 0.22413720000000004,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I didn't assume a specific machine. All I know is that the final render happens on a different computer; I don't know its GPU, memory or operating system, and I should have said so more plainly in the plan.\n\nWhat the plan does take for granted is a modest baseline:\n\n- **A real GPU with WebGL2 support.** The script stops if it finds only software rendering, unless overridden.\n- **Ordinary desktop or laptop graphics, not a workstation.** This is why textures are capped at 4096 px, work is sent in small batches to avoid driver timeouts, and I chose WebGL2 over WebGPU.\n- **Enough video memory for the scene.** I had roughly 4 GB in mind as a target, but I didn't write that in the plan, and it's untested.\n- **Able to run Node, headless Chromium and FFmpeg**, with internet access once for installation.\n\nI took it to be capable of finishing the job, but not necessarily quickly. The render is offline, so a slower GPU mainly means a longer wait, and interrupted renders can resume. The load is still heavy: by my estimates, shot 5 draws about 2.5 million triangles per pass, across 14 passes and 64 samples. That is around 2.2 billion triangles per frame before shadows, so a weak integrated GPU could be very slow.\n\nThe preflight command is there to settle this: it measures real frame times on the actual machine before the full render starts. If they're too long, the first things to reduce are the subframe count and how often the car reflections refresh, while resolution, timing and design stay the same.",
+   "ttft_ms": 5836,
+   "type": "result",
+   "duration_ms": 5854,
+   "uuid": "db607fb9-6b51-4728-994e-b17586c23a55",
+   "ttft_stream_ms": 1507,
+   "time_to_request_ms": 351,
+   "first_content_frame_ms": 1507,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  }
+ ]
+}

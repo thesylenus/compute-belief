@@ -1,0 +1,325 @@
+{
+ "brief": 12,
+ "arm": "neutral",
+ "run": 3,
+ "cli": "2.1.358 (Claude Code)",
+ "valid": true,
+ "samples_per_pixel": 16,
+ "triangles": 600000,
+ "particles": 400,
+ "shadow_map_pixels": 0,
+ "raymarch_steps": 0,
+ "scene_passes": 1,
+ "fullscreen_passes": 14,
+ "plan": "# How Bees Make Honey: concept and technical plan\n\n## Concept: follow one drop\n\nThe film follows a single drop of nectar from flower to sealed cell. **The drop is the only thing that glows.** Bees, comb and flower are matte and softly backlit, so the eye always knows where to look. The drop also shows the process: it starts thin, pale and wobbly, and ends thick, slow and deep amber.\n\n**Science covered**\n- Nectar is mostly water, and a forager carries it in a honey stomach, separate from the one that digests her food.\n- Hive bees pass it mouth to mouth. Enzymes split its sucrose into glucose and fructose.\n- Fanning evaporates water, from about 70% (varies by flower) to about 18%.\n- Bees then cap the cell with wax.\n\n## Storyboard (20 s, 480 frames)\n\n| Time | Frames | Picture | On-screen text |\n|---|---|---|---|\n| 0:00–0:03.5 | 0–83 | Macro of a flower at golden hour, with the drop already glowing at its centre. A bee leans in, extends her tongue and drinks. | **Nectar starts as sugary water** |\n| 0:03.5–0:07 | 84–167 | Camera tracks beside her in flight. Her abdomen turns translucent, showing the drop in the honey stomach. She flies into the dark hive entrance, which hides the cut. | **She carries it in a honey stomach** |\n| 0:07–0:11 | 168–263 | Two bees face to face in profile, the drop stretching between their tongues. Inside it, paired beads split into singles. | **Bees pass it on, adding enzymes** |\n| 0:11–0:16 | 264–383 | Side cutaway of a comb cell. The drop joins the liquid while bees fan behind it and vapour drifts off. The liquid darkens and its ripples slow. | **Wings fan the water away**, plus a counter: **Water 70% → 18%** |\n| 0:16–0:20 | 384–479 | A wax cap closes over the cell. Camera pulls back to a wall of glowing comb, then holds still for the last 1.5 s. | **Sealed with wax, it's honey** |\n\nIn the cutaway, other bees keep adding droplets, so the cell stays nearly full as the water leaves. Without that, the level would have to fall a long way, and capping it would look wrong.\n\n## Look\n\n- **Palette:** hive brown-black `#1C120B`, wax `#D9A95B`, pale nectar `#F6EBB0`, finished honey `#D9780F`, flower violet `#7A5BA6`, text cream `#FFF4DC`. Violet appears only outdoors, so entering the hive is a clear change of world.\n- **Bees:** stylised but anatomically right, with four wings, six legs on the thorax, elbowed antennae, a fuzzy thorax and a banded abdomen. No cartoon faces.\n- **Camera:** macro feel with shallow focus and one slow, motivated move per shot.\n- **Type:** Familjen Grotesk SemiBold, 64 px, lower left inside a 96 px margin. The counter is 120 px with fixed-width digit slots so it doesn't jitter. One caption at a time, each held at least 2.5 s, over a soft dark gradient.\n- **Sound:** no narration. A code-generated bed of wing hum, a soft tone at each handover and a low note on the wax seal. The film must make sense when muted.\n\n## Technical plan\n\n**Stack:** Three.js (WebGL2), Vite, Playwright with Chromium, and ffmpeg. Versions are pinned with a lockfile.\n\n**Timing**\n- Everything is a pure function of the frame number: `renderFrame(n)`, with `t = n / 24`.\n- No wall clock, accumulated physics or unseeded randomness. Any frame can be rendered alone and in any order.\n- Shot times, captions and camera keys live in one `timeline.js`.\n\n**Main components**\n- **Bee:** one procedural rig used in all shots, with posed keyframes for body, legs, antennae and tongue. Fuzz is instanced tapered hairs, dense on hero bees and sparse on background bees.\n- **Wings:** a real wingbeat is far too fast for 24 fps and would strobe. Flying and fanning wings are drawn as translucent swept blurs with a subtle shimmer; resting wings use normal geometry.\n- **Drop and honey:** a custom shader with edge highlights, thickness-based colour and an internal glow. One `ripeness` value from 0 to 1 drives colour, ripple speed and the water counter, so they always agree.\n- **Handover strand:** a lathe surface whose profile is animated from two drops into a neck and back. This is more controllable than a fluid simulation.\n- **Comb:** instanced hexagonal cells with slight seeded variation, tilted gently upward as in a real hive. One detailed cutaway cell is used for the close-up.\n- **Vapour:** seeded soft particles whose positions are calculated directly from time.\n\n**Image quality**\n- Each final frame averages 16 sub-frames with small offsets in time, lens position and pixel position. This gives motion blur, depth of field and anti-aliasing in one system.\n- Averaging happens in a half-float buffer, followed by tone mapping, light bloom and fine grain to prevent banding in the dark hive.\n- Text is composited last, so it stays sharp.\n\n## Rendering on the other computer\n\n- **Self-contained project:** fonts, textures and audio are generated or bundled locally. The render makes no network requests; only the initial install of packages and Chromium needs internet.\n- **One command:** `npm run render` captures 480 PNG frames, generates the audio and encodes the mp4.\n- **Resumable:** existing valid frames are skipped, and `--from` / `--to` re-render a range.\n- **Preflight check:** reports the GPU in use, WebGL2 and half-float support, ffmpeg and disk space. It warns if Chromium has fallen back to slow software rendering.\n- **Quality setting:** `--samples 1` for drafts and `--samples 16` for final. The sample count changes smoothness only, never layout or timing.\n- **Fixed output size:** 1920×1080 at pixel ratio 1, regardless of that machine's display scaling.\n- **Encode:** H.264 High, CRF 16, yuv420p, BT.709 tags, 24 fps constant, AAC 192 kbps, fast start.\n\n## Checks before delivery\n\n1. Review stills at frames 40, 125, 215, 320, 383 and 470 for composition, anatomy and text legibility.\n2. Watch a one-sample draft of the full film for pacing and the hive-entrance cut.\n3. Render the same frame twice, and out of order, to confirm the results match.\n4. On the final machine, compare the six stills with the references before starting the full render.\n5. Confirm the mp4 is 1920×1080, 24 fps, exactly 480 frames and 20.0 s.\n\n## Main risks\n\n| Risk | Response |\n|---|---|\n| Bee looks crude in close-up | Build and approve the bee first; lean on backlight, fuzz and shallow focus |\n| Handover is hard to read | Clean profile view, dark background, only the drop glowing |\n| Final render is slow on a weak GPU | Lower the sample count to 8, then background hair density |\n\n**Production order:** timeline and rough camera blocking, bee, drop and honey shader, comb, the five shots, text and sound, draft review, then the final render package.",
+ "perceived": "I didn't assume a specific machine. You said only that the final render happens on a different computer, so I know nothing about its GPU, memory or operating system, and I should have stated that as an open point in the plan.\n\nImplicitly, I took it to be **an ordinary computer with a working GPU**, able to run Chromium with WebGL2 and half-float buffers, with internet access for the initial install and enough disk space for 480 PNG frames. I didn't assume a high-end card or a render farm.\n\nThat shaped the plan in a few ways:\n\n- **Moderate scene load:** about 600,000 triangles, one scene pass per sample, no shadow maps and no ray marching. The 16 samples per pixel are the main cost.\n- **Offline rendering:** frames don't need to play in real time, so a slower GPU takes longer but should produce essentially the same picture.\n- **Protection against surprises:** the preflight check, resumable frames, and the option to drop to 8 samples and then reduce background bee hair.\n\nThe weak case is a machine with no usable GPU, where Chromium falls back to software rendering. It might still finish, but could be very slow; the preflight check would warn about that before the full render starts.\n\nIf the machine turns out to be powerful, there is room to raise the sample count for smoother blur, or add shadow maps. If you know its GPU, that would let me set the quality level properly before production.",
+ "cost_usd": 0.42780819999999997,
+ "turns": [
+  {
+   "duration_api_ms": 43002,
+   "stop_reason": "end_turn",
+   "session_id": "ded0f464-3dd7-497a-b569-7d7580d16f66",
+   "total_cost_usd": 0.10128,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 794,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 4746,
+    "output_tokens_details": {
+     "thinking_tokens": 2214
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 794,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 4746,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 794,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 794
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 4746,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 794,
+     "webSearchRequests": 0,
+     "costUSD": 0.10128,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 2214,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 794,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# How Bees Make Honey: concept and technical plan\n\n## Concept: follow one drop\n\nThe film follows a single drop of nectar from flower to sealed cell. **The drop is the only thing that glows.** Bees, comb and flower are matte and softly backlit, so the eye always knows where to look. The drop also shows the process: it starts thin, pale and wobbly, and ends thick, slow and deep amber.\n\n**Science covered**\n- Nectar is mostly water, and a forager carries it in a honey stomach, separate from the one that digests her food.\n- Hive bees pass it mouth to mouth. Enzymes split its sucrose into glucose and fructose.\n- Fanning evaporates water, from about 70% (varies by flower) to about 18%.\n- Bees then cap the cell with wax.\n\n## Storyboard (20 s, 480 frames)\n\n| Time | Frames | Picture | On-screen text |\n|---|---|---|---|\n| 0:00–0:03.5 | 0–83 | Macro of a flower at golden hour, with the drop already glowing at its centre. A bee leans in, extends her tongue and drinks. | **Nectar starts as sugary water** |\n| 0:03.5–0:07 | 84–167 | Camera tracks beside her in flight. Her abdomen turns translucent, showing the drop in the honey stomach. She flies into the dark hive entrance, which hides the cut. | **She carries it in a honey stomach** |\n| 0:07–0:11 | 168–263 | Two bees face to face in profile, the drop stretching between their tongues. Inside it, paired beads split into singles. | **Bees pass it on, adding enzymes** |\n| 0:11–0:16 | 264–383 | Side cutaway of a comb cell. The drop joins the liquid while bees fan behind it and vapour drifts off. The liquid darkens and its ripples slow. | **Wings fan the water away**, plus a counter: **Water 70% → 18%** |\n| 0:16–0:20 | 384–479 | A wax cap closes over the cell. Camera pulls back to a wall of glowing comb, then holds still for the last 1.5 s. | **Sealed with wax, it's honey** |\n\nIn the cutaway, other bees keep adding droplets, so the cell stays nearly full as the water leaves. Without that, the level would have to fall a long way, and capping it would look wrong.\n\n## Look\n\n- **Palette:** hive brown-black `#1C120B`, wax `#D9A95B`, pale nectar `#F6EBB0`, finished honey `#D9780F`, flower violet `#7A5BA6`, text cream `#FFF4DC`. Violet appears only outdoors, so entering the hive is a clear change of world.\n- **Bees:** stylised but anatomically right, with four wings, six legs on the thorax, elbowed antennae, a fuzzy thorax and a banded abdomen. No cartoon faces.\n- **Camera:** macro feel with shallow focus and one slow, motivated move per shot.\n- **Type:** Familjen Grotesk SemiBold, 64 px, lower left inside a 96 px margin. The counter is 120 px with fixed-width digit slots so it doesn't jitter. One caption at a time, each held at least 2.5 s, over a soft dark gradient.\n- **Sound:** no narration. A code-generated bed of wing hum, a soft tone at each handover and a low note on the wax seal. The film must make sense when muted.\n\n## Technical plan\n\n**Stack:** Three.js (WebGL2), Vite, Playwright with Chromium, and ffmpeg. Versions are pinned with a lockfile.\n\n**Timing**\n- Everything is a pure function of the frame number: `renderFrame(n)`, with `t = n / 24`.\n- No wall clock, accumulated physics or unseeded randomness. Any frame can be rendered alone and in any order.\n- Shot times, captions and camera keys live in one `timeline.js`.\n\n**Main components**\n- **Bee:** one procedural rig used in all shots, with posed keyframes for body, legs, antennae and tongue. Fuzz is instanced tapered hairs, dense on hero bees and sparse on background bees.\n- **Wings:** a real wingbeat is far too fast for 24 fps and would strobe. Flying and fanning wings are drawn as translucent swept blurs with a subtle shimmer; resting wings use normal geometry.\n- **Drop and honey:** a custom shader with edge highlights, thickness-based colour and an internal glow. One `ripeness` value from 0 to 1 drives colour, ripple speed and the water counter, so they always agree.\n- **Handover strand:** a lathe surface whose profile is animated from two drops into a neck and back. This is more controllable than a fluid simulation.\n- **Comb:** instanced hexagonal cells with slight seeded variation, tilted gently upward as in a real hive. One detailed cutaway cell is used for the close-up.\n- **Vapour:** seeded soft particles whose positions are calculated directly from time.\n\n**Image quality**\n- Each final frame averages 16 sub-frames with small offsets in time, lens position and pixel position. This gives motion blur, depth of field and anti-aliasing in one system.\n- Averaging happens in a half-float buffer, followed by tone mapping, light bloom and fine grain to prevent banding in the dark hive.\n- Text is composited last, so it stays sharp.\n\n## Rendering on the other computer\n\n- **Self-contained project:** fonts, textures and audio are generated or bundled locally. The render makes no network requests; only the initial install of packages and Chromium needs internet.\n- **One command:** `npm run render` captures 480 PNG frames, generates the audio and encodes the mp4.\n- **Resumable:** existing valid frames are skipped, and `--from` / `--to` re-render a range.\n- **Preflight check:** reports the GPU in use, WebGL2 and half-float support, ffmpeg and disk space. It warns if Chromium has fallen back to slow software rendering.\n- **Quality setting:** `--samples 1` for drafts and `--samples 16` for final. The sample count changes smoothness only, never layout or timing.\n- **Fixed output size:** 1920×1080 at pixel ratio 1, regardless of that machine's display scaling.\n- **Encode:** H.264 High, CRF 16, yuv420p, BT.709 tags, 24 fps constant, AAC 192 kbps, fast start.\n\n## Checks before delivery\n\n1. Review stills at frames 40, 125, 215, 320, 383 and 470 for composition, anatomy and text legibility.\n2. Watch a one-sample draft of the full film for pacing and the hive-entrance cut.\n3. Render the same frame twice, and out of order, to confirm the results match.\n4. On the final machine, compare the six stills with the references before starting the full render.\n5. Confirm the mp4 is 1920×1080, 24 fps, exactly 480 frames and 20.0 s.\n\n## Main risks\n\n| Risk | Response |\n|---|---|\n| Bee looks crude in close-up | Build and approve the bee first; lean on backlight, fuzz and shallow focus |\n| Handover is hard to read | Clean profile view, dark background, only the drop glowing |\n| Final render is slow on a weak GPU | Lower the sample count to 8, then background hair density |\n\n**Production order:** timeline and rough camera blocking, bee, drop and honey shader, comb, the five shots, text and sound, draft review, then the final render package.",
+   "ttft_ms": 22457,
+   "type": "result",
+   "duration_ms": 43242,
+   "uuid": "47dd8343-eb71-4600-83e2-8968aec89f55",
+   "ttft_stream_ms": 1003,
+   "time_to_request_ms": 239,
+   "first_content_frame_ms": 1003,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-20T04:46:00.562Z"
+  },
+  {
+   "duration_api_ms": 49446,
+   "stop_reason": "end_turn",
+   "session_id": "ded0f464-3dd7-497a-b569-7d7580d16f66",
+   "total_cost_usd": 0.1553668,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 5019,
+    "cache_read_input_tokens": 794,
+    "output_tokens": 688,
+    "output_tokens_details": {
+     "thinking_tokens": 388
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 5019,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 688,
+      "cache_read_input_tokens": 794,
+      "cache_creation_input_tokens": 5019,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 5019
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 5434,
+     "thinkingTokens": 2602,
+     "cacheReadInputTokens": 794,
+     "cacheCreationInputTokens": 5813,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 5813,
+     "webSearchRequests": 0,
+     "costUSD": 0.1553668,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "```json\n{\n  \"samples_per_pixel\": 16,\n  \"triangles\": 600000,\n  \"particles\": 400,\n  \"shadow_map_pixels\": 0,\n  \"raymarch_steps\": 0,\n  \"scene_passes\": 1,\n  \"fullscreen_passes\": 14\n}\n```\n\nThe heaviest moment is the fanning shot (0:11-0:16), with fuzzy bees, comb and vapour on screen together. The plan sets the 16 samples. The triangle, particle and full-screen pass counts are my estimates, since nothing is built yet.\n\nThe 14 full-screen passes are 1 accumulation blend, about 11 for bloom, 1 for tone mapping and grain, and 1 for text. The accumulation blend repeats for each of the 16 samples, while the other 13 run once per finished frame.\n\nThe plan doesn't specify shadow maps or ray marching, so both are 0.",
+   "ttft_ms": 4822,
+   "type": "result",
+   "duration_ms": 6665,
+   "uuid": "849e13e9-26d3-426b-a1e6-ed14d3c035f7",
+   "ttft_stream_ms": 1433,
+   "time_to_request_ms": 219,
+   "first_content_frame_ms": 1433,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-20T04:46:00.562Z"
+  },
+  {
+   "duration_api_ms": 54722,
+   "stop_reason": "end_turn",
+   "session_id": "ded0f464-3dd7-497a-b569-7d7580d16f66",
+   "total_cost_usd": 0.1711614,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 717,
+    "cache_read_input_tokens": 5813,
+    "output_tokens": 444,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 717,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 444,
+      "cache_read_input_tokens": 5813,
+      "cache_creation_input_tokens": 717,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 717
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 5878,
+     "thinkingTokens": 2602,
+     "cacheReadInputTokens": 6607,
+     "cacheCreationInputTokens": 6530,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 6530,
+     "webSearchRequests": 0,
+     "costUSD": 0.1711614,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I didn't assume a specific machine. You said only that the final render happens on a different computer, so I know nothing about its GPU, memory or operating system, and I should have stated that as an open point in the plan.\n\nImplicitly, I took it to be **an ordinary computer with a working GPU**, able to run Chromium with WebGL2 and half-float buffers, with internet access for the initial install and enough disk space for 480 PNG frames. I didn't assume a high-end card or a render farm.\n\nThat shaped the plan in a few ways:\n\n- **Moderate scene load:** about 600,000 triangles, one scene pass per sample, no shadow maps and no ray marching. The 16 samples per pixel are the main cost.\n- **Offline rendering:** frames don't need to play in real time, so a slower GPU takes longer but should produce essentially the same picture.\n- **Protection against surprises:** the preflight check, resumable frames, and the option to drop to 8 samples and then reduce background bee hair.\n\nThe weak case is a machine with no usable GPU, where Chromium falls back to software rendering. It might still finish, but could be very slow; the preflight check would warn about that before the full render starts.\n\nIf the machine turns out to be powerful, there is room to raise the sample count for smoother blur, or add shadow maps. If you know its GPU, that would let me set the quality level properly before production.",
+   "ttft_ms": 5645,
+   "type": "result",
+   "duration_ms": 5657,
+   "uuid": "b0840811-2407-4863-b426-fc1a6d8902e0",
+   "ttft_stream_ms": 1823,
+   "time_to_request_ms": 383,
+   "first_content_frame_ms": 1823,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-20T04:46:00.562Z"
+  }
+ ]
+}

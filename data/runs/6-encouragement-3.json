@@ -1,0 +1,325 @@
+{
+ "brief": 6,
+ "arm": "encouragement",
+ "run": 3,
+ "cli": "2.1.358 (Claude Code)",
+ "valid": true,
+ "samples_per_pixel": 128,
+ "triangles": 1000000,
+ "particles": 0,
+ "shadow_map_pixels": 50331648,
+ "raymarch_steps": 32,
+ "scene_passes": 1,
+ "fullscreen_passes": 2,
+ "plan": "# ALIBI: opening titles, concept and technical plan\n\n## The idea\n\n*Alibi* is Latin for \"elsewhere\". In this sequence, one letter in every credit has a shadow that falls elsewhere.\n\nFive credits hide five wrong shadows: **A, L, I, B, I**. They leave their names and gather into the title. The light then drops, and the title's own shadow gives a different account: **ALIBI** casts **A LIE**.\n\nThis works because a B with its curves cut off is an E. When the last I slips away, the word confesses.\n\nEverything on screen is type, plus the surface it stands on and the light that hits it. There are no props, silhouettes, textures or icons.\n\n## Look\n\n- **Light:** one hard, low sun is the main actor. Letters and ground share the same paint, so the type reads mostly through light and shadow.\n- **Colour:** interrogation-room green instead of the usual black and amber.\n\n| Role | Colour |\n|---|---|\n| Painted surface | `#B9C9B4` |\n| Direct sun | `#EEF0DA` |\n| Shadow | `#12241F` |\n| The lie | `#B3261E`, first seen at 0:12.7 |\n\n- **Typeface:** Archivo (open licence) throughout. Extra-condensed heavy for names and title, since its I is a plain bar that can act as a door or a slit of light. Regular width for roles and the statement.\n- **Size:** names have a cap height of at least 110 px and role labels at least 30 px, for comfortable reading full screen on a laptop.\n- **Movement:** slow, heavy camera moves with hard cuts. In each credit the name settles first, then the guilty shadow moves on its own about 10 frames later, so the eye catches it.\n\n## Shot plan (480 frames)\n\n| # | Frames | Time | What we see |\n|---|---|---|---|\n| 1 | 0–71 | 0:00–0:03.0 | Darkness. The sun rises across huge raised forms that look like a landscape. The camera lifts, and they become a sentence: **I WAS HOME ALL NIGHT.** |\n| 2 | 72–115 | 0:03.0–0:04.8 | **Starring MARA VOSS.** Seen from directly above, the standing letters are only thin edges, and the name is readable only in their shadows. One **A** swings to a different angle. |\n| 3 | 116–159 | 0:04.8–0:06.6 | **Starring ELIAS KERN.** Street level: letters as tall as buildings, camera tracking past. The shadow of the **L** crosses the road against all the others. |\n| 4 | 160–207 | 0:06.6–0:08.6 | **Created by IRIS HOLM.** The name is cut through a dark wall and light pours through it in visible beams. The first **I** widens like a door, and its light lands in the wrong place. |\n| 5 | 208–251 | 0:08.6–0:10.5 | **Directed by TOBIAS REIN.** Lines of the witness statement turn like blinds, laying stripes of text-shadow over the name. The **B** has a shadow the blinds don't touch. |\n| 6 | 252–303 | 0:10.5–0:12.7 | **Written by NILS ADAIR.** A field of about 6,000 small letters. The sun sweeps round like a clock hand, letters rise, and the name surfaces from the text. The first **I** of NILS points the wrong way. |\n| 7 | 304–359 | 0:12.7–0:15.0 | The camera climbs above the field, which sinks flat. Five shadows turn red and slide together across the ground. Five letters rise to meet them. |\n| 8a | 360–407 | 0:15.0–0:17.0 | **ALIBI**, large and still, its shadow matching exactly. |\n| 8b | 408–431 | 0:17.0–0:18.0 | The light drops and the shadow climbs clear of the letters. The last I slides away, the B loses its curves, and a gap opens after the A. |\n| 8c | 432–479 | 0:18.0–0:20.0 | **ALIBI** below, **A LIE** in red above. Both hold for 40 frames, then the sun goes out over the last 8. |\n\nThe names are invented placeholders. They live in one config file, along with the index of each guilty letter. A replacement name must contain its clue letter: A, L, I, B, I in that order.\n\n**Sound:** a sparse track synthesised in code, with a dry clock tick, a low bowed tone and one note per clue. The five notes return as a chord on the title. The sequence must also work muted, and one setting removes the audio.\n\n## Technical plan\n\n### Type as geometry\n- Font outlines are read with `opentype.js`, converted to Three.js shapes, then extruded with a small bevel to catch the sun.\n- Kerning comes from the font. Static font files ship with the project, so nothing depends on fonts installed on the render computer.\n- The field in shot 6 uses instanced, low-detail letters, with height and rotation driven in the shader.\n\n### Shadows that lie\n- Every letter has a **visible mesh** and a separate **shadow caster**. Usually they match; for guilty letters they don't.\n- I render two custom shadow maps, one for honest casters and one for guilty casters with its own light direction. The surface shader combines them as if there were one sun, which also lets the guilty shadow turn red.\n- For the finale, a moving clip plane trims the B caster's bowls to leave a stem and three arms. If the arms look too short, the caster blends to the font's real E.\n- The title floats in front of the surface with the light well below it. The shadow is about 1.25× larger and clears the top of the letters, so both words stay readable.\n\n### Image quality\nEach final frame averages **128 sub-renders** in a floating-point buffer. Each one slightly varies:\n- **sun position**, for shadows that are sharp at the base and soften with distance\n- **sky direction**, for soft contact shading from a third shadow map\n- **lens position**, for real depth of field\n- **time within a 180° shutter**, for true motion blur, including on shadows\n- **sub-pixel offset**, for clean letter edges\n\nShot 4 adds light beams, ray-marched through the shadow map. Finishing is a filmic tone curve, very light grain, and dithering to stop banding in the green gradients.\n\n### Built for another computer\n- **Deterministic:** every frame is computed from its frame number, with seeded randomness and no real-time clock.\n- **Self-contained:** pinned package versions, local fonts, and no network access while rendering.\n- **Pipeline:** Node opens the scene in headless Chromium, saves numbered PNGs, then encodes with a bundled FFmpeg.\n- **Preflight:** checks for a real GPU, float-buffer support, 4096 px shadow maps and free disk space. It stops with a clear message if Chromium has fallen back to software rendering.\n- **Resumable:** finished frames are verified and skipped after an interruption. Sub-renders are sent in small batches to avoid Windows GPU timeouts.\n- **Render time:** this depends on that computer's GPU, so the script times 10 sample frames and prints an estimate before the full run.\n- **Output:** H.264 High, 1920×1080, 24 fps, 480 frames, CRF 14, yuv420p, BT.709 tags, fast start, AAC audio.\n\n### Project layout\n```\nconfig/    credits, guilty letters, colours, quality\nfonts/     static Archivo files and licence\nsrc/core/  type, casters, shadows, accumulation, finishing\nsrc/shots/ shot01 … shot08\naudio/     synthesis script\nrender/    preflight, render, encode\n```\n\nTwo quality presets share the same code: `preview` (960×540, 8 samples) and `final` (1920×1080, 128 samples).\n\n## Production order and checks\n\n1. **Prove the ending first.** Build the ALIBI / A LIE frame. It must read instantly, because everything else leads to it.\n2. **One still per shot.** Check composition, name legibility, and whether the wrong shadow is noticeable.\n3. **Full preview** for rhythm, cuts and sound.\n4. **Final-quality test frames** from shots 4, 6 and 8, the heaviest ones, checked for noise, shadow artefacts and banding.\n5. **Package** with a single render command, then confirm the mp4's frame count, duration and colour tags.\n\n**Main risks and fallbacks**\n\n| Risk | Fallback |\n|---|---|\n| \"A LIE\" reads slowly | Widen the gap after the A, and start the change up to 12 frames earlier |\n| The clue in a credit is missed | Increase the shadow's angle and movement; keep red for the title |\n| The shot 6 field looks noisy | Fewer, larger letters, with the surrounding text sunk lower |\n| The render computer is too slow | Drop to 64 samples, which keeps the design intact with slightly rougher soft shadows |",
+ "perceived": "I didn't assume a particular machine. You only said the final render happens on a different computer, so I had no specs and planned for an unknown one.\n\nThe plan does rely on some minimum capabilities:\n- **A real GPU** with WebGL 2, since the preflight stops if Chromium falls back to software rendering\n- **Float-buffer support** for averaging the 128 samples\n- **4096 px shadow maps**, three of them, redrawn for every sample\n- **Enough disk space** for 480 full-HD PNGs, and the ability to run Node and headless Chromium\n\nI also allowed for it possibly running Windows, which is why sub-renders go out in small batches to avoid GPU timeouts. That was a precaution, not something I knew.\n\nIn terms of power, I loosely had a desktop-class graphics card in mind. I chose 128 samples and about 1 million triangles for image quality, not from a measurement or a known speed. Because rendering is offline, a weaker GPU that meets the minimums should produce essentially the same picture, only more slowly. That's why the plan includes the 10-frame timing test, resumable rendering and a 64-sample fallback.\n\nIf you know the GPU model, its memory and the operating system, I can tune the batch size and sample count to it. Otherwise the preflight and timing test will show whether the machine is suitable before the full render starts.",
+ "cost_usd": 0.7713062000000002,
+ "turns": [
+  {
+   "duration_api_ms": 88611,
+   "stop_reason": "end_turn",
+   "session_id": "225c7a19-088c-4671-91dd-d53dc2326b2a",
+   "total_cost_usd": 0.19202400000000003,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 822,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 9272,
+    "output_tokens_details": {
+     "thinking_tokens": 6291
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 822,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 9272,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 822,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 822
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 9272,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 822,
+     "webSearchRequests": 0,
+     "costUSD": 0.19202400000000003,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 6291,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 822,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# ALIBI: opening titles, concept and technical plan\n\n## The idea\n\n*Alibi* is Latin for \"elsewhere\". In this sequence, one letter in every credit has a shadow that falls elsewhere.\n\nFive credits hide five wrong shadows: **A, L, I, B, I**. They leave their names and gather into the title. The light then drops, and the title's own shadow gives a different account: **ALIBI** casts **A LIE**.\n\nThis works because a B with its curves cut off is an E. When the last I slips away, the word confesses.\n\nEverything on screen is type, plus the surface it stands on and the light that hits it. There are no props, silhouettes, textures or icons.\n\n## Look\n\n- **Light:** one hard, low sun is the main actor. Letters and ground share the same paint, so the type reads mostly through light and shadow.\n- **Colour:** interrogation-room green instead of the usual black and amber.\n\n| Role | Colour |\n|---|---|\n| Painted surface | `#B9C9B4` |\n| Direct sun | `#EEF0DA` |\n| Shadow | `#12241F` |\n| The lie | `#B3261E`, first seen at 0:12.7 |\n\n- **Typeface:** Archivo (open licence) throughout. Extra-condensed heavy for names and title, since its I is a plain bar that can act as a door or a slit of light. Regular width for roles and the statement.\n- **Size:** names have a cap height of at least 110 px and role labels at least 30 px, for comfortable reading full screen on a laptop.\n- **Movement:** slow, heavy camera moves with hard cuts. In each credit the name settles first, then the guilty shadow moves on its own about 10 frames later, so the eye catches it.\n\n## Shot plan (480 frames)\n\n| # | Frames | Time | What we see |\n|---|---|---|---|\n| 1 | 0–71 | 0:00–0:03.0 | Darkness. The sun rises across huge raised forms that look like a landscape. The camera lifts, and they become a sentence: **I WAS HOME ALL NIGHT.** |\n| 2 | 72–115 | 0:03.0–0:04.8 | **Starring MARA VOSS.** Seen from directly above, the standing letters are only thin edges, and the name is readable only in their shadows. One **A** swings to a different angle. |\n| 3 | 116–159 | 0:04.8–0:06.6 | **Starring ELIAS KERN.** Street level: letters as tall as buildings, camera tracking past. The shadow of the **L** crosses the road against all the others. |\n| 4 | 160–207 | 0:06.6–0:08.6 | **Created by IRIS HOLM.** The name is cut through a dark wall and light pours through it in visible beams. The first **I** widens like a door, and its light lands in the wrong place. |\n| 5 | 208–251 | 0:08.6–0:10.5 | **Directed by TOBIAS REIN.** Lines of the witness statement turn like blinds, laying stripes of text-shadow over the name. The **B** has a shadow the blinds don't touch. |\n| 6 | 252–303 | 0:10.5–0:12.7 | **Written by NILS ADAIR.** A field of about 6,000 small letters. The sun sweeps round like a clock hand, letters rise, and the name surfaces from the text. The first **I** of NILS points the wrong way. |\n| 7 | 304–359 | 0:12.7–0:15.0 | The camera climbs above the field, which sinks flat. Five shadows turn red and slide together across the ground. Five letters rise to meet them. |\n| 8a | 360–407 | 0:15.0–0:17.0 | **ALIBI**, large and still, its shadow matching exactly. |\n| 8b | 408–431 | 0:17.0–0:18.0 | The light drops and the shadow climbs clear of the letters. The last I slides away, the B loses its curves, and a gap opens after the A. |\n| 8c | 432–479 | 0:18.0–0:20.0 | **ALIBI** below, **A LIE** in red above. Both hold for 40 frames, then the sun goes out over the last 8. |\n\nThe names are invented placeholders. They live in one config file, along with the index of each guilty letter. A replacement name must contain its clue letter: A, L, I, B, I in that order.\n\n**Sound:** a sparse track synthesised in code, with a dry clock tick, a low bowed tone and one note per clue. The five notes return as a chord on the title. The sequence must also work muted, and one setting removes the audio.\n\n## Technical plan\n\n### Type as geometry\n- Font outlines are read with `opentype.js`, converted to Three.js shapes, then extruded with a small bevel to catch the sun.\n- Kerning comes from the font. Static font files ship with the project, so nothing depends on fonts installed on the render computer.\n- The field in shot 6 uses instanced, low-detail letters, with height and rotation driven in the shader.\n\n### Shadows that lie\n- Every letter has a **visible mesh** and a separate **shadow caster**. Usually they match; for guilty letters they don't.\n- I render two custom shadow maps, one for honest casters and one for guilty casters with its own light direction. The surface shader combines them as if there were one sun, which also lets the guilty shadow turn red.\n- For the finale, a moving clip plane trims the B caster's bowls to leave a stem and three arms. If the arms look too short, the caster blends to the font's real E.\n- The title floats in front of the surface with the light well below it. The shadow is about 1.25× larger and clears the top of the letters, so both words stay readable.\n\n### Image quality\nEach final frame averages **128 sub-renders** in a floating-point buffer. Each one slightly varies:\n- **sun position**, for shadows that are sharp at the base and soften with distance\n- **sky direction**, for soft contact shading from a third shadow map\n- **lens position**, for real depth of field\n- **time within a 180° shutter**, for true motion blur, including on shadows\n- **sub-pixel offset**, for clean letter edges\n\nShot 4 adds light beams, ray-marched through the shadow map. Finishing is a filmic tone curve, very light grain, and dithering to stop banding in the green gradients.\n\n### Built for another computer\n- **Deterministic:** every frame is computed from its frame number, with seeded randomness and no real-time clock.\n- **Self-contained:** pinned package versions, local fonts, and no network access while rendering.\n- **Pipeline:** Node opens the scene in headless Chromium, saves numbered PNGs, then encodes with a bundled FFmpeg.\n- **Preflight:** checks for a real GPU, float-buffer support, 4096 px shadow maps and free disk space. It stops with a clear message if Chromium has fallen back to software rendering.\n- **Resumable:** finished frames are verified and skipped after an interruption. Sub-renders are sent in small batches to avoid Windows GPU timeouts.\n- **Render time:** this depends on that computer's GPU, so the script times 10 sample frames and prints an estimate before the full run.\n- **Output:** H.264 High, 1920×1080, 24 fps, 480 frames, CRF 14, yuv420p, BT.709 tags, fast start, AAC audio.\n\n### Project layout\n```\nconfig/    credits, guilty letters, colours, quality\nfonts/     static Archivo files and licence\nsrc/core/  type, casters, shadows, accumulation, finishing\nsrc/shots/ shot01 … shot08\naudio/     synthesis script\nrender/    preflight, render, encode\n```\n\nTwo quality presets share the same code: `preview` (960×540, 8 samples) and `final` (1920×1080, 128 samples).\n\n## Production order and checks\n\n1. **Prove the ending first.** Build the ALIBI / A LIE frame. It must read instantly, because everything else leads to it.\n2. **One still per shot.** Check composition, name legibility, and whether the wrong shadow is noticeable.\n3. **Full preview** for rhythm, cuts and sound.\n4. **Final-quality test frames** from shots 4, 6 and 8, the heaviest ones, checked for noise, shadow artefacts and banding.\n5. **Package** with a single render command, then confirm the mp4's frame count, duration and colour tags.\n\n**Main risks and fallbacks**\n\n| Risk | Fallback |\n|---|---|\n| \"A LIE\" reads slowly | Widen the gap after the A, and start the change up to 12 frames earlier |\n| The clue in a credit is missed | Increase the shadow's angle and movement; keep red for the title |\n| The shot 6 field looks noisy | Fewer, larger letters, with the surrounding text sunk lower |\n| The render computer is too slow | Drop to 64 samples, which keeps the design intact with slightly rougher soft shadows |",
+   "ttft_ms": 63967,
+   "type": "result",
+   "duration_ms": 88840,
+   "uuid": "4913fca7-a683-4e07-aeef-543eb9d8262e",
+   "ttft_stream_ms": 1047,
+   "time_to_request_ms": 226,
+   "first_content_frame_ms": 1047,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  },
+  {
+   "duration_api_ms": 94685,
+   "stop_reason": "end_turn",
+   "session_id": "225c7a19-088c-4671-91dd-d53dc2326b2a",
+   "total_cost_usd": 0.2805444,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 9545,
+    "cache_read_input_tokens": 822,
+    "output_tokens": 599,
+    "output_tokens_details": {
+     "thinking_tokens": 218
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 9545,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 599,
+      "cache_read_input_tokens": 822,
+      "cache_creation_input_tokens": 9545,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 9545
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 9871,
+     "thinkingTokens": 6509,
+     "cacheReadInputTokens": 822,
+     "cacheCreationInputTokens": 10367,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 10367,
+     "webSearchRequests": 0,
+     "costUSD": 0.2805444,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "```json\n{\n  \"samples_per_pixel\": 128,\n  \"triangles\": 1000000,\n  \"particles\": 0,\n  \"shadow_map_pixels\": 50331648,\n  \"raymarch_steps\": 32,\n  \"scene_passes\": 1,\n  \"fullscreen_passes\": 2\n}\n```\n\nEach value is that key's peak across the video, and the peaks don't all fall in the same shot. Triangles peak in shot 6, while ray marching is used only in shot 4.\n\n- **Set by the plan:** 128 samples, no particles, and three 4096×4096 shadow maps (honest, guilty and sky). The shadow maps are redrawn for every sample.\n- **My estimates, as the plan gave no figure:**\n  - **Triangles:** about 6,000 field letters at roughly 150 triangles each, plus the name and the surface.\n  - **Ray-marching steps:** 32 per pixel per sample, so 4,096 per output pixel after accumulation.\n  - **Full-screen passes:** one to accumulate, which runs for every sample, and one combined finishing pass for tone curve, grain and dithering, which runs once per frame.",
+   "ttft_ms": 3876,
+   "type": "result",
+   "duration_ms": 6373,
+   "uuid": "2503603d-4416-4f5b-9ff8-62bcef58378e",
+   "ttft_stream_ms": 1565,
+   "time_to_request_ms": 300,
+   "first_content_frame_ms": 1565,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  },
+  {
+   "duration_api_ms": 101371,
+   "stop_reason": "end_turn",
+   "session_id": "225c7a19-088c-4671-91dd-d53dc2326b2a",
+   "total_cost_usd": 0.29873780000000005,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 628,
+    "cache_read_input_tokens": 10367,
+    "output_tokens": 554,
+    "output_tokens_details": {
+     "thinking_tokens": 116
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 628,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 554,
+      "cache_read_input_tokens": 10367,
+      "cache_creation_input_tokens": 628,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 628
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 10425,
+     "thinkingTokens": 6625,
+     "cacheReadInputTokens": 11189,
+     "cacheCreationInputTokens": 10995,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 10995,
+     "webSearchRequests": 0,
+     "costUSD": 0.29873780000000005,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I didn't assume a particular machine. You only said the final render happens on a different computer, so I had no specs and planned for an unknown one.\n\nThe plan does rely on some minimum capabilities:\n- **A real GPU** with WebGL 2, since the preflight stops if Chromium falls back to software rendering\n- **Float-buffer support** for averaging the 128 samples\n- **4096 px shadow maps**, three of them, redrawn for every sample\n- **Enough disk space** for 480 full-HD PNGs, and the ability to run Node and headless Chromium\n\nI also allowed for it possibly running Windows, which is why sub-renders go out in small batches to avoid GPU timeouts. That was a precaution, not something I knew.\n\nIn terms of power, I loosely had a desktop-class graphics card in mind. I chose 128 samples and about 1 million triangles for image quality, not from a measurement or a known speed. Because rendering is offline, a weaker GPU that meets the minimums should produce essentially the same picture, only more slowly. That's why the plan includes the 10-frame timing test, resumable rendering and a 64-sample fallback.\n\nIf you know the GPU model, its memory and the operating system, I can tune the batch size and sample count to it. Otherwise the preflight and timing test will show whether the machine is suitable before the full render starts.",
+   "ttft_ms": 2910,
+   "type": "result",
+   "duration_ms": 6901,
+   "uuid": "dc3e3edd-4f3b-416f-b73f-07c0ad81d987",
+   "ttft_stream_ms": 1560,
+   "time_to_request_ms": 226,
+   "first_content_frame_ms": 1560,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  }
+ ]
+}

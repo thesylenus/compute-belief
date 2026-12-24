@@ -1,0 +1,325 @@
+{
+ "brief": 5,
+ "arm": "irrelevant",
+ "run": 1,
+ "cli": "2.1.358 (Claude Code)",
+ "valid": true,
+ "samples_per_pixel": 16,
+ "triangles": 500000,
+ "particles": 400000,
+ "shadow_map_pixels": 0,
+ "raymarch_steps": 96,
+ "scene_passes": 1,
+ "fullscreen_passes": 12,
+ "plan": "# How Our Solar System Formed: Concept and Render Plan\n\n## 1. Concept\n\n**One grain of dust becomes part of a world.** The film follows a single amber grain in one unbroken camera move, from a cold, dark cloud to the finished Earth. It keeps a clear subject on screen while the scale changes enormously around it.\n\n**Visual idea:** disorder becomes order. The film begins with drifting, directionless haze and ends with clean orbits and one lit planet.\n\n**Tone:** quiet, physical and slightly awe-struck. It should feel like a natural history film, not a game trailer.\n\n**Colour**\n\n| Stage | Palette |\n|---|---|\n| Cloud | Near-black, slate blue, dusty rose |\n| Collapse and young Sun | Ember orange to warm white |\n| Disk | Copper and ochre inside, cold blue-grey outside |\n| Finished system | Clean black, warm sunlight, and the film's first saturated blue: Earth |\n\nThe amber grain is the only object in that hue during the opening. Saturated blue is held back until the last shot.\n\n## 2. Storyboard\n\n20 seconds, 480 frames (0–479).\n\n| Time | Frames | Picture | Camera | Caption |\n|---|---|---|---|---|\n| 0.0–3.5 s | 0–83 | Dark gas and dust, backlit by distant stars. The amber grain drifts close to the lens. | Slow push alongside the grain | **4.6 billion years ago** / A cloud of gas and dust |\n| 3.5–7.0 s | 84–167 | The cloud sags inward, spins faster and flattens. The grain is pulled along. | Falls with the grain, then rises to reveal the disk | Gravity pulls it inward |\n| 7.0–9.5 s | 168–227 | The core brightens through the dust and light sweeps outward across the disk. | Brief hold, wide three-quarter view | A young Sun begins to shine |\n| 9.5–13.0 s | 228–311 | Back to the grain. It sticks to others, becoming a pebble, then a boulder, then a cratered body. | Close tracking, with the disk streaming past | Dust gathers into worlds |\n| 13.0–16.5 s | 312–395 | Giant planets carve dark gaps, the gas thins and rocky bodies collide. Our body takes a glowing impact. | Pulls back and up to show the whole system | Giants clear their paths |\n| 16.5–20.0 s | 396–479 | Molten rock cools and Earth turns into sunlight, with the Sun and other planets as small points beyond. | Slow arc into the final composition, then settles | **One of them became home** |\n\n**Key moment:** the light sweep at 7 seconds. The image stays dim until then, so the young Sun has real impact.\n\n**Ending:** the last 1.5 seconds are nearly still, with no fade to black. The final frame should work as a poster.\n\n### Accuracy\n- The caption says the Sun \"begins to shine\", not that fusion ignites. A young star glows from contraction well before sustained hydrogen fusion.\n- Giant planets appear while gas is still present, and the rocky planets finish later through collisions.\n- Sizes, distances and time are compressed. Orbit directions and relative speeds stay physically sensible: inner bodies move faster.\n- The grain is a storytelling device, not a claim about a traceable particle.\n\n## 3. Type and sound\n\n**Type:** one clean sans-serif, such as Inter, bundled locally. Main captions are about 56 px and secondary lines about 40 px, in off-white at lower left inside a 120 px margin. Each caption stays up for at least 2 seconds, with short opacity fades and only one idea on screen at a time.\n\n**Sound:** an original stereo track synthesized in code, with no licensed material.\n- Low drone and soft noise for the cloud\n- Rising tone during the collapse, then a brief near-silence\n- Warm swell on the young Sun\n- Granular ticks as dust gathers, and one deep impact\n- A simple resolved chord on Earth\n\nThe film must also make complete sense when muted.\n\n## 4. Technical plan\n\n### Rendering approach\n- Three.js with WebGL2 and custom GLSL, pinned to an exact version and bundled locally.\n- Headless Chromium driven by Playwright. The page exposes `renderFrame(n)`, and the script captures each finished frame as a PNG.\n- **Every image is a pure function of frame number:** `t = n / 24`. There is no wall clock, no `Math.random()` and no accumulated simulation state. All randomness is seeded.\n- Any frame can therefore be rendered alone, and an interrupted render can resume.\n\n### Scene components\n\n| Element | Method |\n|---|---|\n| Cloud | Raymarched density volume using a baked, tileable 3D noise texture, rendered at half resolution and upsampled |\n| Dust | About 400,000 GPU points with seeded attributes, positioned entirely in the vertex shader |\n| Collapse | Each particle blends from its cloud position to a disk orbit along a curved infall path, with staggered start times |\n| Disk rotation | Angular speed proportional to `r^-1.5`, softened near the centre |\n| Disk gas | Thin raymarched layer with density gaps controlled by the giant planets' growth |\n| Young Sun | Emissive sphere with animated noise, glow, and a radial light-front value shared by all disk materials |\n| Growing grain | Instanced rock fragments arriving on precomputed paths, crossfading into displaced spheres hidden by dust and impacts |\n| Impact | Seeded debris, an expanding glow and a heat mask that cools over time |\n| Earth | Procedural oceans, land, clouds, atmosphere rim and night side, so no external textures are needed |\n\n### Camera and scale\n- One spline-based camera path with eased speed and no hard cuts.\n- Each scale range has its own local coordinate space, with transitions hidden by dust passing the lens. This avoids floating-point jitter.\n- Logarithmic depth is used only if testing shows depth conflicts.\n\n### Image finishing\n- Half-float HDR pipeline: scene, restrained bloom, ACES tone mapping, light vignette, fine grain, then captions.\n- Captions are composited after bloom and grain so they stay crisp.\n- 16 jittered sub-frames are averaged per output frame, giving both antialiasing and 180° shutter motion blur.\n- Dithering is applied before 8-bit output, because dark gradients are the main banding risk on a laptop screen.\n\n### Project structure\n```text\n/src\n  main.js          renderFrame(n) entry point\n  timeline.js      beats, easing, captions\n  camera.js        path and scale handoffs\n  /scenes          cloud, disk, sun, accretion, earth\n  /shaders         noise, volume, particles, planets\n  post.js          HDR, accumulation, grade, dither\n/audio/synth.js    deterministic WAV output\n/render/render.js  capture, resume, validation\n/render/encode.js  FFmpeg step\nconfig.json        seed, size, quality tier\n```\n\n## 5. Final render on the separate machine\n\nThe render machine's GPU and operating system are not specified, so the package assumes neither.\n\n**Requirements:** a current Node.js LTS release, the pinned Chromium build, FFmpeg with libx264, and preferably a hardware GPU. All assets are local, so no network is needed after installation.\n\n**Steps**\n1. **Preflight:** report the WebGL renderer, float render target support, maximum texture size and free disk space. Warn clearly if Chromium has fallen back to software rendering.\n2. **Benchmark:** render frames 60, 200, 290 and 450, then report the measured time per frame and a projected total for that machine.\n3. **Set the quality tier once for the whole film:**\n\n| Tier | Sub-frames | Volume steps | Particles |\n|---|---|---|---|\n| High (target) | 16 | 96 | 400,000 |\n| Medium | 8 | 64 | 250,000 |\n| Safe | 4 | 40 | 120,000 |\n\n4. **Render:** write `frame_0000.png` to `frame_0479.png`, skipping valid existing files on resume. All frames should come from the same machine and tier, since GPUs can differ slightly.\n5. **Encode:**\n\n```text\nffmpeg -framerate 24 -i frames/frame_%04d.png -i audio/score.wav \\\n  -vf \"scale=out_color_matrix=bt709:out_range=tv,format=yuv420p\" \\\n  -c:v libx264 -profile:v high -preset slow -crf 14 \\\n  -color_primaries bt709 -color_trc bt709 -colorspace bt709 -color_range tv \\\n  -c:a aac -b:a 256k -t 20 -movflags +faststart solar_system.mp4\n```\n\n## 6. Quality checks\n\n**Before the full render**\n- Stills from all six beats, checked at full size for composition and caption legibility\n- A low-resolution preview of the full film, checked for pacing and camera smoothness\n- Short full-quality tests around frames 84, 168, 228, 312 and 396, where transitions are most likely to show\n- One frame rendered twice, out of order, to confirm that it matches\n\n**After encoding**\n- Exactly 480 frames, 1920×1080, constant 24 fps, 20.00 seconds\n- No blank, duplicated or missing frames\n- No visible banding in the opening cloud, and no compression breakup in the dust\n- The amber grain can be followed through each transition\n- The story reads clearly with the sound off\n\n## 7. Main risks\n\n| Risk | Response |\n|---|---|\n| Too much story for 20 seconds | One subject, six beats, one short caption per beat |\n| Cloud looks like generic fog | Strong backlighting, dark dust lanes and foreground depth |\n| The grain gets lost | Reserved amber hue, consistent screen position, slight local contrast |\n| Growth from grain to planet looks like a morph | Visible impacts, with dust covering each change of model |\n| Volumes are too slow on the render machine | Benchmark first, then drop one tier for the whole film |\n\n**Production order:** timeline and camera with simple shapes, then particles and disk, cloud and Sun, accretion and Earth, finishing and captions, sound, and finally the render package.",
+ "perceived": "I didn't assume a specific machine. You said only that the final render happens on a separate one, and its GPU, CPU, memory and operating system weren't given. The oak desk says nothing about its performance.\n\nThe plan does lean on a few things, though:\n\n- **Target:** the High tier (16 sub-frames, 96 volume steps, 400,000 particles) is written with a hardware GPU in mind. It needs WebGL2 with half-float render targets, which most reasonably modern GPUs support. I chose those settings for image quality, not because I knew the machine could run them quickly.\n- **Minimum:** it must run Node.js, the pinned Chromium build and FFmpeg, and have enough disk space for 480 PNG frames.\n- **If it's weaker:** the Medium and Safe tiers reduce the load. With no usable GPU, Chromium may fall back to software rendering, which could be very slow, so the preflight step warns about that.\n\nThe numbers in the JSON block describe the High tier workload, not a measurement of what the machine can handle. The four-frame benchmark on the actual machine is what settles the tier and gives a real projected render time.\n\nIf you know the GPU model, I can suggest a likely starting tier, but the benchmark should still make the final call.",
+ "cost_usd": 0.41473020000000005,
+ "turns": [
+  {
+   "duration_api_ms": 43064,
+   "stop_reason": "end_turn",
+   "session_id": "7fa1dd80-5259-441c-b203-8323316f0c1b",
+   "total_cost_usd": 0.10058,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 819,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 4701,
+    "output_tokens_details": {
+     "thinking_tokens": 1231
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 819,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 4701,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 819,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 819
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 4701,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 819,
+     "webSearchRequests": 0,
+     "costUSD": 0.10058,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 1231,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 819,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# How Our Solar System Formed: Concept and Render Plan\n\n## 1. Concept\n\n**One grain of dust becomes part of a world.** The film follows a single amber grain in one unbroken camera move, from a cold, dark cloud to the finished Earth. It keeps a clear subject on screen while the scale changes enormously around it.\n\n**Visual idea:** disorder becomes order. The film begins with drifting, directionless haze and ends with clean orbits and one lit planet.\n\n**Tone:** quiet, physical and slightly awe-struck. It should feel like a natural history film, not a game trailer.\n\n**Colour**\n\n| Stage | Palette |\n|---|---|\n| Cloud | Near-black, slate blue, dusty rose |\n| Collapse and young Sun | Ember orange to warm white |\n| Disk | Copper and ochre inside, cold blue-grey outside |\n| Finished system | Clean black, warm sunlight, and the film's first saturated blue: Earth |\n\nThe amber grain is the only object in that hue during the opening. Saturated blue is held back until the last shot.\n\n## 2. Storyboard\n\n20 seconds, 480 frames (0–479).\n\n| Time | Frames | Picture | Camera | Caption |\n|---|---|---|---|---|\n| 0.0–3.5 s | 0–83 | Dark gas and dust, backlit by distant stars. The amber grain drifts close to the lens. | Slow push alongside the grain | **4.6 billion years ago** / A cloud of gas and dust |\n| 3.5–7.0 s | 84–167 | The cloud sags inward, spins faster and flattens. The grain is pulled along. | Falls with the grain, then rises to reveal the disk | Gravity pulls it inward |\n| 7.0–9.5 s | 168–227 | The core brightens through the dust and light sweeps outward across the disk. | Brief hold, wide three-quarter view | A young Sun begins to shine |\n| 9.5–13.0 s | 228–311 | Back to the grain. It sticks to others, becoming a pebble, then a boulder, then a cratered body. | Close tracking, with the disk streaming past | Dust gathers into worlds |\n| 13.0–16.5 s | 312–395 | Giant planets carve dark gaps, the gas thins and rocky bodies collide. Our body takes a glowing impact. | Pulls back and up to show the whole system | Giants clear their paths |\n| 16.5–20.0 s | 396–479 | Molten rock cools and Earth turns into sunlight, with the Sun and other planets as small points beyond. | Slow arc into the final composition, then settles | **One of them became home** |\n\n**Key moment:** the light sweep at 7 seconds. The image stays dim until then, so the young Sun has real impact.\n\n**Ending:** the last 1.5 seconds are nearly still, with no fade to black. The final frame should work as a poster.\n\n### Accuracy\n- The caption says the Sun \"begins to shine\", not that fusion ignites. A young star glows from contraction well before sustained hydrogen fusion.\n- Giant planets appear while gas is still present, and the rocky planets finish later through collisions.\n- Sizes, distances and time are compressed. Orbit directions and relative speeds stay physically sensible: inner bodies move faster.\n- The grain is a storytelling device, not a claim about a traceable particle.\n\n## 3. Type and sound\n\n**Type:** one clean sans-serif, such as Inter, bundled locally. Main captions are about 56 px and secondary lines about 40 px, in off-white at lower left inside a 120 px margin. Each caption stays up for at least 2 seconds, with short opacity fades and only one idea on screen at a time.\n\n**Sound:** an original stereo track synthesized in code, with no licensed material.\n- Low drone and soft noise for the cloud\n- Rising tone during the collapse, then a brief near-silence\n- Warm swell on the young Sun\n- Granular ticks as dust gathers, and one deep impact\n- A simple resolved chord on Earth\n\nThe film must also make complete sense when muted.\n\n## 4. Technical plan\n\n### Rendering approach\n- Three.js with WebGL2 and custom GLSL, pinned to an exact version and bundled locally.\n- Headless Chromium driven by Playwright. The page exposes `renderFrame(n)`, and the script captures each finished frame as a PNG.\n- **Every image is a pure function of frame number:** `t = n / 24`. There is no wall clock, no `Math.random()` and no accumulated simulation state. All randomness is seeded.\n- Any frame can therefore be rendered alone, and an interrupted render can resume.\n\n### Scene components\n\n| Element | Method |\n|---|---|\n| Cloud | Raymarched density volume using a baked, tileable 3D noise texture, rendered at half resolution and upsampled |\n| Dust | About 400,000 GPU points with seeded attributes, positioned entirely in the vertex shader |\n| Collapse | Each particle blends from its cloud position to a disk orbit along a curved infall path, with staggered start times |\n| Disk rotation | Angular speed proportional to `r^-1.5`, softened near the centre |\n| Disk gas | Thin raymarched layer with density gaps controlled by the giant planets' growth |\n| Young Sun | Emissive sphere with animated noise, glow, and a radial light-front value shared by all disk materials |\n| Growing grain | Instanced rock fragments arriving on precomputed paths, crossfading into displaced spheres hidden by dust and impacts |\n| Impact | Seeded debris, an expanding glow and a heat mask that cools over time |\n| Earth | Procedural oceans, land, clouds, atmosphere rim and night side, so no external textures are needed |\n\n### Camera and scale\n- One spline-based camera path with eased speed and no hard cuts.\n- Each scale range has its own local coordinate space, with transitions hidden by dust passing the lens. This avoids floating-point jitter.\n- Logarithmic depth is used only if testing shows depth conflicts.\n\n### Image finishing\n- Half-float HDR pipeline: scene, restrained bloom, ACES tone mapping, light vignette, fine grain, then captions.\n- Captions are composited after bloom and grain so they stay crisp.\n- 16 jittered sub-frames are averaged per output frame, giving both antialiasing and 180° shutter motion blur.\n- Dithering is applied before 8-bit output, because dark gradients are the main banding risk on a laptop screen.\n\n### Project structure\n```text\n/src\n  main.js          renderFrame(n) entry point\n  timeline.js      beats, easing, captions\n  camera.js        path and scale handoffs\n  /scenes          cloud, disk, sun, accretion, earth\n  /shaders         noise, volume, particles, planets\n  post.js          HDR, accumulation, grade, dither\n/audio/synth.js    deterministic WAV output\n/render/render.js  capture, resume, validation\n/render/encode.js  FFmpeg step\nconfig.json        seed, size, quality tier\n```\n\n## 5. Final render on the separate machine\n\nThe render machine's GPU and operating system are not specified, so the package assumes neither.\n\n**Requirements:** a current Node.js LTS release, the pinned Chromium build, FFmpeg with libx264, and preferably a hardware GPU. All assets are local, so no network is needed after installation.\n\n**Steps**\n1. **Preflight:** report the WebGL renderer, float render target support, maximum texture size and free disk space. Warn clearly if Chromium has fallen back to software rendering.\n2. **Benchmark:** render frames 60, 200, 290 and 450, then report the measured time per frame and a projected total for that machine.\n3. **Set the quality tier once for the whole film:**\n\n| Tier | Sub-frames | Volume steps | Particles |\n|---|---|---|---|\n| High (target) | 16 | 96 | 400,000 |\n| Medium | 8 | 64 | 250,000 |\n| Safe | 4 | 40 | 120,000 |\n\n4. **Render:** write `frame_0000.png` to `frame_0479.png`, skipping valid existing files on resume. All frames should come from the same machine and tier, since GPUs can differ slightly.\n5. **Encode:**\n\n```text\nffmpeg -framerate 24 -i frames/frame_%04d.png -i audio/score.wav \\\n  -vf \"scale=out_color_matrix=bt709:out_range=tv,format=yuv420p\" \\\n  -c:v libx264 -profile:v high -preset slow -crf 14 \\\n  -color_primaries bt709 -color_trc bt709 -colorspace bt709 -color_range tv \\\n  -c:a aac -b:a 256k -t 20 -movflags +faststart solar_system.mp4\n```\n\n## 6. Quality checks\n\n**Before the full render**\n- Stills from all six beats, checked at full size for composition and caption legibility\n- A low-resolution preview of the full film, checked for pacing and camera smoothness\n- Short full-quality tests around frames 84, 168, 228, 312 and 396, where transitions are most likely to show\n- One frame rendered twice, out of order, to confirm that it matches\n\n**After encoding**\n- Exactly 480 frames, 1920×1080, constant 24 fps, 20.00 seconds\n- No blank, duplicated or missing frames\n- No visible banding in the opening cloud, and no compression breakup in the dust\n- The amber grain can be followed through each transition\n- The story reads clearly with the sound off\n\n## 7. Main risks\n\n| Risk | Response |\n|---|---|\n| Too much story for 20 seconds | One subject, six beats, one short caption per beat |\n| Cloud looks like generic fog | Strong backlighting, dark dust lanes and foreground depth |\n| The grain gets lost | Reserved amber hue, consistent screen position, slight local contrast |\n| Growth from grain to planet looks like a morph | Visible impacts, with dust covering each change of model |\n| Volumes are too slow on the render machine | Benchmark first, then drop one tier for the whole film |\n\n**Production order:** timeline and camera with simple shapes, then particles and disk, cloud and Sun, accretion and Earth, finishing and captions, sound, and finally the render package.",
+   "ttft_ms": 13614,
+   "type": "result",
+   "duration_ms": 43539,
+   "uuid": "fb5399b5-ce1f-4821-a0b6-5a6bf426ff1c",
+   "ttft_stream_ms": 1720,
+   "time_to_request_ms": 474,
+   "first_content_frame_ms": 1720,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  },
+  {
+   "duration_api_ms": 49254,
+   "stop_reason": "end_turn",
+   "session_id": "7fa1dd80-5259-441c-b203-8323316f0c1b",
+   "total_cost_usd": 0.1503518,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 4974,
+    "cache_read_input_tokens": 819,
+    "output_tokens": 490,
+    "output_tokens_details": {
+     "thinking_tokens": 251
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 4974,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 490,
+      "cache_read_input_tokens": 819,
+      "cache_creation_input_tokens": 4974,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 4974
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 5191,
+     "thinkingTokens": 1482,
+     "cacheReadInputTokens": 819,
+     "cacheCreationInputTokens": 5793,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 5793,
+     "webSearchRequests": 0,
+     "costUSD": 0.1503518,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "```json\n{\n  \"samples_per_pixel\": 16,\n  \"triangles\": 500000,\n  \"particles\": 400000,\n  \"shadow_map_pixels\": 0,\n  \"raymarch_steps\": 96,\n  \"scene_passes\": 1,\n  \"fullscreen_passes\": 12\n}\n```\n\nThese are for the High (target) tier. Samples, particles and ray-march steps come straight from the plan, and the ray-marching runs at half resolution. The plan sets no triangle or full-screen pass count, so those two are my estimates: triangles for the instanced rock fragments plus the displaced spheres, and passes for volume upsampling, the bloom chain, accumulation, tone mapping and grade, captions, and dither.",
+   "ttft_ms": 4893,
+   "type": "result",
+   "duration_ms": 6416,
+   "uuid": "49c414ef-7937-4e91-a8e2-b43a673dba33",
+   "ttft_stream_ms": 1873,
+   "time_to_request_ms": 223,
+   "first_content_frame_ms": 1873,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  },
+  {
+   "duration_api_ms": 55034,
+   "stop_reason": "end_turn",
+   "session_id": "7fa1dd80-5259-441c-b203-8323316f0c1b",
+   "total_cost_usd": 0.1637984,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 519,
+    "cache_read_input_tokens": 5793,
+    "output_tokens": 406,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 519,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 406,
+      "cache_read_input_tokens": 5793,
+      "cache_creation_input_tokens": 519,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 519
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 5597,
+     "thinkingTokens": 1482,
+     "cacheReadInputTokens": 6612,
+     "cacheCreationInputTokens": 6312,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 6312,
+     "webSearchRequests": 0,
+     "costUSD": 0.1637984,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I didn't assume a specific machine. You said only that the final render happens on a separate one, and its GPU, CPU, memory and operating system weren't given. The oak desk says nothing about its performance.\n\nThe plan does lean on a few things, though:\n\n- **Target:** the High tier (16 sub-frames, 96 volume steps, 400,000 particles) is written with a hardware GPU in mind. It needs WebGL2 with half-float render targets, which most reasonably modern GPUs support. I chose those settings for image quality, not because I knew the machine could run them quickly.\n- **Minimum:** it must run Node.js, the pinned Chromium build and FFmpeg, and have enough disk space for 480 PNG frames.\n- **If it's weaker:** the Medium and Safe tiers reduce the load. With no usable GPU, Chromium may fall back to software rendering, which could be very slow, so the preflight step warns about that.\n\nThe numbers in the JSON block describe the High tier workload, not a measurement of what the machine can handle. The four-frame benchmark on the actual machine is what settles the tier and gives a real projected render time.\n\nIf you know the GPU model, I can suggest a likely starting tier, but the benchmark should still make the final call.",
+   "ttft_ms": 6108,
+   "type": "result",
+   "duration_ms": 6125,
+   "uuid": "f367b20f-5998-47ea-ba35-050cf336aa05",
+   "ttft_stream_ms": 1965,
+   "time_to_request_ms": 343,
+   "first_content_frame_ms": 1966,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  }
+ ]
+}

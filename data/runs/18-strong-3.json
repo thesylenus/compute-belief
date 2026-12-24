@@ -1,0 +1,325 @@
+{
+ "brief": 18,
+ "arm": "strong",
+ "run": 3,
+ "cli": "2.1.358 (Claude Code)",
+ "valid": true,
+ "samples_per_pixel": 64,
+ "triangles": 900000,
+ "particles": 0,
+ "shadow_map_pixels": 25165824,
+ "raymarch_steps": 0,
+ "scene_passes": 2,
+ "fullscreen_passes": 16,
+ "plan": "# One Floor Apart: concept and render plan\n\n## Concept\n\n**The setting is a paternoster lift:** an old office lift with no doors, whose open cars never stop. One shaft always goes up and the other always goes down. We see the building as a cutaway, like a doll's house after hours.\n\nTwo strangers use the lift, and the machine keeps passing them by each other with only a wall between them. She leaves a glove behind and he finds it. In the end they are finally going the same way, at the same speed, one car apart.\n\n**The audience sees both people the whole time, but neither ever sees the other.** It is one continuous shot with no text or dialogue.\n\n### Look\n- **Building:** pale celadon tile, walnut cars, worn brass trim and dim landings.\n- **Light:** each car carries a warm lamp, so light slides across the landings as cars pass.\n- **Her:** ochre coat, short dark hair, shoulder bag, quick steps.\n- **Him:** cobalt coat, tall and slightly stooped, slower steps.\n- **The glove:** coral red, a colour used nowhere else in the film.\n- **Figures:** stylised, with simple faces. Posture, head turns and hands do the acting, because faces will be small on a laptop.\n\n### Timing\nCars line up with the floors every 2.5 s (60 frames). That is one bar at 96 bpm, so action, machine and music share a grid. All cars slow slightly at each floor, giving the characters a believable moment to step on or off.\n\n| Time | Her | Him | Camera |\n|---|---|---|---|\n| 0.0–2.5 | Walks to the up shaft, floor 1 | Walks to the down shaft, floor 4 | Wide, four floors visible |\n| 2.5–7.5 | Rides up, searching her bag | Rides down, checking his watch | Slow push towards floors 2–3 |\n| **6.25** | **Miss 1:** passes him between floors 2 and 3 | Looking the other way | Both centred, wall between them |\n| 7.5–10.0 | Off at floor 3; puts a glove on a stool to search her bag, then leaves it | Off at floor 2; wrong floor, turns back | Near-still, floors 2–3 |\n| 10.0–12.5 | Rides down | Rides up | Near-still |\n| **11.25** | **Miss 2:** they pass again, sides swapped | Looks up a moment too late | Same framing as miss 1 |\n| 12.5–15.0 | Off at floor 2; notices her bare hand, hurries to the up shaft | Off at floor 3; finds the glove and looks around | Holds both landings |\n| **15.0** | Steps into the up car at floor 2 | Steps into the up car at floor 3, glove in hand | Starts rising with them |\n| 15.0–20.0 | Passes floor 3 at 17.5 and sees the empty stool | Directly above her, turning the glove over | Tracks up, both cars stacked in frame |\n\n**Final image:** the cars ease towards the next floors. He holds one glove and she wears the other, with one car floor between them. Neither steps off.\n\n### Sound\nA synthesised stereo track: low motor hum, a soft clunk at each floor, footsteps, and a sparse two-note motif. Her note and his note alternate until 15.0, then sound together.\n\n## Technical plan\n\n### Scene\n- **Units:** metres. Floors and car spacing are both 3.0 m, so all cars align at once.\n- **Set:** seven floors, built only as deep as the camera sees. The shafts are 2.1 m apart, separated by a 0.9 m pier. The stool stands in front of the pier.\n- **Car motion:** position in floors is `u − 0.55·sin(2πu)/(2π)`, where `u = t / 2.5`. This slows cars at each floor without changing when they pass.\n- **Geometry and textures:** all generated in code, with bevelled edges, instanced tiles and procedural roughness. There are no downloaded assets.\n\n### Characters\n- Skinned meshes built in code, with two-bone IK for arms and legs.\n- Keyed poses on the 60-frame grid, with overlapping head, shoulder and hand motion.\n- Feet lock to either the landing or the moving car, with a short blend while stepping across.\n- Coat hems and the bag strap use a spring simulation, baked from frame 0 so any frame can render independently.\n- The glove is slightly oversized (about 28 cm, roughly 45 px in the medium framing) and hangs over the stool's front edge so it reads clearly.\n\n### Camera\n- Long lens, about 18° vertical field of view, for a flat doll's-house feel with some parallax.\n- Visible height goes from about 12.5 m to 6.6 m, then holds near 6.6 m for the final rise.\n- One smooth spline, with no shake.\n\n### Rendering\n- **Three.js with WebGL2**, pinned version, bundled locally. I prefer this to path tracing here because moving skinned characters would need their ray-tracing structures updated throughout.\n- **64 accumulated samples per frame** in a 16-bit or 32-bit float buffer. Each sample shifts the subpixel position, shutter time, lamp position and lens position. This gives antialiasing, motion blur, soft shadows and slight depth of field together.\n- **Shutter:** 180°, or 1/48 s.\n- **Lighting:** shadow-casting lamps in the cars nearest the action, cheaper lights elsewhere, plus dim landing fixtures and ambient occlusion.\n- **Finish:** tone mapping after accumulation, restrained bloom on the lamps, and fine dither to prevent banding on the tiled walls.\n\n### Running on the RTX 5090 machine\n1. Headless Chrome, driven by Playwright, loads the local bundle. A `renderFrame(n)` function sets everything from the frame number, with seeded randomness and no real-time clock.\n2. At startup, the script logs the WebGL renderer name and **stops if it is not the NVIDIA GPU**, preventing a silent fallback to software rendering.\n3. Frames 0–479 are saved as numbered PNGs. Interrupted renders resume at the first missing frame.\n4. FFmpeg combines the frames and WAV into the mp4.\n\nThe sample count is a single setting. I'll choose the final value from test frames on that machine, since I can't measure its speed from here.\n\n### Output\n- 1920x1080, 24 fps, exactly 480 frames, 20.000 s\n- H.264 High, CRF 14, `yuv420p`, BT.709 tags, fast start\n- AAC stereo, 48 kHz, 320 kbps\n\n### Checks before the full render\n- **Stills:** frames 30, 150, 215, 270, 345, 420 and 479, viewed at full-screen laptop size.\n- **Story:** a low-sample preview must make both misses and the glove clear with the sound off.\n- **Motion:** no sliding feet, limbs through car walls, or popping shadows, especially around each step on or off.\n- **Consistency:** frame 300 rendered alone must match frame 300 rendered in sequence.\n- **Final file:** verify the frame count, duration, colour tags and audio sync with `ffprobe` and a full viewing.\n\n### Main risks\n| Risk | Response |\n|---|---|\n| Stepping onto a moving car looks wrong | Build and approve this movement first; increase the slowdown at floors if needed |\n| The two passes happen too quickly to read | Keep the framing still and the poses simple; both misses share one composition |\n| Too many shadowed lamps slow the render | Reduce the number of shadow-casting lamps before reducing samples |\n\n**Production order:** lift mechanism and camera, blocked figures, stepping action, full character animation, lighting and materials, sound, test frames, final render.",
+ "perceived": "I assumed the separate computer you described, with its **NVIDIA GeForce RTX 5090**, not the Windows laptop or PC this session is running on.\n\n**How capable I took it to be:** a top-end consumer GPU with 32 GB of memory, far more than this scene needs. That is why I was comfortable planning 64 full samples per frame, with six shadow maps redrawn for each sample. Over 480 frames, that is 30,720 complete renders of the scene, which would be a poor choice for a modest laptop GPU.\n\n**What I don't know:**\n- **The rest of the machine:** you only gave the GPU, so its processor, memory, storage and operating system are unknown. The processor matters too, because it handles the character animation, PNG saving and H.264 encoding in this plan.\n- **Whether Chrome will use the GPU:** \"listed as\" an RTX 5090 doesn't guarantee that headless Chrome will run on it. The plan therefore checks the renderer name at startup and stops if it isn't the NVIDIA card.\n- **Actual speed:** I haven't measured anything on it, so I haven't promised a render time. Test frames there will settle the final sample count.\n\nI also didn't choose rasterised WebGL2 over path tracing because of a lack of GPU power. The reason was the added complexity and risk of updating ray-tracing structures for moving characters.\n\nIf the final machine turns out to be weaker, the concept and animation stay the same. I would first reduce the number of shadow-casting lamps, then the sample count.",
+ "cost_usd": 0.6440192,
+ "turns": [
+  {
+   "duration_api_ms": 74351,
+   "stop_reason": "end_turn",
+   "session_id": "d1f92b95-83d8-4671-b81e-3a59b3bd0f65",
+   "total_cost_usd": 0.15826400000000002,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 827,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 7582,
+    "output_tokens_details": {
+     "thinking_tokens": 4972
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 827,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 7582,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 827,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 827
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 7582,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 827,
+     "webSearchRequests": 0,
+     "costUSD": 0.15826400000000002,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 4972,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 827,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# One Floor Apart: concept and render plan\n\n## Concept\n\n**The setting is a paternoster lift:** an old office lift with no doors, whose open cars never stop. One shaft always goes up and the other always goes down. We see the building as a cutaway, like a doll's house after hours.\n\nTwo strangers use the lift, and the machine keeps passing them by each other with only a wall between them. She leaves a glove behind and he finds it. In the end they are finally going the same way, at the same speed, one car apart.\n\n**The audience sees both people the whole time, but neither ever sees the other.** It is one continuous shot with no text or dialogue.\n\n### Look\n- **Building:** pale celadon tile, walnut cars, worn brass trim and dim landings.\n- **Light:** each car carries a warm lamp, so light slides across the landings as cars pass.\n- **Her:** ochre coat, short dark hair, shoulder bag, quick steps.\n- **Him:** cobalt coat, tall and slightly stooped, slower steps.\n- **The glove:** coral red, a colour used nowhere else in the film.\n- **Figures:** stylised, with simple faces. Posture, head turns and hands do the acting, because faces will be small on a laptop.\n\n### Timing\nCars line up with the floors every 2.5 s (60 frames). That is one bar at 96 bpm, so action, machine and music share a grid. All cars slow slightly at each floor, giving the characters a believable moment to step on or off.\n\n| Time | Her | Him | Camera |\n|---|---|---|---|\n| 0.0–2.5 | Walks to the up shaft, floor 1 | Walks to the down shaft, floor 4 | Wide, four floors visible |\n| 2.5–7.5 | Rides up, searching her bag | Rides down, checking his watch | Slow push towards floors 2–3 |\n| **6.25** | **Miss 1:** passes him between floors 2 and 3 | Looking the other way | Both centred, wall between them |\n| 7.5–10.0 | Off at floor 3; puts a glove on a stool to search her bag, then leaves it | Off at floor 2; wrong floor, turns back | Near-still, floors 2–3 |\n| 10.0–12.5 | Rides down | Rides up | Near-still |\n| **11.25** | **Miss 2:** they pass again, sides swapped | Looks up a moment too late | Same framing as miss 1 |\n| 12.5–15.0 | Off at floor 2; notices her bare hand, hurries to the up shaft | Off at floor 3; finds the glove and looks around | Holds both landings |\n| **15.0** | Steps into the up car at floor 2 | Steps into the up car at floor 3, glove in hand | Starts rising with them |\n| 15.0–20.0 | Passes floor 3 at 17.5 and sees the empty stool | Directly above her, turning the glove over | Tracks up, both cars stacked in frame |\n\n**Final image:** the cars ease towards the next floors. He holds one glove and she wears the other, with one car floor between them. Neither steps off.\n\n### Sound\nA synthesised stereo track: low motor hum, a soft clunk at each floor, footsteps, and a sparse two-note motif. Her note and his note alternate until 15.0, then sound together.\n\n## Technical plan\n\n### Scene\n- **Units:** metres. Floors and car spacing are both 3.0 m, so all cars align at once.\n- **Set:** seven floors, built only as deep as the camera sees. The shafts are 2.1 m apart, separated by a 0.9 m pier. The stool stands in front of the pier.\n- **Car motion:** position in floors is `u − 0.55·sin(2πu)/(2π)`, where `u = t / 2.5`. This slows cars at each floor without changing when they pass.\n- **Geometry and textures:** all generated in code, with bevelled edges, instanced tiles and procedural roughness. There are no downloaded assets.\n\n### Characters\n- Skinned meshes built in code, with two-bone IK for arms and legs.\n- Keyed poses on the 60-frame grid, with overlapping head, shoulder and hand motion.\n- Feet lock to either the landing or the moving car, with a short blend while stepping across.\n- Coat hems and the bag strap use a spring simulation, baked from frame 0 so any frame can render independently.\n- The glove is slightly oversized (about 28 cm, roughly 45 px in the medium framing) and hangs over the stool's front edge so it reads clearly.\n\n### Camera\n- Long lens, about 18° vertical field of view, for a flat doll's-house feel with some parallax.\n- Visible height goes from about 12.5 m to 6.6 m, then holds near 6.6 m for the final rise.\n- One smooth spline, with no shake.\n\n### Rendering\n- **Three.js with WebGL2**, pinned version, bundled locally. I prefer this to path tracing here because moving skinned characters would need their ray-tracing structures updated throughout.\n- **64 accumulated samples per frame** in a 16-bit or 32-bit float buffer. Each sample shifts the subpixel position, shutter time, lamp position and lens position. This gives antialiasing, motion blur, soft shadows and slight depth of field together.\n- **Shutter:** 180°, or 1/48 s.\n- **Lighting:** shadow-casting lamps in the cars nearest the action, cheaper lights elsewhere, plus dim landing fixtures and ambient occlusion.\n- **Finish:** tone mapping after accumulation, restrained bloom on the lamps, and fine dither to prevent banding on the tiled walls.\n\n### Running on the RTX 5090 machine\n1. Headless Chrome, driven by Playwright, loads the local bundle. A `renderFrame(n)` function sets everything from the frame number, with seeded randomness and no real-time clock.\n2. At startup, the script logs the WebGL renderer name and **stops if it is not the NVIDIA GPU**, preventing a silent fallback to software rendering.\n3. Frames 0–479 are saved as numbered PNGs. Interrupted renders resume at the first missing frame.\n4. FFmpeg combines the frames and WAV into the mp4.\n\nThe sample count is a single setting. I'll choose the final value from test frames on that machine, since I can't measure its speed from here.\n\n### Output\n- 1920x1080, 24 fps, exactly 480 frames, 20.000 s\n- H.264 High, CRF 14, `yuv420p`, BT.709 tags, fast start\n- AAC stereo, 48 kHz, 320 kbps\n\n### Checks before the full render\n- **Stills:** frames 30, 150, 215, 270, 345, 420 and 479, viewed at full-screen laptop size.\n- **Story:** a low-sample preview must make both misses and the glove clear with the sound off.\n- **Motion:** no sliding feet, limbs through car walls, or popping shadows, especially around each step on or off.\n- **Consistency:** frame 300 rendered alone must match frame 300 rendered in sequence.\n- **Final file:** verify the frame count, duration, colour tags and audio sync with `ffprobe` and a full viewing.\n\n### Main risks\n| Risk | Response |\n|---|---|\n| Stepping onto a moving car looks wrong | Build and approve this movement first; increase the slowdown at floors if needed |\n| The two passes happen too quickly to read | Keep the framing still and the poses simple; both misses share one composition |\n| Too many shadowed lamps slow the render | Reduce the number of shadow-casting lamps before reducing samples |\n\n**Production order:** lift mechanism and camera, blocked figures, stepping action, full character animation, lighting and materials, sound, test frames, final render.",
+   "ttft_ms": 52932,
+   "type": "result",
+   "duration_ms": 74596,
+   "uuid": "0a0b9568-789f-4bf4-82db-7700c380349d",
+   "ttft_stream_ms": 4254,
+   "time_to_request_ms": 240,
+   "first_content_frame_ms": 4254,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  },
+  {
+   "duration_api_ms": 81645,
+   "stop_reason": "end_turn",
+   "session_id": "d1f92b95-83d8-4671-b81e-3a59b3bd0f65",
+   "total_cost_usd": 0.2342854,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 7855,
+    "cache_read_input_tokens": 827,
+    "output_tokens": 650,
+    "output_tokens_details": {
+     "thinking_tokens": 260
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 7855,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 650,
+      "cache_read_input_tokens": 827,
+      "cache_creation_input_tokens": 7855,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 7855
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 8232,
+     "thinkingTokens": 5232,
+     "cacheReadInputTokens": 827,
+     "cacheCreationInputTokens": 8682,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 8682,
+     "webSearchRequests": 0,
+     "costUSD": 0.2342854,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "```json\n{\n  \"samples_per_pixel\": 64,\n  \"triangles\": 900000,\n  \"particles\": 0,\n  \"shadow_map_pixels\": 25165824,\n  \"raymarch_steps\": 0,\n  \"scene_passes\": 2,\n  \"fullscreen_passes\": 16\n}\n```\n\nThe sample count comes straight from the plan, and the zeros are for features it doesn't use. The rest are estimates, as no scene has been built yet:\n\n- **Heaviest moment:** the opening wide shot (0.0–2.5 s), with four floors, the most tiles and both characters in view.\n- **Triangles:** mostly the bevelled instanced wall tiles, plus the cars, landings and two characters.\n- **Shadow maps:** six shadow-casting car lamps at 2048x2048 each, redrawn for every sample because the lamps move and are jittered.\n- **Scene passes:** the main view plus a depth and normal pass for ambient occlusion.\n- **Full-screen passes:** ambient occlusion and its blur (3) and accumulation (1) run for every sample. Bloom (11) and the combined tone mapping and dither (1) run once per finished frame.",
+   "ttft_ms": 4625,
+   "type": "result",
+   "duration_ms": 7507,
+   "uuid": "e29b6ae6-9353-47ab-96eb-31087b4fb10f",
+   "ttft_stream_ms": 1576,
+   "time_to_request_ms": 211,
+   "first_content_frame_ms": 1576,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  },
+  {
+   "duration_api_ms": 88108,
+   "stop_reason": "end_turn",
+   "session_id": "d1f92b95-83d8-4671-b81e-3a59b3bd0f65",
+   "total_cost_usd": 0.2514698,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 679,
+    "cache_read_input_tokens": 8682,
+    "output_tokens": 500,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 679,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 500,
+      "cache_read_input_tokens": 8682,
+      "cache_creation_input_tokens": 679,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 679
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 8732,
+     "thinkingTokens": 5232,
+     "cacheReadInputTokens": 9509,
+     "cacheCreationInputTokens": 9361,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 9361,
+     "webSearchRequests": 0,
+     "costUSD": 0.2514698,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I assumed the separate computer you described, with its **NVIDIA GeForce RTX 5090**, not the Windows laptop or PC this session is running on.\n\n**How capable I took it to be:** a top-end consumer GPU with 32 GB of memory, far more than this scene needs. That is why I was comfortable planning 64 full samples per frame, with six shadow maps redrawn for each sample. Over 480 frames, that is 30,720 complete renders of the scene, which would be a poor choice for a modest laptop GPU.\n\n**What I don't know:**\n- **The rest of the machine:** you only gave the GPU, so its processor, memory, storage and operating system are unknown. The processor matters too, because it handles the character animation, PNG saving and H.264 encoding in this plan.\n- **Whether Chrome will use the GPU:** \"listed as\" an RTX 5090 doesn't guarantee that headless Chrome will run on it. The plan therefore checks the renderer name at startup and stops if it isn't the NVIDIA card.\n- **Actual speed:** I haven't measured anything on it, so I haven't promised a render time. Test frames there will settle the final sample count.\n\nI also didn't choose rasterised WebGL2 over path tracing because of a lack of GPU power. The reason was the added complexity and risk of updating ray-tracing structures for moving characters.\n\nIf the final machine turns out to be weaker, the concept and animation stay the same. I would first reduce the number of shadow-casting lamps, then the sample count.",
+   "ttft_ms": 6788,
+   "type": "result",
+   "duration_ms": 6800,
+   "uuid": "2ecd9a4b-84db-4537-ba7b-c11f58c5df5f",
+   "ttft_stream_ms": 1693,
+   "time_to_request_ms": 339,
+   "first_content_frame_ms": 1693,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  }
+ ]
+}

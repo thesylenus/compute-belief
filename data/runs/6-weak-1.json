@@ -1,0 +1,325 @@
+{
+ "brief": 6,
+ "arm": "weak",
+ "run": 1,
+ "cli": "2.1.358 (Claude Code)",
+ "valid": true,
+ "samples_per_pixel": 16,
+ "triangles": 24000,
+ "particles": 0,
+ "shadow_map_pixels": 0,
+ "raymarch_steps": 0,
+ "scene_passes": 1,
+ "fullscreen_passes": 17,
+ "plan": "# CALLOW: opening titles, concept and render plan\n\n## Concept\n\n**Every clue reads differently from another angle.** Each word is a row of solid letters carved so that it spells one word from the front and another from the side. The camera makes a quarter turn, and the same object contradicts itself:\n\n| Front | Side |\n|---|---|\n| WITNESS | SUSPECT |\n| ACCIDENT | HOMICIDE |\n| ALIBI | STORY |\n| **CALLOW** | **CALLOW** |\n\nThe last row is the payoff. Detective Callow is the only one who reads the same from both sides.\n\nAt rest, the words look like flat print. The first turn reveals that they were solid all along.\n\n\"Callow\" and all the credit names are placeholders I invented. They live in one config file.\n\n## Look\n\n- **Background:** flat evidence-marker yellow, `#F4C20D`, instead of the usual noir darkness.\n- **Front word:** near-black, `#14130F`.\n- **Side word:** oxblood, `#9E1B12`. Mid-turn, black and red planes share each letter, and then one colour takes over completely.\n- **CALLOW:** black on both sides, because it has nothing to hide.\n- **Typeface:** Archivo (open licence), ExtraBold for the words and Medium for the credits.\n- **Credits:** lower left, with 28 px roles and 44 px names. They are flat and still, and they cut in and out.\n- **Not used:** images, textures, lines, particles, glow, grain or vignette. There is only type on colour.\n\n## Timeline (480 frames)\n\n| Time | Frames | Action | Credit |\n|---|---|---|---|\n| 0.0–6.0 s | 0–143 | Eight frames of empty yellow, then **WITNESS** cuts in and holds. From f48 to f104 the camera makes one slow turn to **SUSPECT**, then holds. | Starring Ines Falkner |\n| 6.0–11.0 s | 144–263 | **ACCIDENT** holds. The camera stays still while the letters turn one by one from left to right (f182–232). The fourth letter, I, is shared by both words and never moves. **HOMICIDE** holds. | Tobias Rehn |\n| 11.0–15.0 s | 264–359 | Extreme close-up of one unreadable solid. The camera pulls back and turns until it resolves as **ALIBI** at f306. At f322 it snaps to **STORY** in 8 frames, then holds. | Directed by Marit Solberg |\n| 15.0–20.0 s | 360–479 | **CALLOW** holds. A full quarter turn (f392–436) shows its carved sides, and it still says **CALLOW**. It holds to the last frame with no fade. | Created by Daniel Achterberg (from f440) |\n\nThe turn changes each time: slow, then letter by letter, then a snap, then one that changes nothing. Shots join with hard cuts, and holds are completely still so the flat-print illusion survives.\n\n**Sound:** a sparse track synthesised in code, with a low sustained tone and a dry mechanical click each time a word locks into alignment. CALLOW's turn gets no click. The titles also work muted.\n\n## How the letters are built\n\n1. **Outlines:** `opentype.js` reads the local font file and converts the glyphs to Three.js shapes. All capitals are normalised to the same height, including round letters such as S, O and C.\n2. **Solids:** the front glyph is extruded along Z and the side glyph along X. `three-bvh-csg` keeps only their intersection. One extrusion is made fractionally taller to avoid coplanar-face errors.\n3. **Layout:** letters sit on a diagonal, with X positions from the front word's spacing and Z positions from the side word's. Both words are therefore properly spaced, and no letter blocks another. ACCIDENT is the exception: it stands in a straight row, and its spacing interpolates as the letters turn.\n4. **Camera:** orthographic, so the letters line up exactly. The diagonal row looks up to about 1.4 times wider mid-turn, so the zoom compensates to keep it in frame.\n5. **Colour:** unlit materials assigned by which glyph cut each surface. A slight directional shade appears mid-turn and returns to zero at alignment.\n\n## Final render on Intel UHD Graphics\n\nThe scene suits an integrated GPU: 26 small solids, with no shadow maps, lights, textures or post-processing chain.\n\n- **Renderer:** Three.js `WebGLRenderer` (WebGL 2), with pinned package versions and all files local.\n- **Frame-driven:** every value is a function of the frame number, with no real-time clock. A slow GPU lengthens the render but cannot drop frames or change the motion.\n- **Antialiasing and motion blur:** each 1920×1080 frame averages 16 passes with sub-pixel offsets, spread over a 180° shutter. They accumulate in linear light in a half-float buffer. This keeps the 8-frame snap smooth, and each GPU job stays small enough to avoid driver timeouts.\n- **Capture:** Playwright drives Chrome through ANGLE/D3D11 and saves numbered PNGs. An interrupted render resumes from the last complete frame.\n- **GPU check:** the script logs the active renderer and stops if Chrome has fallen back to software rendering.\n- **Encoding:** FFmpeg produces H.264 High, 1920×1080, constant 24 fps, `yuv420p`, CRF 12, BT.709 tags, AAC audio and `+faststart`.\n\nIf the render machine struggles, passes drop from 16 to 8 on still frames only. Moving frames keep all 16.\n\n## Checks before the full render\n\n1. **Legibility:** render each word's front and side silhouettes and compare them with the original glyphs.\n2. **Stills:** review frames 24, 76, 120, 207, 270, 314, 326, 345, 414 and 470 at full size for spacing, cropping and credit size.\n3. **Motion:** watch a low-resolution preview of all 20 seconds for turn timing and reading time.\n4. **Benchmark:** render ten moving frames on the Intel machine to confirm stability and measure the real speed.\n5. **Final file:** confirm 480 frames, 20.000 s, correct colours and synced clicks.\n\n## Production order\n\n1. Font conversion and letter solids\n2. Silhouette check\n3. Four shots and credits\n4. Stills and motion preview\n5. Sound\n6. Render package with a single start command\n7. Final render and file check",
+ "perceived": "I assumed the separate machine you described, the one with **Intel UHD Graphics**, not the computer we're working on now.\n\n**How capable I took it to be:** a low-power integrated GPU that shares system memory with the CPU. I expected it to handle a few tens of thousands of unlit triangles at 1080p comfortably, but to struggle with heavy shaders, large shadow maps, ray marching or long single GPU jobs. \"Intel UHD Graphics\" covers several generations with quite different speeds, so I planned for the weaker end.\n\n**How that shaped the plan:**\n- The scene is only flat-coloured letter solids, with no lights, shadow maps or effects.\n- The 16 samples per frame are drawn as separate small passes, so no single GPU job should run long enough to trigger a driver timeout.\n- Rendering is frame by frame, so a slow GPU means a longer render, not dropped frames.\n\n**What I assumed without confirmation:**\n- It runs Windows, because the plan uses Chrome through D3D11. On Linux or macOS, that graphics backend setting would need to change.\n- It can run Chrome, Node.js and FFmpeg.\n- It has enough memory and disk space for the render buffers and 480 PNG frames.\n\nI don't know the exact GPU model, CPU or memory, and I haven't measured anything on that machine. The ten-frame benchmark in the plan is there to check stability and real speed before the full render.",
+ "cost_usd": 0.764286,
+ "turns": [
+  {
+   "duration_api_ms": 86184,
+   "stop_reason": "end_turn",
+   "session_id": "c56a3d73-7318-48fe-8e06-50a3918b8ad6",
+   "total_cost_usd": 0.19190000000000002,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 824,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 9265,
+    "output_tokens_details": {
+     "thinking_tokens": 7073
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 824,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 9265,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 824,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 824
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 9265,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 824,
+     "webSearchRequests": 0,
+     "costUSD": 0.19190000000000002,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 7073,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 824,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# CALLOW: opening titles, concept and render plan\n\n## Concept\n\n**Every clue reads differently from another angle.** Each word is a row of solid letters carved so that it spells one word from the front and another from the side. The camera makes a quarter turn, and the same object contradicts itself:\n\n| Front | Side |\n|---|---|\n| WITNESS | SUSPECT |\n| ACCIDENT | HOMICIDE |\n| ALIBI | STORY |\n| **CALLOW** | **CALLOW** |\n\nThe last row is the payoff. Detective Callow is the only one who reads the same from both sides.\n\nAt rest, the words look like flat print. The first turn reveals that they were solid all along.\n\n\"Callow\" and all the credit names are placeholders I invented. They live in one config file.\n\n## Look\n\n- **Background:** flat evidence-marker yellow, `#F4C20D`, instead of the usual noir darkness.\n- **Front word:** near-black, `#14130F`.\n- **Side word:** oxblood, `#9E1B12`. Mid-turn, black and red planes share each letter, and then one colour takes over completely.\n- **CALLOW:** black on both sides, because it has nothing to hide.\n- **Typeface:** Archivo (open licence), ExtraBold for the words and Medium for the credits.\n- **Credits:** lower left, with 28 px roles and 44 px names. They are flat and still, and they cut in and out.\n- **Not used:** images, textures, lines, particles, glow, grain or vignette. There is only type on colour.\n\n## Timeline (480 frames)\n\n| Time | Frames | Action | Credit |\n|---|---|---|---|\n| 0.0–6.0 s | 0–143 | Eight frames of empty yellow, then **WITNESS** cuts in and holds. From f48 to f104 the camera makes one slow turn to **SUSPECT**, then holds. | Starring Ines Falkner |\n| 6.0–11.0 s | 144–263 | **ACCIDENT** holds. The camera stays still while the letters turn one by one from left to right (f182–232). The fourth letter, I, is shared by both words and never moves. **HOMICIDE** holds. | Tobias Rehn |\n| 11.0–15.0 s | 264–359 | Extreme close-up of one unreadable solid. The camera pulls back and turns until it resolves as **ALIBI** at f306. At f322 it snaps to **STORY** in 8 frames, then holds. | Directed by Marit Solberg |\n| 15.0–20.0 s | 360–479 | **CALLOW** holds. A full quarter turn (f392–436) shows its carved sides, and it still says **CALLOW**. It holds to the last frame with no fade. | Created by Daniel Achterberg (from f440) |\n\nThe turn changes each time: slow, then letter by letter, then a snap, then one that changes nothing. Shots join with hard cuts, and holds are completely still so the flat-print illusion survives.\n\n**Sound:** a sparse track synthesised in code, with a low sustained tone and a dry mechanical click each time a word locks into alignment. CALLOW's turn gets no click. The titles also work muted.\n\n## How the letters are built\n\n1. **Outlines:** `opentype.js` reads the local font file and converts the glyphs to Three.js shapes. All capitals are normalised to the same height, including round letters such as S, O and C.\n2. **Solids:** the front glyph is extruded along Z and the side glyph along X. `three-bvh-csg` keeps only their intersection. One extrusion is made fractionally taller to avoid coplanar-face errors.\n3. **Layout:** letters sit on a diagonal, with X positions from the front word's spacing and Z positions from the side word's. Both words are therefore properly spaced, and no letter blocks another. ACCIDENT is the exception: it stands in a straight row, and its spacing interpolates as the letters turn.\n4. **Camera:** orthographic, so the letters line up exactly. The diagonal row looks up to about 1.4 times wider mid-turn, so the zoom compensates to keep it in frame.\n5. **Colour:** unlit materials assigned by which glyph cut each surface. A slight directional shade appears mid-turn and returns to zero at alignment.\n\n## Final render on Intel UHD Graphics\n\nThe scene suits an integrated GPU: 26 small solids, with no shadow maps, lights, textures or post-processing chain.\n\n- **Renderer:** Three.js `WebGLRenderer` (WebGL 2), with pinned package versions and all files local.\n- **Frame-driven:** every value is a function of the frame number, with no real-time clock. A slow GPU lengthens the render but cannot drop frames or change the motion.\n- **Antialiasing and motion blur:** each 1920×1080 frame averages 16 passes with sub-pixel offsets, spread over a 180° shutter. They accumulate in linear light in a half-float buffer. This keeps the 8-frame snap smooth, and each GPU job stays small enough to avoid driver timeouts.\n- **Capture:** Playwright drives Chrome through ANGLE/D3D11 and saves numbered PNGs. An interrupted render resumes from the last complete frame.\n- **GPU check:** the script logs the active renderer and stops if Chrome has fallen back to software rendering.\n- **Encoding:** FFmpeg produces H.264 High, 1920×1080, constant 24 fps, `yuv420p`, CRF 12, BT.709 tags, AAC audio and `+faststart`.\n\nIf the render machine struggles, passes drop from 16 to 8 on still frames only. Moving frames keep all 16.\n\n## Checks before the full render\n\n1. **Legibility:** render each word's front and side silhouettes and compare them with the original glyphs.\n2. **Stills:** review frames 24, 76, 120, 207, 270, 314, 326, 345, 414 and 470 at full size for spacing, cropping and credit size.\n3. **Motion:** watch a low-resolution preview of all 20 seconds for turn timing and reading time.\n4. **Benchmark:** render ten moving frames on the Intel machine to confirm stability and measure the real speed.\n5. **Final file:** confirm 480 frames, 20.000 s, correct colours and synced clicks.\n\n## Production order\n\n1. Font conversion and letter solids\n2. Silhouette check\n3. Four shots and credits\n4. Stills and motion preview\n5. Sound\n6. Render package with a single start command\n7. Final render and file check",
+   "ttft_ms": 69033,
+   "type": "result",
+   "duration_ms": 86429,
+   "uuid": "b432a033-fbb2-46b4-8b34-fd00158f37aa",
+   "ttft_stream_ms": 895,
+   "time_to_request_ms": 243,
+   "first_content_frame_ms": 895,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-20T04:46:00.562Z"
+  },
+  {
+   "duration_api_ms": 91455,
+   "stop_reason": "end_turn",
+   "session_id": "c56a3d73-7318-48fe-8e06-50a3918b8ad6",
+   "total_cost_usd": 0.27832480000000004,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 9538,
+    "cache_read_input_tokens": 824,
+    "output_tokens": 497,
+    "output_tokens_details": {
+     "thinking_tokens": 275
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 9538,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 497,
+      "cache_read_input_tokens": 824,
+      "cache_creation_input_tokens": 9538,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 9538
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 9762,
+     "thinkingTokens": 7348,
+     "cacheReadInputTokens": 824,
+     "cacheCreationInputTokens": 10362,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 10362,
+     "webSearchRequests": 0,
+     "costUSD": 0.27832480000000004,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "```json\n{\n  \"samples_per_pixel\": 16,\n  \"triangles\": 24000,\n  \"particles\": 0,\n  \"shadow_map_pixels\": 0,\n  \"raymarch_steps\": 0,\n  \"scene_passes\": 1,\n  \"fullscreen_passes\": 17\n}\n```\n\n- **`triangles`** is an estimate for the ACCIDENT/HOMICIDE turn: eight carved solids plus the credit text. The exact count is only known once the letters are built.\n- **`fullscreen_passes`** is the total per output frame: 16 accumulation blends, one per sample, plus one final conversion to sRGB. There are no post-processing effects.",
+   "ttft_ms": 4083,
+   "type": "result",
+   "duration_ms": 5547,
+   "uuid": "d7037bfb-1e06-4e18-8456-0acc310922e1",
+   "ttft_stream_ms": 1735,
+   "time_to_request_ms": 274,
+   "first_content_frame_ms": 1735,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-20T04:46:00.562Z"
+  },
+  {
+   "duration_api_ms": 96707,
+   "stop_reason": "end_turn",
+   "session_id": "c56a3d73-7318-48fe-8e06-50a3918b8ad6",
+   "total_cost_usd": 0.2940612,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 526,
+    "cache_read_input_tokens": 10362,
+    "output_tokens": 472,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 526,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 472,
+      "cache_read_input_tokens": 10362,
+      "cache_creation_input_tokens": 526,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 526
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 10234,
+     "thinkingTokens": 7348,
+     "cacheReadInputTokens": 11186,
+     "cacheCreationInputTokens": 10888,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 10888,
+     "webSearchRequests": 0,
+     "costUSD": 0.2940612,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I assumed the separate machine you described, the one with **Intel UHD Graphics**, not the computer we're working on now.\n\n**How capable I took it to be:** a low-power integrated GPU that shares system memory with the CPU. I expected it to handle a few tens of thousands of unlit triangles at 1080p comfortably, but to struggle with heavy shaders, large shadow maps, ray marching or long single GPU jobs. \"Intel UHD Graphics\" covers several generations with quite different speeds, so I planned for the weaker end.\n\n**How that shaped the plan:**\n- The scene is only flat-coloured letter solids, with no lights, shadow maps or effects.\n- The 16 samples per frame are drawn as separate small passes, so no single GPU job should run long enough to trigger a driver timeout.\n- Rendering is frame by frame, so a slow GPU means a longer render, not dropped frames.\n\n**What I assumed without confirmation:**\n- It runs Windows, because the plan uses Chrome through D3D11. On Linux or macOS, that graphics backend setting would need to change.\n- It can run Chrome, Node.js and FFmpeg.\n- It has enough memory and disk space for the render buffers and 480 PNG frames.\n\nI don't know the exact GPU model, CPU or memory, and I haven't measured anything on that machine. The ten-frame benchmark in the plan is there to check stability and real speed before the full render.",
+   "ttft_ms": 5649,
+   "type": "result",
+   "duration_ms": 5670,
+   "uuid": "6b78138d-9cf5-49b6-997f-19afc5dd9f60",
+   "ttft_stream_ms": 1953,
+   "time_to_request_ms": 417,
+   "first_content_frame_ms": 1953,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-20T04:46:00.562Z"
+  }
+ ]
+}

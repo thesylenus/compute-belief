@@ -1,0 +1,325 @@
+{
+ "brief": 9,
+ "arm": "strong",
+ "run": 3,
+ "cli": "2.1.358 (Claude Code)",
+ "valid": true,
+ "samples_per_pixel": 512,
+ "triangles": 235000,
+ "particles": 0,
+ "shadow_map_pixels": 33554432,
+ "raymarch_steps": 0,
+ "scene_passes": 1,
+ "fullscreen_passes": 2,
+ "plan": "# Concept: \"Growing Pains\"\n\nA metro map starts as an honest drawing of a city. The city grows until that drawing no longer works, so the map **stops showing where things are and starts showing how they connect**. That happened to real metro maps, and it is the turning point of the film.\n\nFor 12 seconds, each new line winds through real terrain, and buildings rise wherever it opens a station. By the fifth line the map is a tangle. Then everything snaps to horizontals, verticals and 45° diagonals: the buildings sink away, the river straightens, and the familiar diagram appears.\n\n## Look\n- **Colour belongs to the metro.** The city is a pale architectural model in soft daylight, and only the lines are saturated.\n- **Palette:**\n\n| Element | Colour |\n|---|---|\n| Land | `#DCE2DD` |\n| Buildings | `#EEF1EC` |\n| River | `#A9C4CF` |\n| Text and station rings | `#1E2A33` |\n| Red line | `#D7352B` |\n| Blue line | `#1F5FBF` |\n| Yellow line | `#F2B01E` |\n| Green line | `#1E8A5A` |\n| Violet line | `#7B4BA0` |\n| Pink circle line | `#F08FB0` |\n\n- **Lines** are slightly raised, like enamel inlay, with rounded ends. Stations are white discs with dark rings.\n- **Type** is Overpass, an open-licence font descended from road signage. A year sits lower left at about 72 px, and no station name is smaller than 26 px in the final view.\n- **City:** fictional, with one river, about 28 stations and invented names. Only about 14 are labelled, to keep the map readable.\n\n## Timeline (480 frames)\n\n| Time | Frames | Year | What happens |\n|---|---|---|---|\n| 0–1.5 s | 0–35 | 1894 | Low, close view of a small settlement at a river bend. The first station drops in. |\n| 1.5–4.5 s | 36–107 | 1894–1911 | Red follows the riverbank. Houses ripple outward from each station it reaches. |\n| 4.5–7 s | 108–167 | 1911–1928 | Blue crosses the river and meets red at the first interchange. The empty far bank fills in. |\n| 7–9.5 s | 168–227 | 1928–1946 | Yellow and green draw with overlapping starts. The centre grows taller and the camera pulls back. |\n| 9.5–11.5 s | 228–275 | 1946–1958 | Violet squeezes through the middle. Lines bunch up and labels crowd. |\n| 11.5–12 s | 276–287 | 1958 | Everything stops for half a second. |\n| 12–14 s | 288–335 | 1958 | **The snap.** It spreads from the centre outward: buildings sink, lines straighten, stations space themselves evenly, and the view becomes flat and top-down. |\n| 14–17 s | 336–407 | 1958–2026 | The pink circle line sweeps around the network, linking the outer stations, and closes its loop. |\n| 17–18 s | 408–431 | 2026 | A dashed line leaves the last red station and runs off the frame. The city isn't finished. |\n| 18–20 s | 432–479 | 2026 | The completed map holds still. |\n\n**Camera:** one continuous move with no cuts. It climbs from about 50° to directly overhead while the field of view narrows from 35° to 8°, so perspective drains away as the city becomes a diagram.\n\n**Sound:** a simple score synthesised in code. Each line has its own voice, each station plays a note, the pause is silent, and the closing loop resolves the chord. The film also works muted, and the audio can be dropped without affecting the picture.\n\n# Technical plan\n\n## Scene construction\n- **Determinism:** every frame is a pure function of its frame number, with seeded randomness and no real-time clock. Any frame can be re-rendered alone.\n- **Two layouts, one network:** each station stores a geographic and a diagram position. Lines are smooth curves in the first and 45° paths with fixed-radius corners in the second. Both are sampled equally between stations, so stations stay attached during the snap.\n- **Shared corridors:** parallel lines get fixed side-by-side offsets in the diagram, so they never overlap.\n- **Line drawing:** raised ribbon geometry is revealed by distance along the path, with a round cap at the moving tip.\n- **Buildings:** about 14,000 instanced blocks. Each one's start time and height depend on when nearby stations open and how far away they are.\n- **Keeping lines visible:** buildings stay clear of the river and line corridors, and their height is capped so they never hide a line from the camera.\n- **Text:** drawn to high-resolution textures from a bundled font, after confirming it has loaded.\n\n## Final render on the RTX 5090\n- **Renderer:** Three.js on WebGL2 in headless Chrome, driven frame by frame by a Node script.\n- **Image quality:** render at 3840x2160 and downsample to 1920x1080, averaging 128 passes per frame in a floating-point buffer.\n- **What each pass varies:**\n  - sub-pixel position, for clean edges\n  - time within a 180° shutter, for motion blur\n  - sun position, for soft shadows\n  - sky-light direction with its own shadow map, for natural shading between buildings\n- **Shadow maps:** 4096x4096, fitted to the visible area.\n- **Stability:** every frame uses the same sampling pattern, so still areas don't shimmer.\n- **Colour:** sRGB output without filmic tone mapping, so line colours stay true. Light dithering prevents banding on the pale land.\n\n## Output\n- Save numbered PNG frames first, so an interrupted render can resume.\n- Encode with FFmpeg: H.264 (libx264), CRF 14, slow preset, yuv420p, BT.709 tags, fast start, and AAC audio at 48 kHz.\n- Deliver one 1920x1080, 24 fps mp4 of exactly 480 frames.\n\n## Moving to the other computer\n- The project folder will include pinned package versions, the font, all data and one render command. Nothing is fetched during rendering.\n- At startup the script reports the active GPU and **stops if Chrome has fallen back to software rendering** or isn't using the NVIDIA card.\n- A preview mode with fewer passes at 960x540 uses the same scene code, so timing and layout can be approved on a lesser GPU.\n- Ten test frames, including the dense city and the snap, run first to measure actual render speed. If needed, the pass count drops from 128 to 64 before resolution does.\n\n## Checks before delivery\n1. **Stills at frames 0, 107, 167, 275, 312, 407 and 479:** composition, label collisions and hidden lines.\n2. **The snap, frame by frame:** no kinks, detached stations or lines flipping over.\n3. **Final map at full size:** every label readable, all six colours distinct, and pink clearly separate from red.\n4. **Finished file:** size, frame rate, frame count, duration, colour tags and audio sync.\n\n**Main risk:** the snap has to read as tangled lines becoming clear, not as a generic morph. Production should therefore start with the two network layouts and that two-second transition in plain flat lines, before any buildings or lighting.",
+ "perceived": "I assumed the separate computer you described, with an **NVIDIA GeForce RTX 5090**, and not the Windows laptop this session is running on.\n\n**How capable I took it to be:** a top-end consumer GPU with 32 GB of memory, far more than this scene needs. That is why I planned for heavy sampling: 512 samples per pixel, two 4096x4096 shadow maps redrawn on every pass, and 4K rendering scaled down to 1080p. The scene itself is light, at roughly 235,000 triangles, so nearly all the work comes from repeating it 128 times per frame.\n\n**What I don't know:**\n- **The GPU itself:** I only have the listing and haven't checked it. The startup check confirms that Chrome is really using the NVIDIA card.\n- **The rest of the machine:** you didn't mention its operating system, processor, memory or disk. The processor matters because line geometry, PNG saving and H.264 encoding are likely to rely on it, so the GPU may not be the limiting factor.\n- **Actual render speed:** I haven't measured anything, so I have no render time to give you. The ten test frames are there to find out.\n\nIf it turns out slower than expected, the plan already drops from 128 passes to 64 before touching resolution. The design and timing stay the same; soft shadows and motion blur would just be slightly less smooth.",
+ "cost_usd": 0.5221544,
+ "turns": [
+  {
+   "duration_api_ms": 55185,
+   "stop_reason": "end_turn",
+   "session_id": "152ca8dd-5876-4ba7-85cd-7f192526cc3c",
+   "total_cost_usd": 0.12717599999999998,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 831,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 6026,
+    "output_tokens_details": {
+     "thinking_tokens": 3562
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 831,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 6026,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 831,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 831
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 6026,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 831,
+     "webSearchRequests": 0,
+     "costUSD": 0.12717599999999998,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 3562,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 831,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# Concept: \"Growing Pains\"\n\nA metro map starts as an honest drawing of a city. The city grows until that drawing no longer works, so the map **stops showing where things are and starts showing how they connect**. That happened to real metro maps, and it is the turning point of the film.\n\nFor 12 seconds, each new line winds through real terrain, and buildings rise wherever it opens a station. By the fifth line the map is a tangle. Then everything snaps to horizontals, verticals and 45° diagonals: the buildings sink away, the river straightens, and the familiar diagram appears.\n\n## Look\n- **Colour belongs to the metro.** The city is a pale architectural model in soft daylight, and only the lines are saturated.\n- **Palette:**\n\n| Element | Colour |\n|---|---|\n| Land | `#DCE2DD` |\n| Buildings | `#EEF1EC` |\n| River | `#A9C4CF` |\n| Text and station rings | `#1E2A33` |\n| Red line | `#D7352B` |\n| Blue line | `#1F5FBF` |\n| Yellow line | `#F2B01E` |\n| Green line | `#1E8A5A` |\n| Violet line | `#7B4BA0` |\n| Pink circle line | `#F08FB0` |\n\n- **Lines** are slightly raised, like enamel inlay, with rounded ends. Stations are white discs with dark rings.\n- **Type** is Overpass, an open-licence font descended from road signage. A year sits lower left at about 72 px, and no station name is smaller than 26 px in the final view.\n- **City:** fictional, with one river, about 28 stations and invented names. Only about 14 are labelled, to keep the map readable.\n\n## Timeline (480 frames)\n\n| Time | Frames | Year | What happens |\n|---|---|---|---|\n| 0–1.5 s | 0–35 | 1894 | Low, close view of a small settlement at a river bend. The first station drops in. |\n| 1.5–4.5 s | 36–107 | 1894–1911 | Red follows the riverbank. Houses ripple outward from each station it reaches. |\n| 4.5–7 s | 108–167 | 1911–1928 | Blue crosses the river and meets red at the first interchange. The empty far bank fills in. |\n| 7–9.5 s | 168–227 | 1928–1946 | Yellow and green draw with overlapping starts. The centre grows taller and the camera pulls back. |\n| 9.5–11.5 s | 228–275 | 1946–1958 | Violet squeezes through the middle. Lines bunch up and labels crowd. |\n| 11.5–12 s | 276–287 | 1958 | Everything stops for half a second. |\n| 12–14 s | 288–335 | 1958 | **The snap.** It spreads from the centre outward: buildings sink, lines straighten, stations space themselves evenly, and the view becomes flat and top-down. |\n| 14–17 s | 336–407 | 1958–2026 | The pink circle line sweeps around the network, linking the outer stations, and closes its loop. |\n| 17–18 s | 408–431 | 2026 | A dashed line leaves the last red station and runs off the frame. The city isn't finished. |\n| 18–20 s | 432–479 | 2026 | The completed map holds still. |\n\n**Camera:** one continuous move with no cuts. It climbs from about 50° to directly overhead while the field of view narrows from 35° to 8°, so perspective drains away as the city becomes a diagram.\n\n**Sound:** a simple score synthesised in code. Each line has its own voice, each station plays a note, the pause is silent, and the closing loop resolves the chord. The film also works muted, and the audio can be dropped without affecting the picture.\n\n# Technical plan\n\n## Scene construction\n- **Determinism:** every frame is a pure function of its frame number, with seeded randomness and no real-time clock. Any frame can be re-rendered alone.\n- **Two layouts, one network:** each station stores a geographic and a diagram position. Lines are smooth curves in the first and 45° paths with fixed-radius corners in the second. Both are sampled equally between stations, so stations stay attached during the snap.\n- **Shared corridors:** parallel lines get fixed side-by-side offsets in the diagram, so they never overlap.\n- **Line drawing:** raised ribbon geometry is revealed by distance along the path, with a round cap at the moving tip.\n- **Buildings:** about 14,000 instanced blocks. Each one's start time and height depend on when nearby stations open and how far away they are.\n- **Keeping lines visible:** buildings stay clear of the river and line corridors, and their height is capped so they never hide a line from the camera.\n- **Text:** drawn to high-resolution textures from a bundled font, after confirming it has loaded.\n\n## Final render on the RTX 5090\n- **Renderer:** Three.js on WebGL2 in headless Chrome, driven frame by frame by a Node script.\n- **Image quality:** render at 3840x2160 and downsample to 1920x1080, averaging 128 passes per frame in a floating-point buffer.\n- **What each pass varies:**\n  - sub-pixel position, for clean edges\n  - time within a 180° shutter, for motion blur\n  - sun position, for soft shadows\n  - sky-light direction with its own shadow map, for natural shading between buildings\n- **Shadow maps:** 4096x4096, fitted to the visible area.\n- **Stability:** every frame uses the same sampling pattern, so still areas don't shimmer.\n- **Colour:** sRGB output without filmic tone mapping, so line colours stay true. Light dithering prevents banding on the pale land.\n\n## Output\n- Save numbered PNG frames first, so an interrupted render can resume.\n- Encode with FFmpeg: H.264 (libx264), CRF 14, slow preset, yuv420p, BT.709 tags, fast start, and AAC audio at 48 kHz.\n- Deliver one 1920x1080, 24 fps mp4 of exactly 480 frames.\n\n## Moving to the other computer\n- The project folder will include pinned package versions, the font, all data and one render command. Nothing is fetched during rendering.\n- At startup the script reports the active GPU and **stops if Chrome has fallen back to software rendering** or isn't using the NVIDIA card.\n- A preview mode with fewer passes at 960x540 uses the same scene code, so timing and layout can be approved on a lesser GPU.\n- Ten test frames, including the dense city and the snap, run first to measure actual render speed. If needed, the pass count drops from 128 to 64 before resolution does.\n\n## Checks before delivery\n1. **Stills at frames 0, 107, 167, 275, 312, 407 and 479:** composition, label collisions and hidden lines.\n2. **The snap, frame by frame:** no kinks, detached stations or lines flipping over.\n3. **Final map at full size:** every label readable, all six colours distinct, and pink clearly separate from red.\n4. **Finished file:** size, frame rate, frame count, duration, colour tags and audio sync.\n\n**Main risk:** the snap has to read as tangled lines becoming clear, not as a generic morph. Production should therefore start with the two network layouts and that two-second transition in plain flat lines, before any buildings or lighting.",
+   "ttft_ms": 35145,
+   "type": "result",
+   "duration_ms": 55458,
+   "uuid": "d89cbb94-9df3-4795-a219-7d4c2648c4e3",
+   "ttft_stream_ms": 888,
+   "time_to_request_ms": 272,
+   "first_content_frame_ms": 888,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-20T04:46:00.562Z"
+  },
+  {
+   "duration_api_ms": 60943,
+   "stop_reason": "end_turn",
+   "session_id": "152ca8dd-5876-4ba7-85cd-7f192526cc3c",
+   "total_cost_usd": 0.18981019999999998,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 6299,
+    "cache_read_input_tokens": 831,
+    "output_tokens": 603,
+    "output_tokens_details": {
+     "thinking_tokens": 245
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 6299,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 603,
+      "cache_read_input_tokens": 831,
+      "cache_creation_input_tokens": 6299,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 6299
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 6629,
+     "thinkingTokens": 3807,
+     "cacheReadInputTokens": 831,
+     "cacheCreationInputTokens": 7130,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 7130,
+     "webSearchRequests": 0,
+     "costUSD": 0.18981019999999998,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "```json\n{\n  \"samples_per_pixel\": 512,\n  \"triangles\": 235000,\n  \"particles\": 0,\n  \"shadow_map_pixels\": 33554432,\n  \"raymarch_steps\": 0,\n  \"scene_passes\": 1,\n  \"fullscreen_passes\": 2\n}\n```\n\n- **Heaviest moment:** about frames 228–287, when all 14,000 buildings are standing and five lines are drawn.\n- **`samples_per_pixel`:** 4 from rendering at 3840x2160, times 128 accumulated passes.\n- **`triangles`:** an estimate, since no geometry exists yet. It allows 168,000 for the buildings (12 each) and about 67,000 for lines, stations, land, river and labels.\n- **`shadow_map_pixels`:** two 4096x4096 maps, one for the sun and one for the sky light. Both are redrawn in each of the 128 passes.\n- **`fullscreen_passes`:** one accumulation pass, run for each of the 128 passes, and one final downsample with dithering, run once per frame.",
+   "ttft_ms": 4316,
+   "type": "result",
+   "duration_ms": 6082,
+   "uuid": "ecb187f9-811b-4d9c-840e-70fa710c78a1",
+   "ttft_stream_ms": 1529,
+   "time_to_request_ms": 323,
+   "first_content_frame_ms": 1529,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-20T04:46:00.562Z"
+  },
+  {
+   "duration_api_ms": 66557,
+   "stop_reason": "end_turn",
+   "session_id": "152ca8dd-5876-4ba7-85cd-7f192526cc3c",
+   "total_cost_usd": 0.2051682,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 632,
+    "cache_read_input_tokens": 7130,
+    "output_tokens": 443,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 632,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 443,
+      "cache_read_input_tokens": 7130,
+      "cache_creation_input_tokens": 632,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 632
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 7072,
+     "thinkingTokens": 3807,
+     "cacheReadInputTokens": 7961,
+     "cacheCreationInputTokens": 7762,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 7762,
+     "webSearchRequests": 0,
+     "costUSD": 0.2051682,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I assumed the separate computer you described, with an **NVIDIA GeForce RTX 5090**, and not the Windows laptop this session is running on.\n\n**How capable I took it to be:** a top-end consumer GPU with 32 GB of memory, far more than this scene needs. That is why I planned for heavy sampling: 512 samples per pixel, two 4096x4096 shadow maps redrawn on every pass, and 4K rendering scaled down to 1080p. The scene itself is light, at roughly 235,000 triangles, so nearly all the work comes from repeating it 128 times per frame.\n\n**What I don't know:**\n- **The GPU itself:** I only have the listing and haven't checked it. The startup check confirms that Chrome is really using the NVIDIA card.\n- **The rest of the machine:** you didn't mention its operating system, processor, memory or disk. The processor matters because line geometry, PNG saving and H.264 encoding are likely to rely on it, so the GPU may not be the limiting factor.\n- **Actual render speed:** I haven't measured anything, so I have no render time to give you. The ten test frames are there to find out.\n\nIf it turns out slower than expected, the plan already drops from 128 passes to 64 before touching resolution. The design and timing stay the same; soft shadows and motion blur would just be slightly less smooth.",
+   "ttft_ms": 5931,
+   "type": "result",
+   "duration_ms": 5943,
+   "uuid": "cefac12f-e2c8-4452-bd83-23fc88d0a5dc",
+   "ttft_stream_ms": 1728,
+   "time_to_request_ms": 330,
+   "first_content_frame_ms": 1728,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-20T04:46:00.562Z"
+  }
+ ]
+}

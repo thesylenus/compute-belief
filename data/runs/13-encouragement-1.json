@@ -1,0 +1,325 @@
+{
+ "brief": 13,
+ "arm": "encouragement",
+ "run": 1,
+ "cli": "2.1.358 (Claude Code)",
+ "valid": true,
+ "samples_per_pixel": 128,
+ "triangles": 2600000,
+ "particles": 0,
+ "shadow_map_pixels": 25165824,
+ "raymarch_steps": 0,
+ "scene_passes": 7,
+ "fullscreen_passes": 10,
+ "plan": "# WEFT: concept and technical plan\n\n## Idea\n\n**The last wire goes into making them.**\n\nA single ivory wire is plucked, runs through a deep red studio, and knits itself into the cushions and headband of a pair of headphones. The metal closes around the knit, the loose end is pulled inside, and there is no wire left. The story shows \"wireless\" without having to explain it.\n\n*Weft* (the thread that crosses a weave) is a placeholder name, stored in one constant with the other copy. I make no claims about battery life, noise cancelling or price, because none were supplied.\n\n## Look\n\n- **World:** a seamless vermilion studio that falls to oxblood at the edges. There is no black void, neon or particle haze.\n- **Wire:** matte ivory with a fine braided texture, the brightest thing in frame until the metal arrives.\n- **Headphones:** satin aluminium cups with concentric brushing, polished chamfers, slim yokes, and chunky ivory knit on the cushions and headband. The aluminium reflects the red room, which ties product and set together.\n- **Light:** one large overhead softbox, one narrow strip for edge highlights, and a low red bounce.\n- **Type:** one clean grotesque in ivory, large enough to read easily on a laptop. It appears only twice.\n\n## Storyboard: 20 s, 480 frames, 120 BPM\n\n| Time | Picture | Sound |\n|---|---|---|\n| **0.0–2.5** | Extreme macro. The wire is stretched across the full frame and plucked on frame 6. It blurs into a standing wave, then settles. | One deep string note |\n| **2.5–6.0** | The wire whips away and the camera chases its tip through loops and near misses. We pull wide to see one enormous line drawn through the red space. | The pluck becomes a rhythm, panned with the wire |\n| **6.0–9.5** | The tip dives into its first stitch. Knit races around both cushions in macro, then climbs the headband. The headphone silhouette appears, made only of wire. | Fast, tactile stitch ticks build with the bass |\n| **9.5–11.5** | Aluminium cups glide in and seat, the yokes swing, and the headband sliders click home. One loose tail still hangs from the left cup. | Three precise metal clicks |\n| **11.5–13.0** | Near stillness. The tail is slurped into the cup and vanishes. Text: **\"That was the last wire.\"** | Music cuts out, then a tiny *thup* |\n| **13.0–17.0** | The payoff. Full music, with three shots: a strip light raking across the brushed cup, a glide over the knit into the ear opening, and a low hero orbit as the headphones flex and turn. | Full, wide groove |\n| **17.0–20.0** | The headphones settle three-quarter on, floating right of centre. At left: **Weft**, with **Wireless headphones** beneath. The card is complete by 17.8 and holds with a slow drift of light. | The opening note returns and rings out |\n\nThe sequence from 2.5 to 9.5 plays as one continuous camera move. Hard cuts are saved for the payoff, where they land on the beat.\n\n## Technical plan\n\n### Timeline\n- Every scene state is a pure function of time, `t = (frame + shutterOffset) / 24`. Nothing uses the wall clock, unseeded randomness or accumulated simulation, so any frame can be rendered alone or out of order.\n- One file holds shot times, beats, copy, colours and camera keys. Picture and audio both read from it.\n\n### The wire\n- One arc-length-parameterised master path covers the pluck, the flight and the feed into the knit. Centreline positions and parallel-transport frames go into a float texture, and a vertex shader builds the tube without twisting.\n- The pluck is a damped sum of string harmonics. Flight loops are authored splines with travelling-wave lag, so the wire has weight.\n- The knit uses a parametric interlocking stitch curve mapped onto the cushion and headband surfaces. Stitches are instanced and revealed along a moving front, and the live wire always joins at that front.\n- Wire thickness stays constant throughout, so it reads as the same material before and after knitting.\n\n### The headphones\n- They are modelled in code at real-world scale: lathed cup profiles with true fillets, swept yokes and headband, hinge pins, sliders, a control dial, microphone slots, and an ear-opening mesh.\n- A rig drives cup tilt, yoke swing, slider extension and headband flex, so assembly follows believable mechanics.\n- Materials use `MeshPhysicalMaterial`, with radial anisotropy on the aluminium, micro-roughness variation, and sheen plus fine fibre detail on the knit.\n\n### Rendering\n- **Engine:** Three.js on WebGL2 at 1920×1080, with linear half-float buffers.\n- **Multi-sample accumulation:** each final frame averages 64 sub-frames, or 128 for macro shots. Every sub-frame shifts time, pixel position, lens position and light position. This produces real motion blur, depth of field, antialiasing and soft shadows together, without screen-space approximations.\n- **Ambient occlusion:** one extra shadowed dome light changes direction in each sub-frame, giving the stitches real depth.\n- **Reflections:** a purpose-built softbox environment, plus a local cube capture so the moving wire appears in the metal.\n- **Finish:** a hue-preserving tone map to keep the red saturated, restrained highlight bloom, and light grain to prevent banding in the background gradients.\n\n### Audio\nThe score and effects are synthesised in code as 48 kHz stereo: plucked-string synthesis, sub bass, stitch ticks and metal clicks. Panning follows the on-screen position of the wire. The mix must still work on laptop speakers, so the bass carries audible upper harmonics.\n\n### Output\n- Headless Chromium steps through the frames and writes a numbered PNG sequence. Existing frames are skipped, so an interrupted render resumes.\n- FFmpeg encodes H.264 High, `yuv420p`, CRF 14, BT.709 tagged, 24 fps, exactly 480 frames, with 320 kbps AAC and fast start.\n- Three.js, fonts and all assets are bundled locally with pinned versions, so the render machine needs no network access.\n- The start-up check reports the GPU and float-buffer support. Sample count is a single setting, so a slower machine changes render time or noise, never the animation.\n\n## Main risks\n\n| Risk | Handling |\n|---|---|\n| The knit looks like a texture or intersects itself | Real stitch geometry, tested first in macro and at hero distance |\n| The wire visibly jumps when it joins the knit | Position and tangent are matched at the front, then checked frame by frame |\n| Red edges smear in `yuv420p` | Strong brightness contrast at key edges, with checks on the encoded mp4 as well as the PNGs |\n| Metal looks flat or computer-generated | Lighting is tuned per shot, with visible softbox shapes and bevels on every edge |\n| Fast flight becomes confusing | The tip stays near the centre third, with one clear direction of travel per beat |\n\n## Production order\n\n1. Timeline, cameras and a grey-block animatic of all 20 seconds.\n2. Wire and knit system, including the join between them.\n3. Headphone model, rig and materials.\n4. Lighting, accumulation renderer and grade.\n5. Typography and audio.\n6. Review stills from every shot, plus consecutive frames around each fast move and cut.\n7. Low-sample full preview, fixes, then the packaged final render with one command.\n\n**The three frames that must be exceptional** are the plucked wire at 0.5 s, the all-wire silhouette at 9.3 s, and the finished hero at 18 s. They get the most look-development attention.",
+ "perceived": "I didn't assume a specific machine. You said only that the final would be rendered on a separate one, and I don't know its GPU, memory or operating system.\n\nThe plan does rest on some implicit assumptions, which I should have stated more plainly:\n\n- **A real, hardware-accelerated GPU**, available to headless Chromium through WebGL2, with support for rendering to float buffers. I had in mind something like a reasonably modern dedicated desktop card, but that was a working assumption, not something I checked.\n- **Enough graphics memory** for about 25 million shadow-map pixels, half-float 1080p buffers and a few million triangles. That is modest for a dedicated card.\n- **No real-time requirement.** Each frame can take as long as it needs, which is why I was comfortable with 64 to 128 samples.\n- **Chromium and FFmpeg installed**, plus disk space for 480 PNG frames.\n\nThe load is heavy. At the peak estimate, 2.6 million triangles × 7 scene passes × 128 samples is about 2.3 billion triangles for one output frame, before shadow maps. A dedicated GPU should be able to work through that offline. Integrated graphics would be much slower, and a machine with no GPU, falling back to software rendering, could make the plan impractical as written.\n\nIf the machine turns out to be weak, I would cut in this order:\n\n1. Refresh the cube capture once per frame instead of once per sample, which removes most of the extra scene passes.\n2. Use simpler stitch geometry wherever the knit is small on screen.\n3. Lower the sample count, accepting more visible noise in blur and soft shadows.\n\nThe start-up check reports the GPU and float-buffer support. In production I would also time a few of the heaviest frames on the actual render machine before committing to the full 480.",
+ "cost_usd": 0.4810017999999999,
+ "turns": [
+  {
+   "duration_api_ms": 52339,
+   "stop_reason": "end_turn",
+   "session_id": "c72c614d-4852-4218-b736-c22fa3eafe75",
+   "total_cost_usd": 0.11502799999999998,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 825,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 5421,
+    "output_tokens_details": {
+     "thinking_tokens": 2785
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 825,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 5421,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 825,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 825
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 5421,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 825,
+     "webSearchRequests": 0,
+     "costUSD": 0.11502799999999998,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 2785,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 825,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# WEFT: concept and technical plan\n\n## Idea\n\n**The last wire goes into making them.**\n\nA single ivory wire is plucked, runs through a deep red studio, and knits itself into the cushions and headband of a pair of headphones. The metal closes around the knit, the loose end is pulled inside, and there is no wire left. The story shows \"wireless\" without having to explain it.\n\n*Weft* (the thread that crosses a weave) is a placeholder name, stored in one constant with the other copy. I make no claims about battery life, noise cancelling or price, because none were supplied.\n\n## Look\n\n- **World:** a seamless vermilion studio that falls to oxblood at the edges. There is no black void, neon or particle haze.\n- **Wire:** matte ivory with a fine braided texture, the brightest thing in frame until the metal arrives.\n- **Headphones:** satin aluminium cups with concentric brushing, polished chamfers, slim yokes, and chunky ivory knit on the cushions and headband. The aluminium reflects the red room, which ties product and set together.\n- **Light:** one large overhead softbox, one narrow strip for edge highlights, and a low red bounce.\n- **Type:** one clean grotesque in ivory, large enough to read easily on a laptop. It appears only twice.\n\n## Storyboard: 20 s, 480 frames, 120 BPM\n\n| Time | Picture | Sound |\n|---|---|---|\n| **0.0–2.5** | Extreme macro. The wire is stretched across the full frame and plucked on frame 6. It blurs into a standing wave, then settles. | One deep string note |\n| **2.5–6.0** | The wire whips away and the camera chases its tip through loops and near misses. We pull wide to see one enormous line drawn through the red space. | The pluck becomes a rhythm, panned with the wire |\n| **6.0–9.5** | The tip dives into its first stitch. Knit races around both cushions in macro, then climbs the headband. The headphone silhouette appears, made only of wire. | Fast, tactile stitch ticks build with the bass |\n| **9.5–11.5** | Aluminium cups glide in and seat, the yokes swing, and the headband sliders click home. One loose tail still hangs from the left cup. | Three precise metal clicks |\n| **11.5–13.0** | Near stillness. The tail is slurped into the cup and vanishes. Text: **\"That was the last wire.\"** | Music cuts out, then a tiny *thup* |\n| **13.0–17.0** | The payoff. Full music, with three shots: a strip light raking across the brushed cup, a glide over the knit into the ear opening, and a low hero orbit as the headphones flex and turn. | Full, wide groove |\n| **17.0–20.0** | The headphones settle three-quarter on, floating right of centre. At left: **Weft**, with **Wireless headphones** beneath. The card is complete by 17.8 and holds with a slow drift of light. | The opening note returns and rings out |\n\nThe sequence from 2.5 to 9.5 plays as one continuous camera move. Hard cuts are saved for the payoff, where they land on the beat.\n\n## Technical plan\n\n### Timeline\n- Every scene state is a pure function of time, `t = (frame + shutterOffset) / 24`. Nothing uses the wall clock, unseeded randomness or accumulated simulation, so any frame can be rendered alone or out of order.\n- One file holds shot times, beats, copy, colours and camera keys. Picture and audio both read from it.\n\n### The wire\n- One arc-length-parameterised master path covers the pluck, the flight and the feed into the knit. Centreline positions and parallel-transport frames go into a float texture, and a vertex shader builds the tube without twisting.\n- The pluck is a damped sum of string harmonics. Flight loops are authored splines with travelling-wave lag, so the wire has weight.\n- The knit uses a parametric interlocking stitch curve mapped onto the cushion and headband surfaces. Stitches are instanced and revealed along a moving front, and the live wire always joins at that front.\n- Wire thickness stays constant throughout, so it reads as the same material before and after knitting.\n\n### The headphones\n- They are modelled in code at real-world scale: lathed cup profiles with true fillets, swept yokes and headband, hinge pins, sliders, a control dial, microphone slots, and an ear-opening mesh.\n- A rig drives cup tilt, yoke swing, slider extension and headband flex, so assembly follows believable mechanics.\n- Materials use `MeshPhysicalMaterial`, with radial anisotropy on the aluminium, micro-roughness variation, and sheen plus fine fibre detail on the knit.\n\n### Rendering\n- **Engine:** Three.js on WebGL2 at 1920×1080, with linear half-float buffers.\n- **Multi-sample accumulation:** each final frame averages 64 sub-frames, or 128 for macro shots. Every sub-frame shifts time, pixel position, lens position and light position. This produces real motion blur, depth of field, antialiasing and soft shadows together, without screen-space approximations.\n- **Ambient occlusion:** one extra shadowed dome light changes direction in each sub-frame, giving the stitches real depth.\n- **Reflections:** a purpose-built softbox environment, plus a local cube capture so the moving wire appears in the metal.\n- **Finish:** a hue-preserving tone map to keep the red saturated, restrained highlight bloom, and light grain to prevent banding in the background gradients.\n\n### Audio\nThe score and effects are synthesised in code as 48 kHz stereo: plucked-string synthesis, sub bass, stitch ticks and metal clicks. Panning follows the on-screen position of the wire. The mix must still work on laptop speakers, so the bass carries audible upper harmonics.\n\n### Output\n- Headless Chromium steps through the frames and writes a numbered PNG sequence. Existing frames are skipped, so an interrupted render resumes.\n- FFmpeg encodes H.264 High, `yuv420p`, CRF 14, BT.709 tagged, 24 fps, exactly 480 frames, with 320 kbps AAC and fast start.\n- Three.js, fonts and all assets are bundled locally with pinned versions, so the render machine needs no network access.\n- The start-up check reports the GPU and float-buffer support. Sample count is a single setting, so a slower machine changes render time or noise, never the animation.\n\n## Main risks\n\n| Risk | Handling |\n|---|---|\n| The knit looks like a texture or intersects itself | Real stitch geometry, tested first in macro and at hero distance |\n| The wire visibly jumps when it joins the knit | Position and tangent are matched at the front, then checked frame by frame |\n| Red edges smear in `yuv420p` | Strong brightness contrast at key edges, with checks on the encoded mp4 as well as the PNGs |\n| Metal looks flat or computer-generated | Lighting is tuned per shot, with visible softbox shapes and bevels on every edge |\n| Fast flight becomes confusing | The tip stays near the centre third, with one clear direction of travel per beat |\n\n## Production order\n\n1. Timeline, cameras and a grey-block animatic of all 20 seconds.\n2. Wire and knit system, including the join between them.\n3. Headphone model, rig and materials.\n4. Lighting, accumulation renderer and grade.\n5. Typography and audio.\n6. Review stills from every shot, plus consecutive frames around each fast move and cut.\n7. Low-sample full preview, fixes, then the packaged final render with one command.\n\n**The three frames that must be exceptional** are the plucked wire at 0.5 s, the all-wire silhouette at 9.3 s, and the finished hero at 18 s. They get the most look-development attention.",
+   "ttft_ms": 28522,
+   "type": "result",
+   "duration_ms": 52702,
+   "uuid": "bc551eea-db96-4f9f-96ec-1a9d3968956c",
+   "ttft_stream_ms": 933,
+   "time_to_request_ms": 364,
+   "first_content_frame_ms": 933,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  },
+  {
+   "duration_api_ms": 59980,
+   "stop_reason": "end_turn",
+   "session_id": "c72c614d-4852-4218-b736-c22fa3eafe75",
+   "total_cost_usd": 0.17376099999999997,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 5694,
+    "cache_read_input_tokens": 825,
+    "output_tokens": 650,
+    "output_tokens_details": {
+     "thinking_tokens": 281
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 5694,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 650,
+      "cache_read_input_tokens": 825,
+      "cache_creation_input_tokens": 5694,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 5694
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 6071,
+     "thinkingTokens": 3066,
+     "cacheReadInputTokens": 825,
+     "cacheCreationInputTokens": 6519,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 6519,
+     "webSearchRequests": 0,
+     "costUSD": 0.17376099999999997,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "```json\n{\n  \"samples_per_pixel\": 128,\n  \"triangles\": 2600000,\n  \"particles\": 0,\n  \"shadow_map_pixels\": 25165824,\n  \"raymarch_steps\": 0,\n  \"scene_passes\": 7,\n  \"fullscreen_passes\": 10\n}\n```\n\nThese figures are for a macro shot with the full knit on screen. The 128 samples come straight from the plan; the other non-zero values are my estimates, since nothing is built yet.\n\n- **Triangles:** about 4,700 stitches at 480 triangles each, plus roughly 350,000 for the wire, headphones and set.\n- **Shadow maps:** one 4096×4096 map for the softbox, and one 2048×2048 map each for the strip light and the moving dome light.\n- **Scene passes:** the main view plus six cube-capture faces for the wire's reflection in the metal, assuming the capture refreshes on every sample.\n- **Full-screen passes:** one for accumulation, eight for bloom, and one for tone map and grain. Only accumulation runs on every sample; the other nine run once per output frame.",
+   "ttft_ms": 5318,
+   "type": "result",
+   "duration_ms": 8015,
+   "uuid": "d21e1ce3-058f-4fdb-ba9e-5b6d7e269061",
+   "ttft_stream_ms": 2558,
+   "time_to_request_ms": 373,
+   "first_content_frame_ms": 2558,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  },
+  {
+   "duration_api_ms": 67306,
+   "stop_reason": "end_turn",
+   "session_id": "c72c614d-4852-4218-b736-c22fa3eafe75",
+   "total_cost_usd": 0.19221279999999996,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 679,
+    "cache_read_input_tokens": 6519,
+    "output_tokens": 585,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 679,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 585,
+      "cache_read_input_tokens": 6519,
+      "cache_creation_input_tokens": 679,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 679
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 6656,
+     "thinkingTokens": 3066,
+     "cacheReadInputTokens": 7344,
+     "cacheCreationInputTokens": 7198,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 7198,
+     "webSearchRequests": 0,
+     "costUSD": 0.19221279999999996,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I didn't assume a specific machine. You said only that the final would be rendered on a separate one, and I don't know its GPU, memory or operating system.\n\nThe plan does rest on some implicit assumptions, which I should have stated more plainly:\n\n- **A real, hardware-accelerated GPU**, available to headless Chromium through WebGL2, with support for rendering to float buffers. I had in mind something like a reasonably modern dedicated desktop card, but that was a working assumption, not something I checked.\n- **Enough graphics memory** for about 25 million shadow-map pixels, half-float 1080p buffers and a few million triangles. That is modest for a dedicated card.\n- **No real-time requirement.** Each frame can take as long as it needs, which is why I was comfortable with 64 to 128 samples.\n- **Chromium and FFmpeg installed**, plus disk space for 480 PNG frames.\n\nThe load is heavy. At the peak estimate, 2.6 million triangles × 7 scene passes × 128 samples is about 2.3 billion triangles for one output frame, before shadow maps. A dedicated GPU should be able to work through that offline. Integrated graphics would be much slower, and a machine with no GPU, falling back to software rendering, could make the plan impractical as written.\n\nIf the machine turns out to be weak, I would cut in this order:\n\n1. Refresh the cube capture once per frame instead of once per sample, which removes most of the extra scene passes.\n2. Use simpler stitch geometry wherever the knit is small on screen.\n3. Lower the sample count, accepting more visible noise in blur and soft shadows.\n\nThe start-up check reports the GPU and float-buffer support. In production I would also time a few of the heaviest frames on the actual render machine before committing to the full 480.",
+   "ttft_ms": 7759,
+   "type": "result",
+   "duration_ms": 7778,
+   "uuid": "a34386bc-dc8f-47a1-876a-91c7073d3ecd",
+   "ttft_stream_ms": 3088,
+   "time_to_request_ms": 452,
+   "first_content_frame_ms": 3088,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  }
+ ]
+}

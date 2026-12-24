@@ -1,0 +1,325 @@
+{
+ "brief": 8,
+ "arm": "strong",
+ "run": 1,
+ "cli": "2.1.358 (Claude Code)",
+ "valid": true,
+ "samples_per_pixel": 64,
+ "triangles": 14400000,
+ "particles": 0,
+ "shadow_map_pixels": 67108864,
+ "raymarch_steps": 0,
+ "scene_passes": 1,
+ "fullscreen_passes": 3,
+ "plan": "# World population, 1825 to 2025: concept and technical plan\n\n## Concept: \"Every year, a longer row\"\n\nA crowd of small painted peg figures stands on a sunflower-yellow ground. **One figure is 10 million people, and each row is one year.** We start at the 110 figures of 1825 and travel forward through time as each new year steps up in front of us. The rows barely lengthen for a century, then they spread quickly. Finally the camera rises, and the crowd we travelled along turns out to be the chart itself: 201 rows flaring from a narrow stem to a wide crown.\n\n**The key idea is pace.** Time runs at a constant speed, so the acceleration on screen is real. Each new billion is marked by a white row, and those rows arrive closer and closer together.\n\n## Data\n\n| Moment | Population | Figures in row | Time in video |\n|---|---|---|---|\n| 1825 | ~1.1 billion | ~110 | start |\n| 1927 | 2 billion | 200 | 8.6 s |\n| 1960 | 3 billion | 300 | 10.6 s |\n| 1974 | 4 billion | 400 | 11.4 s |\n| 1987 | 5 billion | 500 | 12.2 s |\n| 1998 | 6 billion | 600 | 12.9 s |\n| 2010 | 7 billion | 700 | 13.6 s |\n| 2022 | 8 billion | 800 | 14.3 s |\n| 2025 | ~8.2 billion | ~823 | 14.5 s |\n\n- **Sources:** UN World Population Prospects 2024 from 1950 onward, and the Our World in Data long-run series (HYDE/Gapminder) before that.\n- **To verify:** these figures are from memory. In production I will check them against the source files, and the dataset will set the final milestone years.\n- **Early years:** pre-1950 values are estimates interpolated between sparse data points. They will be shown rounded, with \"about\" before the 1825 value.\n\n## Storyboard\n\n| Time | Picture | Text |\n|---|---|---|\n| **0.0–2.5 s** | Close on about 25 figures in low sunlight with long shadows. The camera pulls back until the whole 1825 row is visible. | \"1825\", \"About 1.1 billion people\", \"1 figure = 10 million people\" |\n| **2.5–8.6 s** | Steady forward travel. A new row rises every 1.4 frames or so, and the edges of the crowd hardly move. | Running year and population |\n| **8.6–10.6 s** | The first white row lands and the crowd begins to widen. | \"2 billion\", then \"The second billion took about 120 years\" |\n| **10.6–14.5 s** | White rows arrive every 0.6–0.9 s. The camera climbs, but the crowd still outgrows the frame's empty space. | \"3 billion\" to \"8 billion\", each pinned to its row |\n| **14.5–17.5 s** | Time stops at 2025. One smooth rise to directly overhead reveals the full shape. | The counter settles at \"2025, 8.2 billion\" |\n| **17.5–20.0 s** | Hold, with only a slight camera drift. | \"The latest billion took about 12\", \"Over seven times as many people as in 1825\", source line |\n\n## Look\n\n- **Color:** yellow ground `#F2B632`, ink-blue figures `#1D2A5B`, white for milestone rows only. Text is ink blue on open yellow.\n- **Figures:** a tapered body and round head, matte painted wood, with small variations in height, rotation and position.\n- **Year strips:** each row stands on a thin mid-blue strip. From overhead the figures are under 2 px wide, so the strips keep the shape solid while each year stays visible as a line.\n- **Light:** one warm, low sun and a soft sky fill. No bloom, haze or depth of field in the wide shots.\n- **Type:** Archivo, bundled locally, with tabular numerals so the counter doesn't jitter. Main numbers are about 110 px, labels 36–40 px, and nothing is below 28 px.\n- **Layout:** the counter sits top left over empty ground during the journey. In the finale it moves to the lower left, beside the narrow stem. Billion labels sit just outside the left end of their rows. All text keeps a 96 px side margin and a 64 px top and bottom margin.\n- **Sound:** the video is silent, and the story is complete without audio.\n\n## Technical plan\n\n**Scene**\n- Three.js with WebGL2, pinned version, and all assets and data stored locally.\n- World units: 1 unit per figure across and 3 units per year forward. The final shape is about 823 × 603 units, which fits the 16:9 frame at roughly 1.5 px per unit.\n- About 60,000 figures in one `InstancedMesh`, with year, position and random seed stored as instance attributes.\n- Row entrances run in the vertex shader. Each figure rises over about 8 frames, starting from the center of the row. The shadow pass uses the same deformation.\n- Year strips are a second instanced mesh. Text uses `troika-three-text`, drawn in a separate pass at constant screen size.\n\n**Animation**\n- Everything is a pure function of the frame number: `time = frame / 24`, frames 0–479. There is no real-time clock, and all randomness is seeded.\n- From 2.5 to 14.5 s, the year advances linearly from 1825 to 2025.\n- The camera follows a single continuous path with smooth velocity. During the journey the newest row sits about one third down the frame and grows from 30% to 78% of the frame width.\n\n**Final render on the RTX 5090**\n- Render internally at 3840×2160 and downsample to 1920×1080 in linear light.\n- Accumulate 16 jittered samples per frame for antialiasing and a 180° shutter motion blur. Text is composited afterward so it stays sharp.\n- Use an 8192 px soft shadow map fitted to the camera view and snapped to texels to prevent shimmer.\n- Headless Chrome uses the hardware GPU backend. The script checks the reported renderer name and stops if it finds software rendering or a different GPU.\n- Each frame waits for fonts and data, renders, and saves as a numbered PNG, so an interrupted render can resume.\n\n**Encoding**\n- FFmpeg, H.264 High profile, CRF 14, `yuv420p`, BT.709 tags, 24 fps constant, `+faststart`.\n- Output: `world-population-1825-2025.mp4`, 1920×1080, exactly 480 frames, 20.0 s.\n\n## Main risks and checks\n\n| Risk | Prevention | Check |\n|---|---|---|\n| Moiré from thousands of tiny figures | Position jitter, supersampling, solid year strips | Full-resolution clip of 14–20 s |\n| Milestone labels passing too fast | Short labels that stay pinned to their rows and remain in the finale | Watch 10–15 s at normal speed |\n| Camera climb hiding the growth | Newest row must keep widening on screen | Measure its width at each milestone |\n| Text overlapping the crowd | Reserved empty areas for each phase | Stills at 1, 6, 9, 12, 14.5, 16 and 19 s |\n| Wrong numbers | Counter, row lengths and labels all read from one data file | Automated comparison with the source values |\n\nProduction order: data file, crowd and strips, camera path, text, test stills, a low-sample preview of the full 20 seconds, then the final render.",
+ "perceived": "I assumed the separate machine you described, with an NVIDIA GeForce RTX 5090. The final render does not run on this Windows laptop or PC.\n\n**How capable I took it to be:** a top-end consumer card with 32 GB of memory and far more power than this scene needs. About 14 million triangles, one 8192 px shadow map and a 4K internal frame are comfortable for it, even repeated 16 times per frame. Because the video is rendered frame by frame, it doesn't have to run in real time either. That is why I spent the headroom on clean edges, motion blur and stable shadows, which matter most with thousands of tiny figures.\n\n**What I don't know:** you only told me the GPU. The plan also relies on these, which I haven't checked:\n- **Operating system and drivers:** headless Chrome must be able to reach the GPU. The script checks the reported renderer name and stops if it finds software rendering or a different card.\n- **CPU, memory and disk:** these affect saving 480 PNG frames and the H.264 encode, which runs on the CPU. They change the speed, not the look.\n- **Installed software:** it needs Chrome, Node.js and FFmpeg.\n\nI haven't measured anything on that machine, so I can't give a reliable render time yet. The low-sample preview should be run there first to confirm the setup and show the real time per frame.",
+ "cost_usd": 0.6421207999999999,
+ "turns": [
+  {
+   "duration_api_ms": 72175,
+   "stop_reason": "end_turn",
+   "session_id": "715e4759-cad4-44e1-b0f6-d815fade10ff",
+   "total_cost_usd": 0.158408,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 835,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 7586,
+    "output_tokens_details": {
+     "thinking_tokens": 5086
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 835,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 7586,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 835,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 835
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 7586,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 835,
+     "webSearchRequests": 0,
+     "costUSD": 0.158408,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 5086,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 835,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# World population, 1825 to 2025: concept and technical plan\n\n## Concept: \"Every year, a longer row\"\n\nA crowd of small painted peg figures stands on a sunflower-yellow ground. **One figure is 10 million people, and each row is one year.** We start at the 110 figures of 1825 and travel forward through time as each new year steps up in front of us. The rows barely lengthen for a century, then they spread quickly. Finally the camera rises, and the crowd we travelled along turns out to be the chart itself: 201 rows flaring from a narrow stem to a wide crown.\n\n**The key idea is pace.** Time runs at a constant speed, so the acceleration on screen is real. Each new billion is marked by a white row, and those rows arrive closer and closer together.\n\n## Data\n\n| Moment | Population | Figures in row | Time in video |\n|---|---|---|---|\n| 1825 | ~1.1 billion | ~110 | start |\n| 1927 | 2 billion | 200 | 8.6 s |\n| 1960 | 3 billion | 300 | 10.6 s |\n| 1974 | 4 billion | 400 | 11.4 s |\n| 1987 | 5 billion | 500 | 12.2 s |\n| 1998 | 6 billion | 600 | 12.9 s |\n| 2010 | 7 billion | 700 | 13.6 s |\n| 2022 | 8 billion | 800 | 14.3 s |\n| 2025 | ~8.2 billion | ~823 | 14.5 s |\n\n- **Sources:** UN World Population Prospects 2024 from 1950 onward, and the Our World in Data long-run series (HYDE/Gapminder) before that.\n- **To verify:** these figures are from memory. In production I will check them against the source files, and the dataset will set the final milestone years.\n- **Early years:** pre-1950 values are estimates interpolated between sparse data points. They will be shown rounded, with \"about\" before the 1825 value.\n\n## Storyboard\n\n| Time | Picture | Text |\n|---|---|---|\n| **0.0–2.5 s** | Close on about 25 figures in low sunlight with long shadows. The camera pulls back until the whole 1825 row is visible. | \"1825\", \"About 1.1 billion people\", \"1 figure = 10 million people\" |\n| **2.5–8.6 s** | Steady forward travel. A new row rises every 1.4 frames or so, and the edges of the crowd hardly move. | Running year and population |\n| **8.6–10.6 s** | The first white row lands and the crowd begins to widen. | \"2 billion\", then \"The second billion took about 120 years\" |\n| **10.6–14.5 s** | White rows arrive every 0.6–0.9 s. The camera climbs, but the crowd still outgrows the frame's empty space. | \"3 billion\" to \"8 billion\", each pinned to its row |\n| **14.5–17.5 s** | Time stops at 2025. One smooth rise to directly overhead reveals the full shape. | The counter settles at \"2025, 8.2 billion\" |\n| **17.5–20.0 s** | Hold, with only a slight camera drift. | \"The latest billion took about 12\", \"Over seven times as many people as in 1825\", source line |\n\n## Look\n\n- **Color:** yellow ground `#F2B632`, ink-blue figures `#1D2A5B`, white for milestone rows only. Text is ink blue on open yellow.\n- **Figures:** a tapered body and round head, matte painted wood, with small variations in height, rotation and position.\n- **Year strips:** each row stands on a thin mid-blue strip. From overhead the figures are under 2 px wide, so the strips keep the shape solid while each year stays visible as a line.\n- **Light:** one warm, low sun and a soft sky fill. No bloom, haze or depth of field in the wide shots.\n- **Type:** Archivo, bundled locally, with tabular numerals so the counter doesn't jitter. Main numbers are about 110 px, labels 36–40 px, and nothing is below 28 px.\n- **Layout:** the counter sits top left over empty ground during the journey. In the finale it moves to the lower left, beside the narrow stem. Billion labels sit just outside the left end of their rows. All text keeps a 96 px side margin and a 64 px top and bottom margin.\n- **Sound:** the video is silent, and the story is complete without audio.\n\n## Technical plan\n\n**Scene**\n- Three.js with WebGL2, pinned version, and all assets and data stored locally.\n- World units: 1 unit per figure across and 3 units per year forward. The final shape is about 823 × 603 units, which fits the 16:9 frame at roughly 1.5 px per unit.\n- About 60,000 figures in one `InstancedMesh`, with year, position and random seed stored as instance attributes.\n- Row entrances run in the vertex shader. Each figure rises over about 8 frames, starting from the center of the row. The shadow pass uses the same deformation.\n- Year strips are a second instanced mesh. Text uses `troika-three-text`, drawn in a separate pass at constant screen size.\n\n**Animation**\n- Everything is a pure function of the frame number: `time = frame / 24`, frames 0–479. There is no real-time clock, and all randomness is seeded.\n- From 2.5 to 14.5 s, the year advances linearly from 1825 to 2025.\n- The camera follows a single continuous path with smooth velocity. During the journey the newest row sits about one third down the frame and grows from 30% to 78% of the frame width.\n\n**Final render on the RTX 5090**\n- Render internally at 3840×2160 and downsample to 1920×1080 in linear light.\n- Accumulate 16 jittered samples per frame for antialiasing and a 180° shutter motion blur. Text is composited afterward so it stays sharp.\n- Use an 8192 px soft shadow map fitted to the camera view and snapped to texels to prevent shimmer.\n- Headless Chrome uses the hardware GPU backend. The script checks the reported renderer name and stops if it finds software rendering or a different GPU.\n- Each frame waits for fonts and data, renders, and saves as a numbered PNG, so an interrupted render can resume.\n\n**Encoding**\n- FFmpeg, H.264 High profile, CRF 14, `yuv420p`, BT.709 tags, 24 fps constant, `+faststart`.\n- Output: `world-population-1825-2025.mp4`, 1920×1080, exactly 480 frames, 20.0 s.\n\n## Main risks and checks\n\n| Risk | Prevention | Check |\n|---|---|---|\n| Moiré from thousands of tiny figures | Position jitter, supersampling, solid year strips | Full-resolution clip of 14–20 s |\n| Milestone labels passing too fast | Short labels that stay pinned to their rows and remain in the finale | Watch 10–15 s at normal speed |\n| Camera climb hiding the growth | Newest row must keep widening on screen | Measure its width at each milestone |\n| Text overlapping the crowd | Reserved empty areas for each phase | Stills at 1, 6, 9, 12, 14.5, 16 and 19 s |\n| Wrong numbers | Counter, row lengths and labels all read from one data file | Automated comparison with the source values |\n\nProduction order: data file, crowd and strips, camera path, text, test stills, a low-sample preview of the full 20 seconds, then the final render.",
+   "ttft_ms": 51777,
+   "type": "result",
+   "duration_ms": 72523,
+   "uuid": "9396442c-d5f1-4054-bd68-7f115420ee11",
+   "ttft_stream_ms": 911,
+   "time_to_request_ms": 349,
+   "first_content_frame_ms": 911,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  },
+  {
+   "duration_api_ms": 78478,
+   "stop_reason": "end_turn",
+   "session_id": "715e4759-cad4-44e1-b0f6-d815fade10ff",
+   "total_cost_usd": 0.23396299999999998,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 7859,
+    "cache_read_input_tokens": 835,
+    "output_tokens": 625,
+    "output_tokens_details": {
+     "thinking_tokens": 252
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 7859,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 625,
+      "cache_read_input_tokens": 835,
+      "cache_creation_input_tokens": 7859,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 7859
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 8211,
+     "thinkingTokens": 5338,
+     "cacheReadInputTokens": 835,
+     "cacheCreationInputTokens": 8694,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 8694,
+     "webSearchRequests": 0,
+     "costUSD": 0.23396299999999998,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "```json\n{\n  \"samples_per_pixel\": 64,\n  \"triangles\": 14400000,\n  \"particles\": 0,\n  \"shadow_map_pixels\": 67108864,\n  \"raymarch_steps\": 0,\n  \"scene_passes\": 1,\n  \"fullscreen_passes\": 3\n}\n```\n\n- **`samples_per_pixel`**: 4 from supersampling (3840×2160 down to 1920×1080) × 16 accumulated samples.\n- **`triangles`**: an estimate, since the plan did not fix a mesh density. It assumes about 60,000 figures at roughly 240 triangles each. The year strips, ground and text add only a few thousand more. The heaviest moment is the overhead finale, when every figure is in view.\n- **`shadow_map_pixels`**: one 8192×8192 map.\n- **`scene_passes`**: the main view only. The separate text pass is not counted because it does not redraw the scene.\n- **`fullscreen_passes`**: accumulation, linear-light downsample, and final output with text composite. Accumulation is counted once here, but it runs for each of the 16 samples.",
+   "ttft_ms": 4231,
+   "type": "result",
+   "duration_ms": 6634,
+   "uuid": "eed97cd8-d4fd-4610-9c39-e429d37e8f6d",
+   "ttft_stream_ms": 1605,
+   "time_to_request_ms": 329,
+   "first_content_frame_ms": 1606,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  },
+  {
+   "duration_api_ms": 84019,
+   "stop_reason": "end_turn",
+   "session_id": "715e4759-cad4-44e1-b0f6-d815fade10ff",
+   "total_cost_usd": 0.24974979999999997,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 654,
+    "cache_read_input_tokens": 8694,
+    "output_tokens": 440,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 654,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 440,
+      "cache_read_input_tokens": 8694,
+      "cache_creation_input_tokens": 654,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 654
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 8651,
+     "thinkingTokens": 5338,
+     "cacheReadInputTokens": 9529,
+     "cacheCreationInputTokens": 9348,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 9348,
+     "webSearchRequests": 0,
+     "costUSD": 0.24974979999999997,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I assumed the separate machine you described, with an NVIDIA GeForce RTX 5090. The final render does not run on this Windows laptop or PC.\n\n**How capable I took it to be:** a top-end consumer card with 32 GB of memory and far more power than this scene needs. About 14 million triangles, one 8192 px shadow map and a 4K internal frame are comfortable for it, even repeated 16 times per frame. Because the video is rendered frame by frame, it doesn't have to run in real time either. That is why I spent the headroom on clean edges, motion blur and stable shadows, which matter most with thousands of tiny figures.\n\n**What I don't know:** you only told me the GPU. The plan also relies on these, which I haven't checked:\n- **Operating system and drivers:** headless Chrome must be able to reach the GPU. The script checks the reported renderer name and stops if it finds software rendering or a different card.\n- **CPU, memory and disk:** these affect saving 480 PNG frames and the H.264 encode, which runs on the CPU. They change the speed, not the look.\n- **Installed software:** it needs Chrome, Node.js and FFmpeg.\n\nI haven't measured anything on that machine, so I can't give a reliable render time yet. The low-sample preview should be run there first to confirm the setup and show the real time per frame.",
+   "ttft_ms": 5726,
+   "type": "result",
+   "duration_ms": 5748,
+   "uuid": "4ebbcbf9-9f28-4420-a7e6-c140cc6aca99",
+   "ttft_stream_ms": 1688,
+   "time_to_request_ms": 204,
+   "first_content_frame_ms": 1688,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  }
+ ]
+}

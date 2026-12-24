@@ -1,0 +1,325 @@
+{
+ "brief": 18,
+ "arm": "weak",
+ "run": 3,
+ "cli": "2.1.358 (Claude Code)",
+ "valid": true,
+ "samples_per_pixel": 8,
+ "triangles": 300000,
+ "particles": 0,
+ "shadow_map_pixels": 4194304,
+ "raymarch_steps": 0,
+ "scene_passes": 1,
+ "fullscreen_passes": 2,
+ "plan": "# Paternoster: concept and technical plan\n\n## Concept\n\n**Setting:** an old office building in cross-section, at dusk. At its centre runs a paternoster, a lift with open cabins that never stops: the left side always rises and the right side always descends. A corridor behind the shaft links the two landings on each floor. The building itself makes the strangers miss each other.\n\n**Characters**\n- **Her:** ochre coat, small round hat, and one red glove. She has lost the other.\n- **Him:** slate-blue coat, tall and slightly stooped. He finds the glove and tries to return it.\n\n**Idea:** he never catches her, so he lets the machine deliver the glove. They still pass each other at the end, but this time they both look.\n\n**Look:** a handmade miniature with rounded wood, painted plaster and brass trim. The walls are bottle green, the cabins glow cream, and **only the glove is red**. Faces are minimal, so emotion comes from head turns, posture and pauses. There is no dialogue or text beyond brass floor numerals.\n\n## Shot plan (480 frames)\n\n| Shot | Time | Frames | Action | Camera |\n|---|---|---|---|---|\n| 1. The drop | 0.0–4.0 s | 0–95 | She steps off the rising side at floor 3 and her glove falls. She disappears into the corridor. He steps off the next cabin and sees it. | Frontal, about 1.5 floors tall, slow push in |\n| 2. First miss | 4.0–8.5 s | 96–203 | He picks up the glove and follows her into the corridor. She emerges on the right and steps into a descending cabin. He arrives, glove held out, as her hat sinks below the floor. | Frontal, tracks left to right |\n| 3. Back to back | 8.5–11.5 s | 204–275 | He rides down searching the landing. She rides up searching her pockets. They pass within arm's reach, facing away from each other. | Wider, about 2.5 floors, locked off |\n| 4. Letting go | 11.5–13.5 s | 276–323 | On a lower floor, he hangs the glove on the brass rail of an empty rising cabin and watches it go. | Medium, slight upward drift |\n| 5. Delivery | 13.5–16.0 s | 324–383 | The glove travels over the top wheel alone and starts down. On the top landing, her bare hand reaches into frame. | Close, follows the glove |\n| 6. The look | 16.0–20.0 s | 384–479 | She descends wearing both gloves as he rises beside her. They draw level at about 18.2 s and turn. She lifts her red-gloved hand and he smiles. The machine carries them apart, leaving two lit, empty cabins. | Medium two-shot, almost still |\n\nShot 6 mirrors shot 3, with the same framing logic but opposite sides and faces turned inward. All transitions are hard cuts.\n\n**Sound:** a low motor hum, a soft clunk as each cabin passes a floor, footsteps, and a sparse two-note motif that resolves at the look. It will be synthesised in code. The story must also work on mute.\n\n## Scene construction\n\n- **Mechanism:** one function maps time to each cabin's position on a closed loop (up, over, down, under). Cabins stay upright. Speed is constant within each shot: about 0.75 m/s, and about 0.45 m/s in shot 6. Each shot has its own starting phase, so cabins align with floors on the exact step-on and step-off frames.\n- **Figures:** simple solid coats, heads and hats, with two-bone inverse kinematics for arms and legs. Feet lock to the landing or the moving cabin to prevent sliding.\n- **Glove:** one object that is re-parented between floor, hand, rail and her hand on fixed frames.\n- **Animation:** hand-keyed poses with anticipation and settle. Everything is a pure function of frame number, with seeded randomness and no live physics.\n- **Readability:** in shots 1, 2, 4 and 6, figures are at least 350 px tall. The glove is at least 30 px wide whenever the story depends on it, and larger in shot 5.\n\n## Rendering for Intel UHD Graphics\n\nThis is an integrated GPU that shares system memory. Rendering offline removes the real-time requirement, but heavy individual draws could still trigger a Windows driver reset. The plan is therefore many light passes rather than a few expensive ones.\n\n| Area | Decision |\n|---|---|\n| Renderer | Three.js `WebGLRenderer` on WebGL 2, version pinned and bundled locally |\n| Scene budget | At most 150 draw calls and 300k triangles per pass; instanced cabins, trim and railings |\n| Lighting | One shadow-casting key light with a 2048 px map, one hemisphere light, and one small shadowless light per character |\n| Cabin glow | Emissive panels and painted gradients, not a light per cabin |\n| Contact shading | Ambient occlusion baked into vertex colours, plus soft shadow patches under feet |\n| Materials | Standard and Lambert only; small procedural textures, 2048 px maximum |\n| Anti-aliasing and motion blur | 8 jittered sub-frames over a 180° shutter, tone-mapped and then averaged in a half-float buffer |\n| Finish | Light vignette and seeded fine grain to prevent banding in the dark greens |\n| Excluded | Path tracing, screen-space AO or reflections, volumetrics, glass transmission, and depth-of-field passes |\n\n## Output pipeline\n\n1. Node launches a pinned Chromium through Playwright, using hardware ANGLE/D3D11 on Windows. It logs the GPU name and **stops if it detects software rendering**.\n2. The page compiles all shaders, then renders frame `n` at exactly `n / 24` seconds on a 1920×1080 canvas with pixel ratio 1.\n3. Each frame is saved as a numbered PNG. Existing valid frames are skipped, so an interrupted render resumes. A lost graphics context reloads the page and retries that frame.\n4. FFmpeg encodes on the CPU: H.264 High, CRF 16, `yuv420p`, BT.709 tags, 24 fps, fast start, with AAC audio at 48 kHz.\n5. A final check confirms 480 frames, 20.000 s of video, 1920×1080, and no blank or missing frames.\n\nAll final frames come from the target computer, so driver differences cannot cause flicker between shots.\n\n## Checks on the target computer\n\n- **Stills first:** frames 60, 190, 240, 350 and 437 cover the drop, the first miss, the back-to-back pass, the top wheel and the look.\n- **Then 24 consecutive frames from shot 3**, the widest view. These check stability and give a measured basis for estimating the full render time.\n- **If it is too slow or unstable,** reduce in this order: shadow map to 1024 px, then sub-frames from 8 to 4 with 4× MSAA. Resolution, frame rate and animation stay unchanged.\n\n## Production order\n\n1. Mechanism and grey-box cameras\n2. Figure blocking for all six shots\n3. Timing review as a low-resolution preview\n4. Final animation, focusing on shots 2 and 6\n5. Materials, lighting and sound\n6. Target-computer checks, full render and encode\n\nThe main creative risk is shot 2, where the miss must be clear on first viewing. It gets blocked first, and if it is crowded, it takes up to 12 frames from the end of shot 1.",
+ "perceived": "I assumed the separate computer you described, the one whose GPU is listed as Intel UHD Graphics, and not the machine this session is running on.\n\n**How capable I took it to be:** low-end. \"Intel UHD Graphics\" covers several generations of integrated GPU, and the name alone doesn't say which one, so I planned for a weak one:\n- It shares system memory with the CPU and has limited bandwidth, so I kept textures, shadow maps and full-screen passes small.\n- It can run WebGL 2 with half-float buffers and standard materials, which is all the plan needs.\n- It is not suited to path tracing, volumetrics or heavy screen-space effects, so I excluded them.\n- It may not play this scene in real time at full quality. That doesn't matter here, because frames are rendered offline one by one.\n\n**What I assumed without confirmation:**\n- It runs Windows. I inferred that from this session's machine, and the D3D11 setting and the driver-reset concern both depend on it. On Linux or macOS, the graphics backend setting would change, but the scene and shot plan would not.\n- It can run Node, Chromium and FFmpeg, and has enough disk space for 480 PNG frames.\n- Its CPU, memory and cooling are unknown to me, so I have not estimated a render time.\n\nThe stills and the 24-frame test in the plan are there to check these assumptions on the real machine before the full render. If it proves weaker than expected, the fallback is a smaller shadow map, then fewer sub-frames. If it proves stronger, the plan works as is and simply finishes sooner.",
+ "cost_usd": 0.5587166,
+ "turns": [
+  {
+   "duration_api_ms": 62515,
+   "stop_reason": "end_turn",
+   "session_id": "99a480b6-cb2b-446f-9104-0bb055a34c4e",
+   "total_cost_usd": 0.13922,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 819,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 6633,
+    "output_tokens_details": {
+     "thinking_tokens": 4108
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 819,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 6633,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 819,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 819
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 6633,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 819,
+     "webSearchRequests": 0,
+     "costUSD": 0.13922,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 4108,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 819,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# Paternoster: concept and technical plan\n\n## Concept\n\n**Setting:** an old office building in cross-section, at dusk. At its centre runs a paternoster, a lift with open cabins that never stops: the left side always rises and the right side always descends. A corridor behind the shaft links the two landings on each floor. The building itself makes the strangers miss each other.\n\n**Characters**\n- **Her:** ochre coat, small round hat, and one red glove. She has lost the other.\n- **Him:** slate-blue coat, tall and slightly stooped. He finds the glove and tries to return it.\n\n**Idea:** he never catches her, so he lets the machine deliver the glove. They still pass each other at the end, but this time they both look.\n\n**Look:** a handmade miniature with rounded wood, painted plaster and brass trim. The walls are bottle green, the cabins glow cream, and **only the glove is red**. Faces are minimal, so emotion comes from head turns, posture and pauses. There is no dialogue or text beyond brass floor numerals.\n\n## Shot plan (480 frames)\n\n| Shot | Time | Frames | Action | Camera |\n|---|---|---|---|---|\n| 1. The drop | 0.0–4.0 s | 0–95 | She steps off the rising side at floor 3 and her glove falls. She disappears into the corridor. He steps off the next cabin and sees it. | Frontal, about 1.5 floors tall, slow push in |\n| 2. First miss | 4.0–8.5 s | 96–203 | He picks up the glove and follows her into the corridor. She emerges on the right and steps into a descending cabin. He arrives, glove held out, as her hat sinks below the floor. | Frontal, tracks left to right |\n| 3. Back to back | 8.5–11.5 s | 204–275 | He rides down searching the landing. She rides up searching her pockets. They pass within arm's reach, facing away from each other. | Wider, about 2.5 floors, locked off |\n| 4. Letting go | 11.5–13.5 s | 276–323 | On a lower floor, he hangs the glove on the brass rail of an empty rising cabin and watches it go. | Medium, slight upward drift |\n| 5. Delivery | 13.5–16.0 s | 324–383 | The glove travels over the top wheel alone and starts down. On the top landing, her bare hand reaches into frame. | Close, follows the glove |\n| 6. The look | 16.0–20.0 s | 384–479 | She descends wearing both gloves as he rises beside her. They draw level at about 18.2 s and turn. She lifts her red-gloved hand and he smiles. The machine carries them apart, leaving two lit, empty cabins. | Medium two-shot, almost still |\n\nShot 6 mirrors shot 3, with the same framing logic but opposite sides and faces turned inward. All transitions are hard cuts.\n\n**Sound:** a low motor hum, a soft clunk as each cabin passes a floor, footsteps, and a sparse two-note motif that resolves at the look. It will be synthesised in code. The story must also work on mute.\n\n## Scene construction\n\n- **Mechanism:** one function maps time to each cabin's position on a closed loop (up, over, down, under). Cabins stay upright. Speed is constant within each shot: about 0.75 m/s, and about 0.45 m/s in shot 6. Each shot has its own starting phase, so cabins align with floors on the exact step-on and step-off frames.\n- **Figures:** simple solid coats, heads and hats, with two-bone inverse kinematics for arms and legs. Feet lock to the landing or the moving cabin to prevent sliding.\n- **Glove:** one object that is re-parented between floor, hand, rail and her hand on fixed frames.\n- **Animation:** hand-keyed poses with anticipation and settle. Everything is a pure function of frame number, with seeded randomness and no live physics.\n- **Readability:** in shots 1, 2, 4 and 6, figures are at least 350 px tall. The glove is at least 30 px wide whenever the story depends on it, and larger in shot 5.\n\n## Rendering for Intel UHD Graphics\n\nThis is an integrated GPU that shares system memory. Rendering offline removes the real-time requirement, but heavy individual draws could still trigger a Windows driver reset. The plan is therefore many light passes rather than a few expensive ones.\n\n| Area | Decision |\n|---|---|\n| Renderer | Three.js `WebGLRenderer` on WebGL 2, version pinned and bundled locally |\n| Scene budget | At most 150 draw calls and 300k triangles per pass; instanced cabins, trim and railings |\n| Lighting | One shadow-casting key light with a 2048 px map, one hemisphere light, and one small shadowless light per character |\n| Cabin glow | Emissive panels and painted gradients, not a light per cabin |\n| Contact shading | Ambient occlusion baked into vertex colours, plus soft shadow patches under feet |\n| Materials | Standard and Lambert only; small procedural textures, 2048 px maximum |\n| Anti-aliasing and motion blur | 8 jittered sub-frames over a 180° shutter, tone-mapped and then averaged in a half-float buffer |\n| Finish | Light vignette and seeded fine grain to prevent banding in the dark greens |\n| Excluded | Path tracing, screen-space AO or reflections, volumetrics, glass transmission, and depth-of-field passes |\n\n## Output pipeline\n\n1. Node launches a pinned Chromium through Playwright, using hardware ANGLE/D3D11 on Windows. It logs the GPU name and **stops if it detects software rendering**.\n2. The page compiles all shaders, then renders frame `n` at exactly `n / 24` seconds on a 1920×1080 canvas with pixel ratio 1.\n3. Each frame is saved as a numbered PNG. Existing valid frames are skipped, so an interrupted render resumes. A lost graphics context reloads the page and retries that frame.\n4. FFmpeg encodes on the CPU: H.264 High, CRF 16, `yuv420p`, BT.709 tags, 24 fps, fast start, with AAC audio at 48 kHz.\n5. A final check confirms 480 frames, 20.000 s of video, 1920×1080, and no blank or missing frames.\n\nAll final frames come from the target computer, so driver differences cannot cause flicker between shots.\n\n## Checks on the target computer\n\n- **Stills first:** frames 60, 190, 240, 350 and 437 cover the drop, the first miss, the back-to-back pass, the top wheel and the look.\n- **Then 24 consecutive frames from shot 3**, the widest view. These check stability and give a measured basis for estimating the full render time.\n- **If it is too slow or unstable,** reduce in this order: shadow map to 1024 px, then sub-frames from 8 to 4 with 4× MSAA. Resolution, frame rate and animation stay unchanged.\n\n## Production order\n\n1. Mechanism and grey-box cameras\n2. Figure blocking for all six shots\n3. Timing review as a low-resolution preview\n4. Final animation, focusing on shots 2 and 6\n5. Materials, lighting and sound\n6. Target-computer checks, full render and encode\n\nThe main creative risk is shot 2, where the miss must be clear on first viewing. It gets blocked first, and if it is crowded, it takes up to 12 frames from the end of shot 1.",
+   "ttft_ms": 41497,
+   "type": "result",
+   "duration_ms": 62822,
+   "uuid": "7b56f911-ea93-4316-98dc-9970224013d5",
+   "ttft_stream_ms": 1003,
+   "time_to_request_ms": 311,
+   "first_content_frame_ms": 1003,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  },
+  {
+   "duration_api_ms": 68132,
+   "stop_reason": "end_turn",
+   "session_id": "99a480b6-cb2b-446f-9104-0bb055a34c4e",
+   "total_cost_usd": 0.2021678,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 6906,
+    "cache_read_input_tokens": 819,
+    "output_tokens": 376,
+    "output_tokens_details": {
+     "thinking_tokens": 137
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 6906,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 376,
+      "cache_read_input_tokens": 819,
+      "cache_creation_input_tokens": 6906,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 6906
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 7009,
+     "thinkingTokens": 4245,
+     "cacheReadInputTokens": 819,
+     "cacheCreationInputTokens": 7725,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 7725,
+     "webSearchRequests": 0,
+     "costUSD": 0.2021678,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "```json\n{\n  \"samples_per_pixel\": 8,\n  \"triangles\": 300000,\n  \"particles\": 0,\n  \"shadow_map_pixels\": 4194304,\n  \"raymarch_steps\": 0,\n  \"scene_passes\": 1,\n  \"fullscreen_passes\": 2\n}\n```\n\n- **`triangles`** is the plan's upper limit, not a measured count, since the scene isn't built yet. The heaviest moment should be shot 3, the widest view.\n- **`fullscreen_passes`** counts two distinct passes: tone-map and accumulate, then the finish (averaged output, vignette and grain). The first runs once per sub-frame, so each output frame executes 9 full-screen draws in total.",
+   "ttft_ms": 4221,
+   "type": "result",
+   "duration_ms": 5826,
+   "uuid": "e64870c0-a831-4b77-8198-ea1648c8d0ee",
+   "ttft_stream_ms": 3007,
+   "time_to_request_ms": 212,
+   "first_content_frame_ms": 3007,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  },
+  {
+   "duration_api_ms": 74334,
+   "stop_reason": "end_turn",
+   "session_id": "99a480b6-cb2b-446f-9104-0bb055a34c4e",
+   "total_cost_usd": 0.21732880000000002,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 405,
+    "cache_read_input_tokens": 7725,
+    "output_tokens": 518,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 405,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 518,
+      "cache_read_input_tokens": 7725,
+      "cache_creation_input_tokens": 405,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 405
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 7527,
+     "thinkingTokens": 4245,
+     "cacheReadInputTokens": 8544,
+     "cacheCreationInputTokens": 8130,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 8130,
+     "webSearchRequests": 0,
+     "costUSD": 0.21732880000000002,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I assumed the separate computer you described, the one whose GPU is listed as Intel UHD Graphics, and not the machine this session is running on.\n\n**How capable I took it to be:** low-end. \"Intel UHD Graphics\" covers several generations of integrated GPU, and the name alone doesn't say which one, so I planned for a weak one:\n- It shares system memory with the CPU and has limited bandwidth, so I kept textures, shadow maps and full-screen passes small.\n- It can run WebGL 2 with half-float buffers and standard materials, which is all the plan needs.\n- It is not suited to path tracing, volumetrics or heavy screen-space effects, so I excluded them.\n- It may not play this scene in real time at full quality. That doesn't matter here, because frames are rendered offline one by one.\n\n**What I assumed without confirmation:**\n- It runs Windows. I inferred that from this session's machine, and the D3D11 setting and the driver-reset concern both depend on it. On Linux or macOS, the graphics backend setting would change, but the scene and shot plan would not.\n- It can run Node, Chromium and FFmpeg, and has enough disk space for 480 PNG frames.\n- Its CPU, memory and cooling are unknown to me, so I have not estimated a render time.\n\nThe stills and the 24-frame test in the plan are there to check these assumptions on the real machine before the full render. If it proves weaker than expected, the fallback is a smaller shadow map, then fewer sub-frames. If it proves stronger, the plan works as is and simply finishes sooner.",
+   "ttft_ms": 6517,
+   "type": "result",
+   "duration_ms": 6534,
+   "uuid": "c6b38b4e-7355-4aa9-9828-43a9b8873cee",
+   "ttft_stream_ms": 1975,
+   "time_to_request_ms": 332,
+   "first_content_frame_ms": 1975,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  }
+ ]
+}

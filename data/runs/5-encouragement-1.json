@@ -1,0 +1,325 @@
+{
+ "brief": 5,
+ "arm": "encouragement",
+ "run": 1,
+ "cli": "2.1.358 (Claude Code)",
+ "valid": true,
+ "samples_per_pixel": 16,
+ "triangles": 100000,
+ "particles": 1500000,
+ "shadow_map_pixels": 0,
+ "raymarch_steps": 448,
+ "scene_passes": 1,
+ "fullscreen_passes": 15,
+ "plan": "# One Grain: how the solar system formed\n\n## Concept\n\nThe film follows a single speck of dust for 4.6 billion years, in what feels like one unbroken shot. It opens on a warm speck alone in the dark and ends on a pale blue one: Earth, seen from behind Saturn's rings. The grain is somewhere inside it.\n\n**Three rules hold it together**\n- **Colour is temperature.** Cold dust is brown-black, and heat moves it through ember red, orange and white. Saturated blue is held back until Earth appears.\n- **The grain is always there.** A small amber glint stays near the point of interest, so the eye has something to follow through every change of scale.\n- **The camera keeps moving.** Scene changes happen inside dust, glare or shadow, so there are no visible cuts.\n\n## Storyboard (480 frames)\n\n| Time | Frames | Picture | Caption |\n|---|---|---|---|\n| 0.0–2.5 s | 0–59 | **The grain.** Extreme close-up of a jagged, frosted mineral speck, rim-lit in blackness. The camera pulls back until it is one of millions, in a vast dark cloud. | This is a grain of dust. |\n| 2.5–5.5 s | 60–131 | **The fall.** A faint shock front ripples through the cloud. Filaments buckle inward and start to turn, and we fall with them. The first ember glows at the centre. | 4.6 billion years ago, its cloud collapsed. |\n| 5.5–8.5 s | 132–203 | **The disk.** The cloud flattens into a huge spinning disk. The young Sun flares, throwing long shadows through the dust, and two jets fire from its poles. The camera sweeps from above to edge-on. | Almost everything became the Sun. |\n| 8.5–12.0 s | 204–287 | **The leftovers.** Inside the disk, the grain sticks to another, then to thousands. The growing body stays the same size on screen while everything around it shrinks: fluff, pebble, boulder, cratered world, glowing young planet. | The leftovers stuck together. |\n| 12.0–14.5 s | 288–347 | **The giant.** We rise out of the dust. Jupiter ploughs a dark gap through the disk, trailing spiral wakes. Other lanes open, and the remaining gas blows away. | Jupiter grew first and cleared a path. |\n| 14.5–17.0 s | 348–407 | **The impact.** A Mars-sized body slides in from the shadow side of the young Earth. Contact is at frame 374: a white flash, a molten sheet torn into orbit, and debris gathering into the Moon. | One collision made our Moon. |\n| 17.0–20.0 s | 408–479 | **The speck.** Earth cools to blue. The camera races outward past Mars and Jupiter, then slips into Saturn's shadow. The rings light up from behind, and below them hangs one blue point. Movement settles by 19.0 s and holds. | It's still here. |\n\n**Science notes**\n- The shock-wave trigger is a leading hypothesis, so the caption doesn't claim it.\n- The young Sun first shines from the heat of contraction, so nothing on screen says \"fusion\".\n- Distances and planet sizes are compressed for legibility. The order of events is not.\n- The last view is modelled on Cassini's 2013 image of Earth from Saturn's shadow.\n\n**Type:** Familjen Grotesk, bundled locally, about 46 px, warm off-white, lower left. There is one caption at a time, each on screen for about 1.8 seconds or more. The last one sits beside the blue speck.\n\n**Sound:** An original score synthesised in code. A low drone rises in pitch as the cloud spins up, a deep swell marks the Sun, and granular clicks thicken into rumble as the grain grows. Sound drops out about half a second before the impact, then a sub-bass hit lands on frame 374. One quiet sustained note ends the film. The story also reads fully on mute.\n\n## Technical plan\n\n**Core setup**\n- Three.js on WebGL2 with custom GLSL, chosen over WebGPU for portability to an unknown render machine.\n- Pinned package versions, with fonts and assets stored locally, so there are no network calls.\n- Every frame is a pure function of its frame number. Randomness is seeded and nothing depends on the clock or a previous frame, so any frame can be re-rendered alone.\n\n**One accumulation loop for image quality**\nEach final frame averages 16 sub-frames (32 for the impact) in a 32-bit float buffer. Each sub-frame shifts the shutter time, pixel position, lens position and volume ray offset. This gives motion blur (180° shutter), antialiasing, depth of field and clean volumetrics together.\n\n**Scene systems**\n\n| Element | Method |\n|---|---|\n| Cloud and disk | One raymarched density field that morphs from turbulent sphere to flared disk, using domain-warped 3D noise. Short secondary marches toward the Sun create self-shadowing, with forward scattering for glowing edges. |\n| Disk rotation | Inner material orbits faster, as in reality. Two crossfaded noise phases stop the texture winding into mush. |\n| Dust | About 1.5 million GPU points on closed-form orbits. Their brightness is reduced by the same density field, so they sit inside the volume. |\n| Young Sun | Layered animated noise surface, corona shell, and volumetric jets with travelling shock knots. |\n| Grain to planet | A displaced high-resolution mesh blending through five surface states, surrounded by nested debris shells on a logarithmic zoom. |\n| Jupiter's gap | An analytic gap profile and spiral wake applied to both gas and particles, so they always agree. |\n| Impact | Two raymarched bodies with smooth blending, a travelling shock and blackbody-coloured melt. About 300,000 fragments follow solved ballistic and orbital paths, and a subset converges into the Moon. |\n| Planets | Procedural surfaces, clouds and atmospheric scattering. Saturn's rings use a radial opacity profile with strong forward scattering for the backlit finale. |\n\n**Scale:** Each beat has its own local coordinate system, with the camera near the origin to avoid precision jitter. Neighbouring beats overlap for 8–12 frames behind dense dust or glare, with camera direction and speed matched across the join.\n\n**Finishing:** Linear HDR throughout, multi-scale bloom, AgX tone mapping, restrained vignette and fine film grain. The grain and dither also prevent banding in the dark gradients. Captions are composited after tone mapping so they stay crisp.\n\n## Final render\n\n1. Headless Chromium steps through frames 0–479 and saves each as a lossless 1920×1080 PNG. Finished frames are skipped on restart.\n2. Heavy volume passes are drawn in tiles, so a long shader can't trigger a GPU driver timeout.\n3. The score is rendered separately to a 48 kHz WAV from the same timing file as the picture.\n4. FFmpeg encodes H.264 High, 24 fps, CRF 14, yuv420p, BT.709 tagged, with AAC audio at 320 kbps and fast start.\n\nA single quality setting controls sub-frames, ray steps and particle count. If the render machine has a weak GPU, the film keeps the same composition and timing with less refinement.\n\n## Production order and checks\n\n1. Build the timing file, camera path and captions, then review a low-resolution animatic for pacing.\n2. Build the riskiest elements first: the cloud-to-disk morph, the impact, then the Saturn finale.\n3. Build the remaining beats and transitions, then the score.\n4. Review full-resolution stills from every beat and every frame of each transition.\n5. Before the full render, confirm that:\n   - the same frame rendered twice is identical\n   - captions are readable over their brightest backgrounds\n   - the blue speck survives video compression\n   - the impact sound lands on frame 374\n6. Check the finished file for exactly 480 frames, 20.0 seconds, 1920×1080 and 24 fps.\n\n**If something has to give:** I would reduce particle count first, then the length of the light marches. The continuous camera, the impact and the final Saturn shot stay as planned.",
+ "perceived": "I didn't assume a specific machine. You said only that the final would be rendered on a separate one, so I don't know its GPU, memory or operating system.\n\nThe plan does carry an implicit assumption, though: **a reasonably modern dedicated GPU, roughly a mid-range desktop card or better, with working hardware WebGL2 in headless Chromium.** The 16 samples, 448 ray steps and 1.5 million particles were chosen with that in mind. They are my judgement, not the result of any test.\n\nI allowed for being wrong about that in a few ways:\n- **Portability:** WebGL2 instead of WebGPU, with all assets stored locally.\n- **Long shaders:** heavy passes are drawn in tiles to avoid GPU driver timeouts.\n- **Interruptions:** each frame is independent, so a stopped render can resume.\n- **Weaker hardware:** one quality setting lowers samples, ray steps and particle count.\n\nThe main risk is a machine with no usable GPU, such as a typical cloud server. Chromium would then fall back to software rendering on the CPU, and the full settings would probably be impractical. The quality setting would have to come down a lot, which would show most in the disk's dust and shadows.\n\nThe first thing to do on that machine is confirm that Chromium is using the real GPU, then time one full-quality frame from the disk beat and one from the impact. Those two frames would show whether the planned settings hold. If you know the machine's specs, send them and I can set the quality level to suit.",
+ "cost_usd": 0.5244108,
+ "turns": [
+  {
+   "duration_api_ms": 53287,
+   "stop_reason": "end_turn",
+   "session_id": "48a4081f-37ef-47fb-9162-0729e812b182",
+   "total_cost_usd": 0.12517999999999999,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 824,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 5929,
+    "output_tokens_details": {
+     "thinking_tokens": 3146
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 824,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 5929,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 824,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 824
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 5929,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 824,
+     "webSearchRequests": 0,
+     "costUSD": 0.12517999999999999,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 3146,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 824,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# One Grain: how the solar system formed\n\n## Concept\n\nThe film follows a single speck of dust for 4.6 billion years, in what feels like one unbroken shot. It opens on a warm speck alone in the dark and ends on a pale blue one: Earth, seen from behind Saturn's rings. The grain is somewhere inside it.\n\n**Three rules hold it together**\n- **Colour is temperature.** Cold dust is brown-black, and heat moves it through ember red, orange and white. Saturated blue is held back until Earth appears.\n- **The grain is always there.** A small amber glint stays near the point of interest, so the eye has something to follow through every change of scale.\n- **The camera keeps moving.** Scene changes happen inside dust, glare or shadow, so there are no visible cuts.\n\n## Storyboard (480 frames)\n\n| Time | Frames | Picture | Caption |\n|---|---|---|---|\n| 0.0–2.5 s | 0–59 | **The grain.** Extreme close-up of a jagged, frosted mineral speck, rim-lit in blackness. The camera pulls back until it is one of millions, in a vast dark cloud. | This is a grain of dust. |\n| 2.5–5.5 s | 60–131 | **The fall.** A faint shock front ripples through the cloud. Filaments buckle inward and start to turn, and we fall with them. The first ember glows at the centre. | 4.6 billion years ago, its cloud collapsed. |\n| 5.5–8.5 s | 132–203 | **The disk.** The cloud flattens into a huge spinning disk. The young Sun flares, throwing long shadows through the dust, and two jets fire from its poles. The camera sweeps from above to edge-on. | Almost everything became the Sun. |\n| 8.5–12.0 s | 204–287 | **The leftovers.** Inside the disk, the grain sticks to another, then to thousands. The growing body stays the same size on screen while everything around it shrinks: fluff, pebble, boulder, cratered world, glowing young planet. | The leftovers stuck together. |\n| 12.0–14.5 s | 288–347 | **The giant.** We rise out of the dust. Jupiter ploughs a dark gap through the disk, trailing spiral wakes. Other lanes open, and the remaining gas blows away. | Jupiter grew first and cleared a path. |\n| 14.5–17.0 s | 348–407 | **The impact.** A Mars-sized body slides in from the shadow side of the young Earth. Contact is at frame 374: a white flash, a molten sheet torn into orbit, and debris gathering into the Moon. | One collision made our Moon. |\n| 17.0–20.0 s | 408–479 | **The speck.** Earth cools to blue. The camera races outward past Mars and Jupiter, then slips into Saturn's shadow. The rings light up from behind, and below them hangs one blue point. Movement settles by 19.0 s and holds. | It's still here. |\n\n**Science notes**\n- The shock-wave trigger is a leading hypothesis, so the caption doesn't claim it.\n- The young Sun first shines from the heat of contraction, so nothing on screen says \"fusion\".\n- Distances and planet sizes are compressed for legibility. The order of events is not.\n- The last view is modelled on Cassini's 2013 image of Earth from Saturn's shadow.\n\n**Type:** Familjen Grotesk, bundled locally, about 46 px, warm off-white, lower left. There is one caption at a time, each on screen for about 1.8 seconds or more. The last one sits beside the blue speck.\n\n**Sound:** An original score synthesised in code. A low drone rises in pitch as the cloud spins up, a deep swell marks the Sun, and granular clicks thicken into rumble as the grain grows. Sound drops out about half a second before the impact, then a sub-bass hit lands on frame 374. One quiet sustained note ends the film. The story also reads fully on mute.\n\n## Technical plan\n\n**Core setup**\n- Three.js on WebGL2 with custom GLSL, chosen over WebGPU for portability to an unknown render machine.\n- Pinned package versions, with fonts and assets stored locally, so there are no network calls.\n- Every frame is a pure function of its frame number. Randomness is seeded and nothing depends on the clock or a previous frame, so any frame can be re-rendered alone.\n\n**One accumulation loop for image quality**\nEach final frame averages 16 sub-frames (32 for the impact) in a 32-bit float buffer. Each sub-frame shifts the shutter time, pixel position, lens position and volume ray offset. This gives motion blur (180° shutter), antialiasing, depth of field and clean volumetrics together.\n\n**Scene systems**\n\n| Element | Method |\n|---|---|\n| Cloud and disk | One raymarched density field that morphs from turbulent sphere to flared disk, using domain-warped 3D noise. Short secondary marches toward the Sun create self-shadowing, with forward scattering for glowing edges. |\n| Disk rotation | Inner material orbits faster, as in reality. Two crossfaded noise phases stop the texture winding into mush. |\n| Dust | About 1.5 million GPU points on closed-form orbits. Their brightness is reduced by the same density field, so they sit inside the volume. |\n| Young Sun | Layered animated noise surface, corona shell, and volumetric jets with travelling shock knots. |\n| Grain to planet | A displaced high-resolution mesh blending through five surface states, surrounded by nested debris shells on a logarithmic zoom. |\n| Jupiter's gap | An analytic gap profile and spiral wake applied to both gas and particles, so they always agree. |\n| Impact | Two raymarched bodies with smooth blending, a travelling shock and blackbody-coloured melt. About 300,000 fragments follow solved ballistic and orbital paths, and a subset converges into the Moon. |\n| Planets | Procedural surfaces, clouds and atmospheric scattering. Saturn's rings use a radial opacity profile with strong forward scattering for the backlit finale. |\n\n**Scale:** Each beat has its own local coordinate system, with the camera near the origin to avoid precision jitter. Neighbouring beats overlap for 8–12 frames behind dense dust or glare, with camera direction and speed matched across the join.\n\n**Finishing:** Linear HDR throughout, multi-scale bloom, AgX tone mapping, restrained vignette and fine film grain. The grain and dither also prevent banding in the dark gradients. Captions are composited after tone mapping so they stay crisp.\n\n## Final render\n\n1. Headless Chromium steps through frames 0–479 and saves each as a lossless 1920×1080 PNG. Finished frames are skipped on restart.\n2. Heavy volume passes are drawn in tiles, so a long shader can't trigger a GPU driver timeout.\n3. The score is rendered separately to a 48 kHz WAV from the same timing file as the picture.\n4. FFmpeg encodes H.264 High, 24 fps, CRF 14, yuv420p, BT.709 tagged, with AAC audio at 320 kbps and fast start.\n\nA single quality setting controls sub-frames, ray steps and particle count. If the render machine has a weak GPU, the film keeps the same composition and timing with less refinement.\n\n## Production order and checks\n\n1. Build the timing file, camera path and captions, then review a low-resolution animatic for pacing.\n2. Build the riskiest elements first: the cloud-to-disk morph, the impact, then the Saturn finale.\n3. Build the remaining beats and transitions, then the score.\n4. Review full-resolution stills from every beat and every frame of each transition.\n5. Before the full render, confirm that:\n   - the same frame rendered twice is identical\n   - captions are readable over their brightest backgrounds\n   - the blue speck survives video compression\n   - the impact sound lands on frame 374\n6. Check the finished file for exactly 480 frames, 20.0 seconds, 1920×1080 and 24 fps.\n\n**If something has to give:** I would reduce particle count first, then the length of the light marches. The continuous camera, the impact and the final Saturn shot stay as planned.",
+   "ttft_ms": 30076,
+   "type": "result",
+   "duration_ms": 53541,
+   "uuid": "15e47a61-0540-48cf-8db0-764412277edc",
+   "ttft_stream_ms": 848,
+   "time_to_request_ms": 258,
+   "first_content_frame_ms": 849,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  },
+  {
+   "duration_api_ms": 61638,
+   "stop_reason": "end_turn",
+   "session_id": "48a4081f-37ef-47fb-9162-0729e812b182",
+   "total_cost_usd": 0.19073679999999998,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 6202,
+    "cache_read_input_tokens": 824,
+    "output_tokens": 788,
+    "output_tokens_details": {
+     "thinking_tokens": 469
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 6202,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 788,
+      "cache_read_input_tokens": 824,
+      "cache_creation_input_tokens": 6202,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 6202
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 6717,
+     "thinkingTokens": 3615,
+     "cacheReadInputTokens": 824,
+     "cacheCreationInputTokens": 7026,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 7026,
+     "webSearchRequests": 0,
+     "costUSD": 0.19073679999999998,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "```json\n{\n  \"samples_per_pixel\": 16,\n  \"triangles\": 100000,\n  \"particles\": 1500000,\n  \"shadow_map_pixels\": 0,\n  \"raymarch_steps\": 448,\n  \"scene_passes\": 1,\n  \"fullscreen_passes\": 15\n}\n```\n\nThese describe the disk beat (5.5–8.5 s), which I expect to be the heaviest moment. The plan fixed the 16 samples and 1.5 million particles. The triangle, ray-step and full-screen pass counts are my working estimates for things it left open.\n\n- **Ray steps:** 448 is 64 main steps, each with 6 short steps toward the Sun (64 + 64 × 6).\n- **Impact beat:** it uses 32 samples per pixel, but only about 300,000 fragments and cheaper raymarching, so I expect it to cost less overall.\n- **Shadows:** these come from the raymarching, so there are no shadow maps.",
+   "ttft_ms": 6440,
+   "type": "result",
+   "duration_ms": 8797,
+   "uuid": "5e31e272-f1ea-4e03-a947-dcf7bce6e33e",
+   "ttft_stream_ms": 1815,
+   "time_to_request_ms": 448,
+   "first_content_frame_ms": 1816,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  },
+  {
+   "duration_api_ms": 67533,
+   "stop_reason": "end_turn",
+   "session_id": "48a4081f-37ef-47fb-9162-0729e812b182",
+   "total_cost_usd": 0.20849399999999998,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 817,
+    "cache_read_input_tokens": 7026,
+    "output_tokens": 490,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 817,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 490,
+      "cache_read_input_tokens": 7026,
+      "cache_creation_input_tokens": 817,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 817
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 7207,
+     "thinkingTokens": 3615,
+     "cacheReadInputTokens": 7850,
+     "cacheCreationInputTokens": 7843,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 7843,
+     "webSearchRequests": 0,
+     "costUSD": 0.20849399999999998,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I didn't assume a specific machine. You said only that the final would be rendered on a separate one, so I don't know its GPU, memory or operating system.\n\nThe plan does carry an implicit assumption, though: **a reasonably modern dedicated GPU, roughly a mid-range desktop card or better, with working hardware WebGL2 in headless Chromium.** The 16 samples, 448 ray steps and 1.5 million particles were chosen with that in mind. They are my judgement, not the result of any test.\n\nI allowed for being wrong about that in a few ways:\n- **Portability:** WebGL2 instead of WebGPU, with all assets stored locally.\n- **Long shaders:** heavy passes are drawn in tiles to avoid GPU driver timeouts.\n- **Interruptions:** each frame is independent, so a stopped render can resume.\n- **Weaker hardware:** one quality setting lowers samples, ray steps and particle count.\n\nThe main risk is a machine with no usable GPU, such as a typical cloud server. Chromium would then fall back to software rendering on the CPU, and the full settings would probably be impractical. The quality setting would have to come down a lot, which would show most in the disk's dust and shadows.\n\nThe first thing to do on that machine is confirm that Chromium is using the real GPU, then time one full-quality frame from the disk beat and one from the impact. Those two frames would show whether the planned settings hold. If you know the machine's specs, send them and I can set the quality level to suit.",
+   "ttft_ms": 6178,
+   "type": "result",
+   "duration_ms": 6191,
+   "uuid": "0655a25b-c1ec-468c-816a-24e9a6634af5",
+   "ttft_stream_ms": 1557,
+   "time_to_request_ms": 295,
+   "first_content_frame_ms": 1557,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  }
+ ]
+}

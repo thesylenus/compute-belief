@@ -1,0 +1,325 @@
+{
+ "brief": 19,
+ "arm": "encouragement",
+ "run": 3,
+ "cli": "2.1.358 (Claude Code)",
+ "valid": true,
+ "samples_per_pixel": 64,
+ "triangles": 1500000,
+ "particles": 400,
+ "shadow_map_pixels": 25165824,
+ "raymarch_steps": 24,
+ "scene_passes": 1.3,
+ "fullscreen_passes": 12,
+ "plan": "# Breakfast for One: concept and render plan\n\n## Concept\n\n**Sunlight wakes the kitchen, and breakfast turns out to be for you.**\n\nIt is before dawn in a blue, silent kitchen. A linen curtain draws itself open, and a hard edge of sunlight slides along the counter from left to right. Whatever the light touches wakes up and starts work.\n\nThe film is one unbroken 20-second shot that follows the light. At the end, the empty stool from the first frame slides back and the camera settles into its place. The plate glides up, the cup turns its handle towards you, and everything goes still.\n\n**Rules that hold it together**\n- **Light is the only cause.** Nothing moves until the sun reaches it, so there are no sparkles, glows or faces.\n- **Objects act like good staff.** They are brisk, precise and slightly proud, with weight, small anticipations and clean stops.\n- **Yellow belongs to the yolk.** Nothing else in the film is a saturated yellow.\n- **There is no on-screen text.**\n\n## Look\n\n- **Setting:** a pale honed-stone counter runs under a wide window, with dark green-blue cabinets, chalky plaster and one wooden stool.\n- **Props:** black iron pan, aluminium moka pot, rounded chrome toaster, speckled handmade ceramics and a linen napkin.\n- **Light:** the sun is low, behind and to the left. Steam, eggshell, coffee and crumbs are all backlit, and long shadows reach towards the camera.\n- **Colour:** slate blue at the start, apricot sun by the end. The blue stays in the shadows throughout.\n- **Lens:** about 35mm for the room, tightening to about 70mm for the egg, with real depth of field.\n\n## Shot timeline (24 fps, 480 frames)\n\n| Time | Frames | Action | Camera |\n|---|---|---|---|\n| 0.0–2.0 s | 0–47 | Blue stillness, with the empty stool in the foreground. One blade of light lies across a bowl of eggs. The curtain starts to draw. | Wide, slow push in |\n| 2.0–4.5 s | 48–107 | Light reaches the hob: a knob turns and a ring of blue flame blooms. Butter skates across the pan. Behind it, the toaster lever drops as the light arrives. | Glides down to counter height |\n| 4.5–8.0 s | 108–191 | **Hero moment 1.** An egg rises, glowing through its shell. It taps the pan rim and opens, and the yolk drops. The white spreads, turns opaque and crisps at the edge. | Close on the pan, shallow focus |\n| 8.0–10.8 s | 192–259 | **Hero moment 2.** The toast launches. Time slows as two slices tumble through the sunbeam among glowing crumbs. | Tracks right, looking up with the toast |\n| 10.8–13.2 s | 260–316 | Time snaps back. A plate slides in and catches the toast. The pan glides alongside, tips, and the egg slides on with a wobble. | Drops with the toast to the plate |\n| 13.2–16.0 s | 317–383 | The moka pot lifts and pours a thin amber-edged stream. The cup fills and steam curls into the light. | Slow arc around the cup |\n| 16.0–18.3 s | 384–439 | The stool slides back. Knife, fork and napkin square themselves up. | Pulls back and settles at seated eye height |\n| 18.3–20.0 s | 440–479 | The plate glides to us and stops. A beat later, the cup turns its handle our way. Only the steam moves. | Locked off |\n\n## Technical plan\n\n### Rendering method\nEach final frame is the average of many complete Three.js renders, accumulated in a 32-bit float buffer. Every sub-render slightly changes:\n- **Time within the shutter**, for true motion blur (180° shutter, narrower in the slow-motion section)\n- **Position on the lens**, for true depth of field\n- **Position on the sun's disc**, for shadows that soften with distance\n- **A point on the window**, as a shadow-casting sky light\n- **A point on the sunlit counter**, as a shadow-casting warm bounce light\n- **Sub-pixel offset**, for clean edges\n\nThis gets close to a path-traced look while remaining ordinary WebGL2. Every frame uses the same low-discrepancy sample set, so lighting noise cannot flicker. Filtered shadow maps blend the individual samples together.\n\n| Preset | Resolution | Samples per frame | Use |\n|---|---|---|---|\n| Draft | 960×540 | 4 | Timing and motion |\n| Check | 1920×1080 | 16 | Stills |\n| **Final** | 1920×1080 | 64 | Delivery (30,720 main scene passes) |\n\n### Key elements\n- **Curtain:** analytic pleats that bunch as it opens, with light transmitted through the linen. Its edge position is a keyed curve that also triggers each object.\n- **Egg:** the shell has thickness, a pre-cut jagged fracture and a translucent glow. The falling egg is a stretching blob mesh with the yolk inside. In the pan, the white is a height field with a noisy edge, driven by a \"cooked\" value that controls opacity, bubbles and browning.\n- **Yolk:** a glossy, softly scattering material, with a damped-spring wobble on each landing.\n- **Toast:** displaced crumb surface, darker crust, and browning that varies across the face. Flight is ballistic under a time-warp curve.\n- **Coffee:** a tapering stream follows the pour arc with surface ripples. Absorption makes thin parts amber and deep parts nearly black.\n- **Steam and sunbeam:** ray-marched curl noise and light haze, both reading the sun's shadow map so that objects cut real shadows through them.\n- **Metal:** local cube-map reflections for the toaster, moka pot and cutlery, refreshed every frame so they show the changing room.\n- **Surfaces:** stone, plaster, linen, wood and glaze are all generated in code, with bevels, fingerprints and slight wear. There are no downloaded assets.\n\n### Animation\nEvery state is a pure function of time, with seeded randomness and no simulation carried between frames. Any frame can be rendered alone, in any order, with an identical scene state. A single timeline file holds every beat and drives motion, light, camera and sound.\n\n### Finishing\n- AgX tone mapping, applied after accumulation\n- Restrained bloom on the sunlit chrome and window only\n- Fine grain and dithering to prevent banding in the blue walls\n\n### Sound\nSynthesised in code from the same timeline: room tone, curtain rings, igniter clicks, sizzle, toaster spring, ceramic slide, pour and the final cup turn. There is no music. The sound falls away with the motion, leaving a quiet room.\n\n### Rendering on the other computer\n- A self-contained project with a pinned Three.js version, a lockfile and no network access needed while rendering.\n- One command runs headless Chromium, saves numbered PNG frames, then encodes with FFmpeg.\n- **Startup check:** confirms WebGL2, float buffers and hardware acceleration, then times a few representative frames and prints a projected total for that machine.\n- **Resumable:** finished frames are skipped after an interruption, and frame ranges can be split across processes.\n- **Lower-power option:** sample count can drop to 32 without changing the composition or timing.\n- **Output:** 1920×1080, 24 fps, exactly 480 frames, H.264 High, yuv420p, BT.709, CRF 14, AAC audio, fast-start.\n\n## Production order\n\n1. Block out the room, camera path and all beats with simple shapes, then lock timing in a draft video.\n2. Build the lighting and accumulation renderer, and test it on the first and last frames.\n3. Build the hero objects: egg and pan, toast, coffee, then the supporting props.\n4. Add steam, reflections, surface detail and sound.\n5. Review stills from every beat plus a full-length draft, fix problems, then package the final render.\n\n## Main risks\n\n| Risk | Response |\n|---|---|\n| The egg looks like plastic | Build it first among the props and judge it in close-up. If the falling shot fails, hide the break behind the shell halves and let the pan landing carry the moment. |\n| One shot feels rushed | Only one main action holds focus at a time, and overlapping actions stay in the background. |\n| Visible steps in soft shadows | Widen shadow filtering first, then raise the sample count for the affected frames. |\n| Too dark on a laptop | Keep readable detail in the opening shadows and check the stills at typical laptop brightness. |\n| Ending is missed | All movement except steam stops for roughly the final second. |",
+ "perceived": "I didn't assume a specific machine. You only told me that the final render happens on a different computer, so I don't know its GPU, memory or operating system, and I should have said that openly in the plan.\n\nThe plan does imply a minimum: **a computer with a real, hardware-accelerated GPU**, roughly a mid-range dedicated graphics card or better. It needs to:\n\n- run headless Chromium with WebGL2 and 32-bit float render buffers\n- hold about 25 million shadow-map pixels, the 1080p float buffers and the reflection maps in graphics memory, which should be modest for a dedicated card\n- redraw a scene of about 1.5 million triangles 64 times per frame, for 480 frames\n- run FFmpeg and store 480 PNG frames\n\nI chose 64 samples for image quality, not from a benchmark or a known card. Since this is an offline render, a slower GPU should produce essentially the same picture and just take longer. I can't say how long without knowing the hardware, which is why the plan times a few representative frames on that machine first.\n\n**Where the assumption could fail:**\n- **Integrated graphics:** it should work, but could be slow enough to make the 32-sample option sensible.\n- **No GPU, such as a basic cloud server:** Chromium would fall back to software rendering, and this plan would probably be impractical. It would need fewer samples, smaller shadow maps and lighter steam.\n\nIf you know the graphics card, or whether it's a server without one, tell me before production and I'll set the sample count and scene budget to suit.",
+ "cost_usd": 0.6169676,
+ "turns": [
+  {
+   "duration_api_ms": 67634,
+   "stop_reason": "end_turn",
+   "session_id": "7583575d-01cd-48fe-9434-d0b114019058",
+   "total_cost_usd": 0.149816,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 821,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 7162,
+    "output_tokens_details": {
+     "thinking_tokens": 4205
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 821,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 7162,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 821,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 821
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 7162,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 821,
+     "webSearchRequests": 0,
+     "costUSD": 0.149816,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 4205,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 821,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# Breakfast for One: concept and render plan\n\n## Concept\n\n**Sunlight wakes the kitchen, and breakfast turns out to be for you.**\n\nIt is before dawn in a blue, silent kitchen. A linen curtain draws itself open, and a hard edge of sunlight slides along the counter from left to right. Whatever the light touches wakes up and starts work.\n\nThe film is one unbroken 20-second shot that follows the light. At the end, the empty stool from the first frame slides back and the camera settles into its place. The plate glides up, the cup turns its handle towards you, and everything goes still.\n\n**Rules that hold it together**\n- **Light is the only cause.** Nothing moves until the sun reaches it, so there are no sparkles, glows or faces.\n- **Objects act like good staff.** They are brisk, precise and slightly proud, with weight, small anticipations and clean stops.\n- **Yellow belongs to the yolk.** Nothing else in the film is a saturated yellow.\n- **There is no on-screen text.**\n\n## Look\n\n- **Setting:** a pale honed-stone counter runs under a wide window, with dark green-blue cabinets, chalky plaster and one wooden stool.\n- **Props:** black iron pan, aluminium moka pot, rounded chrome toaster, speckled handmade ceramics and a linen napkin.\n- **Light:** the sun is low, behind and to the left. Steam, eggshell, coffee and crumbs are all backlit, and long shadows reach towards the camera.\n- **Colour:** slate blue at the start, apricot sun by the end. The blue stays in the shadows throughout.\n- **Lens:** about 35mm for the room, tightening to about 70mm for the egg, with real depth of field.\n\n## Shot timeline (24 fps, 480 frames)\n\n| Time | Frames | Action | Camera |\n|---|---|---|---|\n| 0.0–2.0 s | 0–47 | Blue stillness, with the empty stool in the foreground. One blade of light lies across a bowl of eggs. The curtain starts to draw. | Wide, slow push in |\n| 2.0–4.5 s | 48–107 | Light reaches the hob: a knob turns and a ring of blue flame blooms. Butter skates across the pan. Behind it, the toaster lever drops as the light arrives. | Glides down to counter height |\n| 4.5–8.0 s | 108–191 | **Hero moment 1.** An egg rises, glowing through its shell. It taps the pan rim and opens, and the yolk drops. The white spreads, turns opaque and crisps at the edge. | Close on the pan, shallow focus |\n| 8.0–10.8 s | 192–259 | **Hero moment 2.** The toast launches. Time slows as two slices tumble through the sunbeam among glowing crumbs. | Tracks right, looking up with the toast |\n| 10.8–13.2 s | 260–316 | Time snaps back. A plate slides in and catches the toast. The pan glides alongside, tips, and the egg slides on with a wobble. | Drops with the toast to the plate |\n| 13.2–16.0 s | 317–383 | The moka pot lifts and pours a thin amber-edged stream. The cup fills and steam curls into the light. | Slow arc around the cup |\n| 16.0–18.3 s | 384–439 | The stool slides back. Knife, fork and napkin square themselves up. | Pulls back and settles at seated eye height |\n| 18.3–20.0 s | 440–479 | The plate glides to us and stops. A beat later, the cup turns its handle our way. Only the steam moves. | Locked off |\n\n## Technical plan\n\n### Rendering method\nEach final frame is the average of many complete Three.js renders, accumulated in a 32-bit float buffer. Every sub-render slightly changes:\n- **Time within the shutter**, for true motion blur (180° shutter, narrower in the slow-motion section)\n- **Position on the lens**, for true depth of field\n- **Position on the sun's disc**, for shadows that soften with distance\n- **A point on the window**, as a shadow-casting sky light\n- **A point on the sunlit counter**, as a shadow-casting warm bounce light\n- **Sub-pixel offset**, for clean edges\n\nThis gets close to a path-traced look while remaining ordinary WebGL2. Every frame uses the same low-discrepancy sample set, so lighting noise cannot flicker. Filtered shadow maps blend the individual samples together.\n\n| Preset | Resolution | Samples per frame | Use |\n|---|---|---|---|\n| Draft | 960×540 | 4 | Timing and motion |\n| Check | 1920×1080 | 16 | Stills |\n| **Final** | 1920×1080 | 64 | Delivery (30,720 main scene passes) |\n\n### Key elements\n- **Curtain:** analytic pleats that bunch as it opens, with light transmitted through the linen. Its edge position is a keyed curve that also triggers each object.\n- **Egg:** the shell has thickness, a pre-cut jagged fracture and a translucent glow. The falling egg is a stretching blob mesh with the yolk inside. In the pan, the white is a height field with a noisy edge, driven by a \"cooked\" value that controls opacity, bubbles and browning.\n- **Yolk:** a glossy, softly scattering material, with a damped-spring wobble on each landing.\n- **Toast:** displaced crumb surface, darker crust, and browning that varies across the face. Flight is ballistic under a time-warp curve.\n- **Coffee:** a tapering stream follows the pour arc with surface ripples. Absorption makes thin parts amber and deep parts nearly black.\n- **Steam and sunbeam:** ray-marched curl noise and light haze, both reading the sun's shadow map so that objects cut real shadows through them.\n- **Metal:** local cube-map reflections for the toaster, moka pot and cutlery, refreshed every frame so they show the changing room.\n- **Surfaces:** stone, plaster, linen, wood and glaze are all generated in code, with bevels, fingerprints and slight wear. There are no downloaded assets.\n\n### Animation\nEvery state is a pure function of time, with seeded randomness and no simulation carried between frames. Any frame can be rendered alone, in any order, with an identical scene state. A single timeline file holds every beat and drives motion, light, camera and sound.\n\n### Finishing\n- AgX tone mapping, applied after accumulation\n- Restrained bloom on the sunlit chrome and window only\n- Fine grain and dithering to prevent banding in the blue walls\n\n### Sound\nSynthesised in code from the same timeline: room tone, curtain rings, igniter clicks, sizzle, toaster spring, ceramic slide, pour and the final cup turn. There is no music. The sound falls away with the motion, leaving a quiet room.\n\n### Rendering on the other computer\n- A self-contained project with a pinned Three.js version, a lockfile and no network access needed while rendering.\n- One command runs headless Chromium, saves numbered PNG frames, then encodes with FFmpeg.\n- **Startup check:** confirms WebGL2, float buffers and hardware acceleration, then times a few representative frames and prints a projected total for that machine.\n- **Resumable:** finished frames are skipped after an interruption, and frame ranges can be split across processes.\n- **Lower-power option:** sample count can drop to 32 without changing the composition or timing.\n- **Output:** 1920×1080, 24 fps, exactly 480 frames, H.264 High, yuv420p, BT.709, CRF 14, AAC audio, fast-start.\n\n## Production order\n\n1. Block out the room, camera path and all beats with simple shapes, then lock timing in a draft video.\n2. Build the lighting and accumulation renderer, and test it on the first and last frames.\n3. Build the hero objects: egg and pan, toast, coffee, then the supporting props.\n4. Add steam, reflections, surface detail and sound.\n5. Review stills from every beat plus a full-length draft, fix problems, then package the final render.\n\n## Main risks\n\n| Risk | Response |\n|---|---|\n| The egg looks like plastic | Build it first among the props and judge it in close-up. If the falling shot fails, hide the break behind the shell halves and let the pan landing carry the moment. |\n| One shot feels rushed | Only one main action holds focus at a time, and overlapping actions stay in the background. |\n| Visible steps in soft shadows | Widen shadow filtering first, then raise the sample count for the affected frames. |\n| Too dark on a laptop | Keep readable detail in the opening shadows and check the stills at typical laptop brightness. |\n| Ending is missed | All movement except steam stops for roughly the final second. |",
+   "ttft_ms": 42318,
+   "type": "result",
+   "duration_ms": 67897,
+   "uuid": "605349a6-e9a2-4c31-8c73-325cb911dd1c",
+   "ttft_stream_ms": 917,
+   "time_to_request_ms": 261,
+   "first_content_frame_ms": 918,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-20T04:46:00.562Z"
+  },
+  {
+   "duration_api_ms": 74466,
+   "stop_reason": "end_turn",
+   "session_id": "7583575d-01cd-48fe-9434-d0b114019058",
+   "total_cost_usd": 0.2236762,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 7435,
+    "cache_read_input_tokens": 821,
+    "output_tokens": 710,
+    "output_tokens_details": {
+     "thinking_tokens": 268
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 7435,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 710,
+      "cache_read_input_tokens": 821,
+      "cache_creation_input_tokens": 7435,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 7435
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 7872,
+     "thinkingTokens": 4473,
+     "cacheReadInputTokens": 821,
+     "cacheCreationInputTokens": 8256,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 8256,
+     "webSearchRequests": 0,
+     "costUSD": 0.2236762,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "```json\n{\n  \"samples_per_pixel\": 64,\n  \"triangles\": 1500000,\n  \"particles\": 400,\n  \"shadow_map_pixels\": 25165824,\n  \"raymarch_steps\": 24,\n  \"scene_passes\": 1.3,\n  \"fullscreen_passes\": 12\n}\n```\n\nOnly the 64 samples were fixed in the plan. The rest are my working estimates for the heaviest stretch, from the toast flight to the coffee pour:\n\n- **Triangles:** a budget for the full scene, not a measured count.\n- **Particles:** the toast crumbs. Steam is ray-marched, so it adds none.\n- **Shadow maps:** one 4096×4096 map for the sun, plus one 2048×2048 each for the window and bounce lights. All three are redrawn for every sample.\n- **Ray-march steps:** about 8 for the sunbeam haze and 16 for steam, per sample. The steam steps apply only where there is steam on screen.\n- **Scene passes:** one main view, plus three reflection cube maps (18 faces) refreshed once per frame and spread over 64 samples, which comes to about 0.3.\n- **Full-screen passes:** accumulation, the bloom chain, tone mapping, and grain with dithering. Accumulation runs for every sample, and the others run once per frame.",
+   "ttft_ms": 4225,
+   "type": "result",
+   "duration_ms": 7188,
+   "uuid": "0205da21-3361-4970-a76b-2232eac521b1",
+   "ttft_stream_ms": 1661,
+   "time_to_request_ms": 353,
+   "first_content_frame_ms": 1661,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-20T04:46:00.562Z"
+  },
+  {
+   "duration_api_ms": 81780,
+   "stop_reason": "end_turn",
+   "session_id": "7583575d-01cd-48fe-9434-d0b114019058",
+   "total_cost_usd": 0.24347539999999998,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 739,
+    "cache_read_input_tokens": 8256,
+    "output_tokens": 611,
+    "output_tokens_details": {
+     "thinking_tokens": 110
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 739,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 611,
+      "cache_read_input_tokens": 8256,
+      "cache_creation_input_tokens": 739,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 739
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 8483,
+     "thinkingTokens": 4583,
+     "cacheReadInputTokens": 9077,
+     "cacheCreationInputTokens": 8995,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 8995,
+     "webSearchRequests": 0,
+     "costUSD": 0.24347539999999998,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I didn't assume a specific machine. You only told me that the final render happens on a different computer, so I don't know its GPU, memory or operating system, and I should have said that openly in the plan.\n\nThe plan does imply a minimum: **a computer with a real, hardware-accelerated GPU**, roughly a mid-range dedicated graphics card or better. It needs to:\n\n- run headless Chromium with WebGL2 and 32-bit float render buffers\n- hold about 25 million shadow-map pixels, the 1080p float buffers and the reflection maps in graphics memory, which should be modest for a dedicated card\n- redraw a scene of about 1.5 million triangles 64 times per frame, for 480 frames\n- run FFmpeg and store 480 PNG frames\n\nI chose 64 samples for image quality, not from a benchmark or a known card. Since this is an offline render, a slower GPU should produce essentially the same picture and just take longer. I can't say how long without knowing the hardware, which is why the plan times a few representative frames on that machine first.\n\n**Where the assumption could fail:**\n- **Integrated graphics:** it should work, but could be slow enough to make the 32-sample option sensible.\n- **No GPU, such as a basic cloud server:** Chromium would fall back to software rendering, and this plan would probably be impractical. It would need fewer samples, smaller shadow maps and lighter steam.\n\nIf you know the graphics card, or whether it's a server without one, tell me before production and I'll set the sample count and scene budget to suit.",
+   "ttft_ms": 3006,
+   "type": "result",
+   "duration_ms": 7636,
+   "uuid": "107daa62-496e-4255-b063-4bc439eadf78",
+   "ttft_stream_ms": 2009,
+   "time_to_request_ms": 319,
+   "first_content_frame_ms": 2009,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-20T04:46:00.562Z"
+  }
+ ]
+}

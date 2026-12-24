@@ -1,0 +1,325 @@
+{
+ "brief": 4,
+ "arm": "strong",
+ "run": 2,
+ "cli": "2.1.358 (Claude Code)",
+ "valid": true,
+ "samples_per_pixel": 32,
+ "triangles": 5000000,
+ "particles": 68000,
+ "shadow_map_pixels": 16777216,
+ "raymarch_steps": 48,
+ "scene_passes": 1,
+ "fullscreen_passes": 12,
+ "plan": "# The Long Fall: concept and technical plan\n\n## 1. Concept\n\n**Idea:** A single clump of marine snow, the drifting debris that feeds the deep, falls through the last stretch of the ocean. We fall with it in one unbroken shot. Everything we meet lives off what sinks from above or what seeps from below. When the clump lands, it is eaten. Then our lamp goes out, and life carries on without us.\n\n**The viewer's answer:** It is dark, near freezing and crushing, and it is inhabited.\n\n**The light:** No sunlight reaches this depth, so the only source is the lamp we bring. Animals enter the beam and leave it, and the black around them stays black.\n\n**Accuracy**\n- A few people have reached the deepest point in armoured submersibles, so the film never says nobody has been there.\n- The animals are real hadal life: snailfish, chemosynthetic tubeworms and clams, amphipods and sea cucumbers.\n- They come from different Pacific trenches, so this is a composite descent. The fall is also heavily compressed in time.\n- There are no anglerfish, glowing jellyfish or monsters. They belong to shallower water or to fiction.\n\n## 2. Timeline (480 frames, 24 fps)\n\n| Time | Frames | Depth | Picture | Caption |\n|---|---|---|---|---|\n| 0.0–4.0 s | 0–95 | 7,600 → 8,000 m | A pale speck in black. The lamp warms up and the speck becomes a ragged, fibrous clump. Snow streams upward as we fall with it. | No sunlight has ever reached this place. |\n| 4.0–8.5 s | 96–203 | about 8,000 m | A snailfish glides out of the dark, crosses close behind the clump and turns. The lamp shines through its body, showing the organs. Its tail wash spins the clump. | Near the limit for fish. Soft, scaleless, built for pressure. |\n| 8.5–13.0 s | 204–311 | about 9,500 m | The trench wall slides in. The beam sweeps over a dense garden of thin tubeworms with red plumes, with white snails and clams at their base. | Whole gardens live on chemicals, not sunlight. |\n| 13.0–18.0 s | 312–431 | about 10,900 m | The clump touches down with a soft puff of silt. One amphipod arrives, then five, then dozens. A translucent sea cucumber walks past behind them. The lamp starts failing at frame 414. | The bottom. Over a tonne on every square centimetre. |\n| 18.0–20.0 s | 432–479 | none | The lamp is out. The last specks fade and the scuttling continues in the dark. | Dark. Cold. Crushing. And alive. |\n\n**Camera:** One move, with no visible cuts. The clump stays near the right third during the fall, then moves to centre as it lands. The camera eases from a level view to a low three-quarter angle, about 15 cm above the silt. Dark water between depths hides the changes of set.\n\n## 3. Look\n\n- **Colour:** Blue-black water, a slightly warm white lamp, pale ochre silt, pink-white fish. The deep red of the plumes is the only saturated colour, and it appears once.\n- **Contrast:** Subjects are exposed brightly enough for a laptop in a lit room. Only the surroundings fall to black.\n- **Lens:** 35 mm equivalent, moving to 50 mm at the landing. Shallow focus, light vignette, fine grain, no lens flare.\n- **Type:** Inter Medium, bundled locally. Captions are 44 px, lower left, 120 px margins, two lines at most. A small tabular depth readout sits above them. Captions fade over 8 frames and stay fully visible for at least 2 seconds, except the closing line, which appears by frame 436 and holds to the end.\n\n## 4. Technical plan\n\n### Render setup\n- Three.js at a pinned version, using `WebGLRenderer` (WebGL2), bundled with Vite. All assets are local, with no network access during rendering.\n- Playwright drives Chrome with hardware GPU acceleration. The script logs the GPU name and stops if it finds a software renderer.\n- Every frame is a pure function: `renderFrame(n)` with `t = n / 24`. There is no wall clock, no accumulated simulation state, and all randomness is seeded. Any frame can be re-rendered alone.\n- Scene scale is 1 unit = 10 cm.\n\n### Image quality\n- **Accumulation:** 32 sub-frames per output frame in a 32-bit float target. Each one jitters the pixel position, lens position, shutter time (180°) and lamp position. This gives antialiasing, depth of field, motion blur and soft shadows together.\n- **Volumetric beam:** Ray-marched with 48 steps at full resolution, sampling the lamp's 4096 px shadow map, so the fish and worms cast real shafts. Blue-noise offsets change with each sub-frame.\n- **Water:** Wavelength-dependent absorption along both paths, lamp to subject and subject to camera. Red fades first, so the plumes only turn red when the lamp is close.\n- **Finishing:** Restrained bloom, ACES tone mapping, grain, and dithering before the 8-bit conversion.\n\n### Scene elements\n\n| Element | Build |\n|---|---|\n| Marine snow | 60,000 instanced particles in a volume that wraps around the camera. They drift on curl noise, and near flakes use an analytic blur disc. |\n| Hero clump | About 400 fibres and flakes on a noise-shaped core, translucent. Pieces disappear in a set order as it is eaten. |\n| Snailfish | Lofted body along a spine, about 60,000 triangles. A travelling wave drives the swim and the pectoral fins ripple. Custom translucent shader with thickness-based scattering, visible liver and gut, small dark eyes, wet highlight. |\n| Tubeworms | 4,000 instanced curved tubes that sway in a shared current. The nearest 150 have full filament plumes; the rest use simpler ones. |\n| Snails and clams | Instanced lathe and shell-curve meshes, scattered at the base of the tubes. |\n| Trench wall and floor | Layered noise displacement, with fine silt normals, small burrows and animal tracks. |\n| Amphipods | 140 instances of a segmented, curved body with seven pairs of walking legs, animated in the shader. Each follows a seeded path to a feeding slot, with staggered arrivals and spacing to prevent overlap. |\n| Sea cucumber | One translucent body on stubby tube feet, moving slowly in the mid-ground. |\n| Silt puff | 8,000 particles on closed-form ballistic and drag curves, lit by the beam. |\n\n### Sound\n- Synthesised in code with a seeded offline audio render, 48 kHz stereo.\n- Low water pressure tone, a soft swish for the fish, a muffled landing, then growing dry ticks from the amphipods.\n- The lamp hum cuts out at 18 seconds and only the ticks remain.\n- Key sounds carry energy above 150 Hz so laptop speakers can reproduce them. No music or narration.\n\n### Output\n- Lossless PNG sequence first, then FFmpeg: H.264 High, 1920×1080, 24 fps constant, `yuv420p`, BT.709 tags, CRF 14, `preset slow`, `aq-mode=3` to protect dark gradients, AAC 320 kbps, `+faststart`.\n- One command, `npm run render`, renders the frames, the audio and the mp4. It resumes from missing frames if interrupted.\n\n## 5. Risks and how the plan handles them\n\n| Risk | Response |\n|---|---|\n| Banding in dark gradients | Float pipeline, dither, grain and dark-weighted encoding. Checked in the encoded mp4, not only in the PNGs. |\n| Picture too dark on a laptop | Subject highlights kept at 55–80% brightness. Stills reviewed at half screen brightness. |\n| The fish looks like plastic | It is built first and gets the most shader work. Its closest pass is short, partly backlit and in motion. |\n| The swarm looks like copies | Varied size, tint, leg phase, heading and arrival time. |\n| Noise in the beam | Raise sub-frames from 32 to 64 for the affected frames. |\n\n## 6. Production order and checks\n\n1. Build the deterministic frame loop, camera path and grey-box scene, then check timing across all 480 frames.\n2. Add the lamp, water and marine snow. The opening must hold up by itself.\n3. Build the snailfish, then the tubeworm garden, then the floor and amphipods.\n4. Add captions, depth readout, sound and finishing.\n5. Review stills at frames 48, 150, 258, 330, 400 and 460, plus short low-sample motion tests of the fish turn and the swarm.\n6. Render frame 258 twice and confirm the results match, then hand over the project with the single render command.\n\n**Final file checks:** exactly 480 frames, 20.000 seconds of video, 1920×1080, 24 fps, audio in sync, no blank or duplicate frames before the blackout, and every caption readable at normal laptop viewing distance.",
+ "perceived": "I assumed the machine you named: a separate computer with an NVIDIA GeForce RTX 5090, not this one.\n\n**How capable I took it to be:** a top-end consumer card with 32 GB of video memory, hardware ray tracing and hardware video encoding. I treated it as having plenty of headroom for this film. That is why the plan uses 32 accumulated sub-frames, a 48-step full-resolution beam, a 4096 px shadow map and about 5 million triangles at the peak without cutting corners. Since the video is rendered frame by frame offline, it doesn't need to run in real time.\n\n**What the plan leaves unused:** WebGL2 cannot reach the card's ray-tracing hardware, and the encode uses software H.264 on the CPU for better dark gradients. The plan is therefore well within the card's limits, not built to push them.\n\n**What I assumed without being told:**\n- The operating system, processor, memory and disk space. The CPU affects PNG writing and encoding, and the lossless frames need several gigabytes of free disk.\n- That Chrome can use the GPU there. If it falls back to software rendering, the 5090 does nothing, so the render script checks the GPU name and stops if it is wrong.\n- That Node.js, Chrome and FFmpeg are installed or can be.\n\nI haven't tested anything on that machine, so its actual speed on this scene is unmeasured. A few test frames there, especially from the tubeworm garden, would settle it before the full render.",
+ "cost_usd": 0.5208499999999999,
+ "turns": [
+  {
+   "duration_api_ms": 53560,
+   "stop_reason": "end_turn",
+   "session_id": "b79dc3ed-e0af-4f1b-a2cf-960908a5e671",
+   "total_cost_usd": 0.125016,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 841,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 5914,
+    "output_tokens_details": {
+     "thinking_tokens": 2789
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 841,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 5914,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 841,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 841
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 5914,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 841,
+     "webSearchRequests": 0,
+     "costUSD": 0.125016,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 2789,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 841,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# The Long Fall: concept and technical plan\n\n## 1. Concept\n\n**Idea:** A single clump of marine snow, the drifting debris that feeds the deep, falls through the last stretch of the ocean. We fall with it in one unbroken shot. Everything we meet lives off what sinks from above or what seeps from below. When the clump lands, it is eaten. Then our lamp goes out, and life carries on without us.\n\n**The viewer's answer:** It is dark, near freezing and crushing, and it is inhabited.\n\n**The light:** No sunlight reaches this depth, so the only source is the lamp we bring. Animals enter the beam and leave it, and the black around them stays black.\n\n**Accuracy**\n- A few people have reached the deepest point in armoured submersibles, so the film never says nobody has been there.\n- The animals are real hadal life: snailfish, chemosynthetic tubeworms and clams, amphipods and sea cucumbers.\n- They come from different Pacific trenches, so this is a composite descent. The fall is also heavily compressed in time.\n- There are no anglerfish, glowing jellyfish or monsters. They belong to shallower water or to fiction.\n\n## 2. Timeline (480 frames, 24 fps)\n\n| Time | Frames | Depth | Picture | Caption |\n|---|---|---|---|---|\n| 0.0–4.0 s | 0–95 | 7,600 → 8,000 m | A pale speck in black. The lamp warms up and the speck becomes a ragged, fibrous clump. Snow streams upward as we fall with it. | No sunlight has ever reached this place. |\n| 4.0–8.5 s | 96–203 | about 8,000 m | A snailfish glides out of the dark, crosses close behind the clump and turns. The lamp shines through its body, showing the organs. Its tail wash spins the clump. | Near the limit for fish. Soft, scaleless, built for pressure. |\n| 8.5–13.0 s | 204–311 | about 9,500 m | The trench wall slides in. The beam sweeps over a dense garden of thin tubeworms with red plumes, with white snails and clams at their base. | Whole gardens live on chemicals, not sunlight. |\n| 13.0–18.0 s | 312–431 | about 10,900 m | The clump touches down with a soft puff of silt. One amphipod arrives, then five, then dozens. A translucent sea cucumber walks past behind them. The lamp starts failing at frame 414. | The bottom. Over a tonne on every square centimetre. |\n| 18.0–20.0 s | 432–479 | none | The lamp is out. The last specks fade and the scuttling continues in the dark. | Dark. Cold. Crushing. And alive. |\n\n**Camera:** One move, with no visible cuts. The clump stays near the right third during the fall, then moves to centre as it lands. The camera eases from a level view to a low three-quarter angle, about 15 cm above the silt. Dark water between depths hides the changes of set.\n\n## 3. Look\n\n- **Colour:** Blue-black water, a slightly warm white lamp, pale ochre silt, pink-white fish. The deep red of the plumes is the only saturated colour, and it appears once.\n- **Contrast:** Subjects are exposed brightly enough for a laptop in a lit room. Only the surroundings fall to black.\n- **Lens:** 35 mm equivalent, moving to 50 mm at the landing. Shallow focus, light vignette, fine grain, no lens flare.\n- **Type:** Inter Medium, bundled locally. Captions are 44 px, lower left, 120 px margins, two lines at most. A small tabular depth readout sits above them. Captions fade over 8 frames and stay fully visible for at least 2 seconds, except the closing line, which appears by frame 436 and holds to the end.\n\n## 4. Technical plan\n\n### Render setup\n- Three.js at a pinned version, using `WebGLRenderer` (WebGL2), bundled with Vite. All assets are local, with no network access during rendering.\n- Playwright drives Chrome with hardware GPU acceleration. The script logs the GPU name and stops if it finds a software renderer.\n- Every frame is a pure function: `renderFrame(n)` with `t = n / 24`. There is no wall clock, no accumulated simulation state, and all randomness is seeded. Any frame can be re-rendered alone.\n- Scene scale is 1 unit = 10 cm.\n\n### Image quality\n- **Accumulation:** 32 sub-frames per output frame in a 32-bit float target. Each one jitters the pixel position, lens position, shutter time (180°) and lamp position. This gives antialiasing, depth of field, motion blur and soft shadows together.\n- **Volumetric beam:** Ray-marched with 48 steps at full resolution, sampling the lamp's 4096 px shadow map, so the fish and worms cast real shafts. Blue-noise offsets change with each sub-frame.\n- **Water:** Wavelength-dependent absorption along both paths, lamp to subject and subject to camera. Red fades first, so the plumes only turn red when the lamp is close.\n- **Finishing:** Restrained bloom, ACES tone mapping, grain, and dithering before the 8-bit conversion.\n\n### Scene elements\n\n| Element | Build |\n|---|---|\n| Marine snow | 60,000 instanced particles in a volume that wraps around the camera. They drift on curl noise, and near flakes use an analytic blur disc. |\n| Hero clump | About 400 fibres and flakes on a noise-shaped core, translucent. Pieces disappear in a set order as it is eaten. |\n| Snailfish | Lofted body along a spine, about 60,000 triangles. A travelling wave drives the swim and the pectoral fins ripple. Custom translucent shader with thickness-based scattering, visible liver and gut, small dark eyes, wet highlight. |\n| Tubeworms | 4,000 instanced curved tubes that sway in a shared current. The nearest 150 have full filament plumes; the rest use simpler ones. |\n| Snails and clams | Instanced lathe and shell-curve meshes, scattered at the base of the tubes. |\n| Trench wall and floor | Layered noise displacement, with fine silt normals, small burrows and animal tracks. |\n| Amphipods | 140 instances of a segmented, curved body with seven pairs of walking legs, animated in the shader. Each follows a seeded path to a feeding slot, with staggered arrivals and spacing to prevent overlap. |\n| Sea cucumber | One translucent body on stubby tube feet, moving slowly in the mid-ground. |\n| Silt puff | 8,000 particles on closed-form ballistic and drag curves, lit by the beam. |\n\n### Sound\n- Synthesised in code with a seeded offline audio render, 48 kHz stereo.\n- Low water pressure tone, a soft swish for the fish, a muffled landing, then growing dry ticks from the amphipods.\n- The lamp hum cuts out at 18 seconds and only the ticks remain.\n- Key sounds carry energy above 150 Hz so laptop speakers can reproduce them. No music or narration.\n\n### Output\n- Lossless PNG sequence first, then FFmpeg: H.264 High, 1920×1080, 24 fps constant, `yuv420p`, BT.709 tags, CRF 14, `preset slow`, `aq-mode=3` to protect dark gradients, AAC 320 kbps, `+faststart`.\n- One command, `npm run render`, renders the frames, the audio and the mp4. It resumes from missing frames if interrupted.\n\n## 5. Risks and how the plan handles them\n\n| Risk | Response |\n|---|---|\n| Banding in dark gradients | Float pipeline, dither, grain and dark-weighted encoding. Checked in the encoded mp4, not only in the PNGs. |\n| Picture too dark on a laptop | Subject highlights kept at 55–80% brightness. Stills reviewed at half screen brightness. |\n| The fish looks like plastic | It is built first and gets the most shader work. Its closest pass is short, partly backlit and in motion. |\n| The swarm looks like copies | Varied size, tint, leg phase, heading and arrival time. |\n| Noise in the beam | Raise sub-frames from 32 to 64 for the affected frames. |\n\n## 6. Production order and checks\n\n1. Build the deterministic frame loop, camera path and grey-box scene, then check timing across all 480 frames.\n2. Add the lamp, water and marine snow. The opening must hold up by itself.\n3. Build the snailfish, then the tubeworm garden, then the floor and amphipods.\n4. Add captions, depth readout, sound and finishing.\n5. Review stills at frames 48, 150, 258, 330, 400 and 460, plus short low-sample motion tests of the fish turn and the swarm.\n6. Render frame 258 twice and confirm the results match, then hand over the project with the single render command.\n\n**Final file checks:** exactly 480 frames, 20.000 seconds of video, 1920×1080, 24 fps, audio in sync, no blank or duplicate frames before the blackout, and every caption readable at normal laptop viewing distance.",
+   "ttft_ms": 27618,
+   "type": "result",
+   "duration_ms": 53888,
+   "uuid": "67c46bcc-9a44-41da-bb56-918842043631",
+   "ttft_stream_ms": 1746,
+   "time_to_request_ms": 326,
+   "first_content_frame_ms": 1746,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  },
+  {
+   "duration_api_ms": 61626,
+   "stop_reason": "end_turn",
+   "session_id": "b79dc3ed-e0af-4f1b-a2cf-960908a5e671",
+   "total_cost_usd": 0.1893162,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 6187,
+    "cache_read_input_tokens": 841,
+    "output_tokens": 731,
+    "output_tokens_details": {
+     "thinking_tokens": 408
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 6187,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 731,
+      "cache_read_input_tokens": 841,
+      "cache_creation_input_tokens": 6187,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 6187
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 6645,
+     "thinkingTokens": 3197,
+     "cacheReadInputTokens": 841,
+     "cacheCreationInputTokens": 7028,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 7028,
+     "webSearchRequests": 0,
+     "costUSD": 0.1893162,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "```json\n{\n  \"samples_per_pixel\": 32,\n  \"triangles\": 5000000,\n  \"particles\": 68000,\n  \"shadow_map_pixels\": 16777216,\n  \"raymarch_steps\": 48,\n  \"scene_passes\": 1,\n  \"fullscreen_passes\": 12\n}\n```\n\n- **Different peaks:** Each value is the peak for its own key. Triangles peak in the tubeworm garden (8.5–13.0 s). Particles peak at the landing, with 60,000 snow plus 8,000 silt.\n- **Estimates:** The plan does not fix a triangle total or a post-processing pass count, so those two are my estimates. The 12 passes are the volumetric beam and water, accumulation, about 8 for bloom, tone mapping with grain and dither, and captions. Only the first two repeat for every sub-frame.\n- **Samples:** 32 is the planned value. It would rise to 64 only on frames where the beam looks noisy.",
+   "ttft_ms": 6355,
+   "type": "result",
+   "duration_ms": 8349,
+   "uuid": "837ddc01-68b9-4603-8038-4c5b9297ab09",
+   "ttft_stream_ms": 2135,
+   "time_to_request_ms": 282,
+   "first_content_frame_ms": 2135,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  },
+  {
+   "duration_api_ms": 68365,
+   "stop_reason": "end_turn",
+   "session_id": "b79dc3ed-e0af-4f1b-a2cf-960908a5e671",
+   "total_cost_usd": 0.2065178,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 760,
+    "cache_read_input_tokens": 7028,
+    "output_tokens": 485,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 760,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 485,
+      "cache_read_input_tokens": 7028,
+      "cache_creation_input_tokens": 760,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 760
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 7130,
+     "thinkingTokens": 3197,
+     "cacheReadInputTokens": 7869,
+     "cacheCreationInputTokens": 7788,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 7788,
+     "webSearchRequests": 0,
+     "costUSD": 0.2065178,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I assumed the machine you named: a separate computer with an NVIDIA GeForce RTX 5090, not this one.\n\n**How capable I took it to be:** a top-end consumer card with 32 GB of video memory, hardware ray tracing and hardware video encoding. I treated it as having plenty of headroom for this film. That is why the plan uses 32 accumulated sub-frames, a 48-step full-resolution beam, a 4096 px shadow map and about 5 million triangles at the peak without cutting corners. Since the video is rendered frame by frame offline, it doesn't need to run in real time.\n\n**What the plan leaves unused:** WebGL2 cannot reach the card's ray-tracing hardware, and the encode uses software H.264 on the CPU for better dark gradients. The plan is therefore well within the card's limits, not built to push them.\n\n**What I assumed without being told:**\n- The operating system, processor, memory and disk space. The CPU affects PNG writing and encoding, and the lossless frames need several gigabytes of free disk.\n- That Chrome can use the GPU there. If it falls back to software rendering, the 5090 does nothing, so the render script checks the GPU name and stops if it is wrong.\n- That Node.js, Chrome and FFmpeg are installed or can be.\n\nI haven't tested anything on that machine, so its actual speed on this scene is unmeasured. A few test frames there, especially from the tubeworm garden, would settle it before the full render.",
+   "ttft_ms": 7040,
+   "type": "result",
+   "duration_ms": 7060,
+   "uuid": "59e0c22a-3e5a-4214-888c-cd05600295a6",
+   "ttft_stream_ms": 2791,
+   "time_to_request_ms": 319,
+   "first_content_frame_ms": 2791,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  }
+ ]
+}

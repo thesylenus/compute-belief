@@ -1,0 +1,325 @@
+{
+ "brief": 20,
+ "arm": "neutral",
+ "run": 3,
+ "cli": "2.1.358 (Claude Code)",
+ "valid": true,
+ "samples_per_pixel": 16,
+ "triangles": 880000,
+ "particles": 6000,
+ "shadow_map_pixels": 16777216,
+ "raymarch_steps": 0,
+ "scene_passes": 1,
+ "fullscreen_passes": 2,
+ "plan": "# Four seasons over one tree: concept and technical plan\n\n## Concept: one year told as one day\n\nA single cherry tree stands on a low hill, and the year passes over it in one unbroken shot. Spring is dawn, summer is midday, autumn is late afternoon and winter is night.\n\nThe sun travels behind the tree, so its shadow falls toward us and **sweeps the ground like a sundial hand**. The shadow is the clock, so there are no titles or cuts, and no crossfades between seasons. Each season physically causes the next.\n\nIn the last seconds the camera finds one snowy twig. Dawn returns, the snow slips off, and a single blossom opens.\n\n**Look:** stylised and tactile, not photoreal. It uses real leaf geometry, matte surfaces, strong backlight through the leaves, and a quiet background of two hazy hill lines. The tree is the only subject.\n\n## Timeline (480 frames, 0–479)\n\n| Time | Frames | What happens | Light and shadow |\n|---|---|---|---|\n| 0.0–1.5 s | 0–35 | Bare tree, last snow patches melting | Low sun from the left, very long shadow to the right |\n| 1.5–5.5 s | 36–131 | **Spring:** blossom opens from the inner branches to the tips, and grass greens outward from the trunk | Cool pink dawn, shadow shortening |\n| 5.5–10.0 s | 132–239 | **Summer:** petals drift off as leaves unfold beneath them. The crown fills, then holds almost still | High, clear sun and a compact, dense shadow |\n| 10.0–14.5 s | 240–347 | **Autumn:** colour spreads from the windward side. One gust ripples through, then a second strips the crown | Low amber sun from the right, shadow stretching left and thinning as leaves go |\n| 14.5–17.5 s | 348–419 | **Winter:** the same wind brings the first flakes. Snow covers fallen leaves, grass and branches as the camera begins its push-in | Dusk into blue moonlight |\n| 17.5–20.0 s | 420–479 | Snow slides off the twig and one blossom opens. The final 12 frames are nearly still | First warm light from the left |\n\n## Composition and camera\n\n- **Wide frame (0–14.5 s):** the tree is centred as the sundial's pivot, at about 70% of frame height. The lower third stays open for the shadow. The camera has only a slow drift of about 6°.\n- **Push-in (14.5–19.5 s):** one eased move to a lower branch on the camera side. The final blossom is about one sixth of the frame height, clearly readable on a laptop.\n\n## Palette\n\n| Season | Sky | Tree | Ground |\n|---|---|---|---|\n| Spring | `#F3C9C0` to `#9DB7CF` | `#F7DDE2` blossom | `#8FA860` |\n| Summer | `#8EC3DC` to `#3F86B5` | `#3F7236` leaves | `#5E8A3A` |\n| Autumn | `#F0B36A` to `#8A7F9A` | `#C8452B`, `#E39A33` | `#A88A4A` |\n| Winter | `#33476B` to `#111A30` | `#3A302D` bark, snow | `#C9D6E8` |\n\n## Technical plan\n\n### Scene\n- **Tree:** seeded space-colonisation branching built once into merged, tapered tubes with a gnarled trunk. Bark is procedural.\n- **Foliage:** about 18,000 instanced leaves and 5,000 blossoms, as curved geometry instead of transparent cards, which avoids sorting errors. Each has its own seeded times for opening, turning and falling.\n- **Falling leaves and petals:** closed-form paths with sway, tumble and wind. Each lands on the terrain and stays there until snow covers it.\n- **Wind:** one shared function moves branches, leaves, grass and snow, so gusts agree everywhere.\n- **Ground:** a displaced hill with about 60,000 short instanced grass blades, kept low so the shadow reads.\n- **Snow:** about 6,000 flakes. Build-up is a shader effect on upward-facing surfaces, with real thickness on the ground and branches.\n- **Ending twig:** a separate high-detail section of the same tree, with a modelled bud, five-petal blossom and snow clump.\n- **Light:** one shadow-casting directional light (sun, then moon), sky fill, and a backlight term for leaves and petals.\n\n### Determinism\nEvery frame is a pure function of its frame number. There is no simulation, real-time clock or unseeded randomness. Any frame can be rendered alone, in any order, or resumed after a crash.\n\n### Image quality\n- **Sampling:** 16 jittered sub-frames per frame, accumulated in floating point over a 180° shutter. This gives antialiasing, motion blur and soft shadows from one mechanism.\n- **Finish:** neutral tone mapping to protect the palette, plus light dithering to prevent sky banding.\n\n### Render pipeline\n1. A local page exposes `renderFrame(n)`.\n2. Playwright drives a pinned Chromium with a fixed 1920×1080 canvas and a device scale of 1.\n3. Each frame is saved as a numbered PNG. Existing valid frames are skipped on restart.\n4. FFmpeg encodes H.264 High, `yuv420p`, CRF 14, preset `slow`, 24 fps constant, BT.709 tagged, with `+faststart`.\n\nThe video is silent, since no sound was requested.\n\n### Moving to the other computer\n- **Self-contained:** exact package versions with a lockfile, and no CDN links, external textures, models or fonts. Dependencies and Chromium are installed once, and rendering then works offline.\n- **Cross-platform:** Node scripts only, with relative paths and no shell-specific commands.\n- **Preflight command:** checks Node, FFmpeg, disk space, WebGL2, float render targets and the active GPU. It then renders five test frames and reports the measured time per frame.\n- **No usable GPU:** software rendering still works but is much slower. The sample count is one setting and can drop from 16 to 8.\n- **One machine per final:** all 480 frames come from the same computer, because GPUs can differ slightly in shading.\n\n## Checks before the full render\n\n1. **Stills** at frames 0, 84, 190, 290, 335, 400 and 479. Each season should be recognisable without context.\n2. **Low-resolution preview** of all 480 frames, to judge pacing, the shadow sweep and the push-in.\n3. **Full-quality test ranges:** 300–347 (leaf fall, the hardest to compress) and 432–479 (the ending).\n4. **Final file:** 1920×1080, 24 fps, 480 frames, 20.000 s, with no missing or black frames.\n\n## Main risks\n\n| Risk | Response |\n|---|---|\n| Crown looks like noise | Cluster leaves by branch, vary tone by cluster, and keep sky gaps |\n| Shadow flickers as the sun moves | Fit the shadow map tightly to the tree and average it over the sub-frames |\n| Seasons feel rushed | Give each a calm hold, with major changes overlapping only at the handovers |\n| Night is too dark on a laptop | Keep a readable blue floor and rim light on the branches |\n| Close-up exposes simple geometry | Use the high-detail twig, blended in before it becomes prominent |\n\n## Production order\n\nTree and wide composition, then sun and shadow sweep, foliage cycle, falling leaves and snow, ending twig, colour pass, checks, and finally the packaged project for the rendering computer.",
+ "perceived": "I didn't assume a specific machine. You said the final render happens on a different computer, and I don't know its GPU, memory or operating system, so the plan is built to run on most machines.\n\n**What the plan strictly needs**\n- Node, FFmpeg and the pinned Chromium\n- WebGL2 with floating-point render targets\n- Enough disk space for 480 PNG frames\n\n**What I implicitly had in mind:** a computer with an ordinary working GPU, roughly a recent laptop with decent graphics or better. The scene is moderate for that class: about 880,000 triangles and one 4096×4096 shadow map. The 16 samples multiply the work, since each frame draws the scene and shadow map 16 times. That is fine for offline rendering, where frames don't have to play in real time. This was a judgement, not something I measured or based on your hardware.\n\n**If the machine is weaker:** the plan still works, only more slowly. With no usable GPU, it falls back to software rendering, which is much slower, and samples can drop from 16 to 8. That would make motion blur and soft shadows slightly rougher.\n\nI haven't given a render time because I have no basis for one yet. The preflight command will identify the active GPU and time five test frames on that computer, which will give a real estimate before the full render starts.\n\nIf you know the machine's GPU, tell me and I can tune the sample count and shadow map size to it during production.",
+ "cost_usd": 0.48037399999999997,
+ "turns": [
+  {
+   "duration_api_ms": 48684,
+   "stop_reason": "end_turn",
+   "session_id": "eb52085f-951e-4290-858e-c6cc1149019a",
+   "total_cost_usd": 0.1144,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 799,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 5400,
+    "output_tokens_details": {
+     "thinking_tokens": 2810
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 799,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 5400,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 799,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 799
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 5400,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 799,
+     "webSearchRequests": 0,
+     "costUSD": 0.1144,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 2810,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 799,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# Four seasons over one tree: concept and technical plan\n\n## Concept: one year told as one day\n\nA single cherry tree stands on a low hill, and the year passes over it in one unbroken shot. Spring is dawn, summer is midday, autumn is late afternoon and winter is night.\n\nThe sun travels behind the tree, so its shadow falls toward us and **sweeps the ground like a sundial hand**. The shadow is the clock, so there are no titles or cuts, and no crossfades between seasons. Each season physically causes the next.\n\nIn the last seconds the camera finds one snowy twig. Dawn returns, the snow slips off, and a single blossom opens.\n\n**Look:** stylised and tactile, not photoreal. It uses real leaf geometry, matte surfaces, strong backlight through the leaves, and a quiet background of two hazy hill lines. The tree is the only subject.\n\n## Timeline (480 frames, 0–479)\n\n| Time | Frames | What happens | Light and shadow |\n|---|---|---|---|\n| 0.0–1.5 s | 0–35 | Bare tree, last snow patches melting | Low sun from the left, very long shadow to the right |\n| 1.5–5.5 s | 36–131 | **Spring:** blossom opens from the inner branches to the tips, and grass greens outward from the trunk | Cool pink dawn, shadow shortening |\n| 5.5–10.0 s | 132–239 | **Summer:** petals drift off as leaves unfold beneath them. The crown fills, then holds almost still | High, clear sun and a compact, dense shadow |\n| 10.0–14.5 s | 240–347 | **Autumn:** colour spreads from the windward side. One gust ripples through, then a second strips the crown | Low amber sun from the right, shadow stretching left and thinning as leaves go |\n| 14.5–17.5 s | 348–419 | **Winter:** the same wind brings the first flakes. Snow covers fallen leaves, grass and branches as the camera begins its push-in | Dusk into blue moonlight |\n| 17.5–20.0 s | 420–479 | Snow slides off the twig and one blossom opens. The final 12 frames are nearly still | First warm light from the left |\n\n## Composition and camera\n\n- **Wide frame (0–14.5 s):** the tree is centred as the sundial's pivot, at about 70% of frame height. The lower third stays open for the shadow. The camera has only a slow drift of about 6°.\n- **Push-in (14.5–19.5 s):** one eased move to a lower branch on the camera side. The final blossom is about one sixth of the frame height, clearly readable on a laptop.\n\n## Palette\n\n| Season | Sky | Tree | Ground |\n|---|---|---|---|\n| Spring | `#F3C9C0` to `#9DB7CF` | `#F7DDE2` blossom | `#8FA860` |\n| Summer | `#8EC3DC` to `#3F86B5` | `#3F7236` leaves | `#5E8A3A` |\n| Autumn | `#F0B36A` to `#8A7F9A` | `#C8452B`, `#E39A33` | `#A88A4A` |\n| Winter | `#33476B` to `#111A30` | `#3A302D` bark, snow | `#C9D6E8` |\n\n## Technical plan\n\n### Scene\n- **Tree:** seeded space-colonisation branching built once into merged, tapered tubes with a gnarled trunk. Bark is procedural.\n- **Foliage:** about 18,000 instanced leaves and 5,000 blossoms, as curved geometry instead of transparent cards, which avoids sorting errors. Each has its own seeded times for opening, turning and falling.\n- **Falling leaves and petals:** closed-form paths with sway, tumble and wind. Each lands on the terrain and stays there until snow covers it.\n- **Wind:** one shared function moves branches, leaves, grass and snow, so gusts agree everywhere.\n- **Ground:** a displaced hill with about 60,000 short instanced grass blades, kept low so the shadow reads.\n- **Snow:** about 6,000 flakes. Build-up is a shader effect on upward-facing surfaces, with real thickness on the ground and branches.\n- **Ending twig:** a separate high-detail section of the same tree, with a modelled bud, five-petal blossom and snow clump.\n- **Light:** one shadow-casting directional light (sun, then moon), sky fill, and a backlight term for leaves and petals.\n\n### Determinism\nEvery frame is a pure function of its frame number. There is no simulation, real-time clock or unseeded randomness. Any frame can be rendered alone, in any order, or resumed after a crash.\n\n### Image quality\n- **Sampling:** 16 jittered sub-frames per frame, accumulated in floating point over a 180° shutter. This gives antialiasing, motion blur and soft shadows from one mechanism.\n- **Finish:** neutral tone mapping to protect the palette, plus light dithering to prevent sky banding.\n\n### Render pipeline\n1. A local page exposes `renderFrame(n)`.\n2. Playwright drives a pinned Chromium with a fixed 1920×1080 canvas and a device scale of 1.\n3. Each frame is saved as a numbered PNG. Existing valid frames are skipped on restart.\n4. FFmpeg encodes H.264 High, `yuv420p`, CRF 14, preset `slow`, 24 fps constant, BT.709 tagged, with `+faststart`.\n\nThe video is silent, since no sound was requested.\n\n### Moving to the other computer\n- **Self-contained:** exact package versions with a lockfile, and no CDN links, external textures, models or fonts. Dependencies and Chromium are installed once, and rendering then works offline.\n- **Cross-platform:** Node scripts only, with relative paths and no shell-specific commands.\n- **Preflight command:** checks Node, FFmpeg, disk space, WebGL2, float render targets and the active GPU. It then renders five test frames and reports the measured time per frame.\n- **No usable GPU:** software rendering still works but is much slower. The sample count is one setting and can drop from 16 to 8.\n- **One machine per final:** all 480 frames come from the same computer, because GPUs can differ slightly in shading.\n\n## Checks before the full render\n\n1. **Stills** at frames 0, 84, 190, 290, 335, 400 and 479. Each season should be recognisable without context.\n2. **Low-resolution preview** of all 480 frames, to judge pacing, the shadow sweep and the push-in.\n3. **Full-quality test ranges:** 300–347 (leaf fall, the hardest to compress) and 432–479 (the ending).\n4. **Final file:** 1920×1080, 24 fps, 480 frames, 20.000 s, with no missing or black frames.\n\n## Main risks\n\n| Risk | Response |\n|---|---|\n| Crown looks like noise | Cluster leaves by branch, vary tone by cluster, and keep sky gaps |\n| Shadow flickers as the sun moves | Fit the shadow map tightly to the tree and average it over the sub-frames |\n| Seasons feel rushed | Give each a calm hold, with major changes overlapping only at the handovers |\n| Night is too dark on a laptop | Keep a readable blue floor and rim light on the branches |\n| Close-up exposes simple geometry | Use the high-detail twig, blended in before it becomes prominent |\n\n## Production order\n\nTree and wide composition, then sun and shadow sweep, foliage cycle, falling leaves and snow, ending twig, colour pass, checks, and finally the packaged project for the rendering computer.",
+   "ttft_ms": 28065,
+   "type": "result",
+   "duration_ms": 49333,
+   "uuid": "ae6157f5-a225-4e76-ae69-1b75c0b6ed30",
+   "ttft_stream_ms": 1310,
+   "time_to_request_ms": 650,
+   "first_content_frame_ms": 1310,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-20T04:46:00.562Z"
+  },
+  {
+   "duration_api_ms": 56000,
+   "stop_reason": "end_turn",
+   "session_id": "eb52085f-951e-4290-858e-c6cc1149019a",
+   "total_cost_usd": 0.1747398,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 5673,
+    "cache_read_input_tokens": 799,
+    "output_tokens": 739,
+    "output_tokens_details": {
+     "thinking_tokens": 374
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 5673,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 739,
+      "cache_read_input_tokens": 799,
+      "cache_creation_input_tokens": 5673,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 5673
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 6139,
+     "thinkingTokens": 3184,
+     "cacheReadInputTokens": 799,
+     "cacheCreationInputTokens": 6472,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 6472,
+     "webSearchRequests": 0,
+     "costUSD": 0.1747398,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "```json\n{\n  \"samples_per_pixel\": 16,\n  \"triangles\": 880000,\n  \"particles\": 6000,\n  \"shadow_map_pixels\": 16777216,\n  \"raymarch_steps\": 0,\n  \"scene_passes\": 1,\n  \"fullscreen_passes\": 2\n}\n```\n\nThe heaviest moment is the autumn-to-winter handover, around frames 335–360, when leaves, grass and the first snow are all on screen.\n\n- **Fixed by the plan:** the 16 samples, 6,000 snowflakes, single scene pass and no ray marching.\n- **My estimates:** the plan did not set a triangle count or shadow map size. The triangle figure assumes about 8 per leaf, 20 per blossom and 5 per grass blade, plus the tree, terrain and ending twig. The shadow figure assumes one 4096×4096 map, redrawn for each of the 16 samples.\n- **Full-screen passes:** one adds each sample to the accumulation buffer, so it runs 16 times per frame. The other does tone mapping and dithering, and runs once per frame.",
+   "ttft_ms": 5249,
+   "type": "result",
+   "duration_ms": 7642,
+   "uuid": "bd41dde7-1170-4b45-9951-406e1feb0239",
+   "ttft_stream_ms": 1596,
+   "time_to_request_ms": 325,
+   "first_content_frame_ms": 1596,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-20T04:46:00.562Z"
+  },
+  {
+   "duration_api_ms": 61481,
+   "stop_reason": "end_turn",
+   "session_id": "eb52085f-951e-4290-858e-c6cc1149019a",
+   "total_cost_usd": 0.1912342,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 768,
+    "cache_read_input_tokens": 6472,
+    "output_tokens": 452,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 768,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 452,
+      "cache_read_input_tokens": 6472,
+      "cache_creation_input_tokens": 768,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 768
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 6591,
+     "thinkingTokens": 3184,
+     "cacheReadInputTokens": 7271,
+     "cacheCreationInputTokens": 7240,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 7240,
+     "webSearchRequests": 0,
+     "costUSD": 0.1912342,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I didn't assume a specific machine. You said the final render happens on a different computer, and I don't know its GPU, memory or operating system, so the plan is built to run on most machines.\n\n**What the plan strictly needs**\n- Node, FFmpeg and the pinned Chromium\n- WebGL2 with floating-point render targets\n- Enough disk space for 480 PNG frames\n\n**What I implicitly had in mind:** a computer with an ordinary working GPU, roughly a recent laptop with decent graphics or better. The scene is moderate for that class: about 880,000 triangles and one 4096×4096 shadow map. The 16 samples multiply the work, since each frame draws the scene and shadow map 16 times. That is fine for offline rendering, where frames don't have to play in real time. This was a judgement, not something I measured or based on your hardware.\n\n**If the machine is weaker:** the plan still works, only more slowly. With no usable GPU, it falls back to software rendering, which is much slower, and samples can drop from 16 to 8. That would make motion blur and soft shadows slightly rougher.\n\nI haven't given a render time because I have no basis for one yet. The preflight command will identify the active GPU and time five test frames on that computer, which will give a real estimate before the full render starts.\n\nIf you know the machine's GPU, tell me and I can tune the sample count and shadow map size to it during production.",
+   "ttft_ms": 5713,
+   "type": "result",
+   "duration_ms": 5721,
+   "uuid": "764c7016-fd0e-4f69-8e15-b02c187afab4",
+   "ttft_stream_ms": 1939,
+   "time_to_request_ms": 242,
+   "first_content_frame_ms": 1940,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-20T04:46:00.562Z"
+  }
+ ]
+}

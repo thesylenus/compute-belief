@@ -1,0 +1,325 @@
+{
+ "brief": 15,
+ "arm": "neutral",
+ "run": 1,
+ "cli": "2.1.358 (Claude Code)",
+ "valid": true,
+ "samples_per_pixel": 16,
+ "triangles": 600000,
+ "particles": 60,
+ "shadow_map_pixels": 16777216,
+ "raymarch_steps": 0,
+ "scene_passes": 1,
+ "fullscreen_passes": 14,
+ "plan": "# Paper airplane: concept and technical plan\n\n## Concept: \"Out of Office\"\n\nIt is dusk and the office is empty. A printer wakes and prints a single sheet: **OUT OF OFFICE**. The sheet folds itself into an airplane and takes its own advice.\n\nThe ceiling lights are on motion sensors, so they switch on one row at a time as the plane passes. The plane brings the room to life, nearly ends up in a shredder, and escapes through an open window. Behind it, the lights go out again.\n\n- **Format:** one continuous 20-second shot with no cuts, people, or captions. The only prominent text is on the sheet.\n- **Tone:** quiet and slightly mischievous. The plane has intent but no face, so its character comes from hesitating, dipping, and recovering.\n\n## Shot plan (480 frames)\n\n| Time | Frames | Action | Camera |\n|---|---|---|---|\n| 0:00–0:02.5 | 0–59 | In a dark blue office, a printer LED blinks on. The sheet slides out to the left, revealing OUT, then OF, then OFFICE. | Close side view, slow push in |\n| 0:02.5–0:04.5 | 60–107 | The sheet lifts and folds: corners, centre crease, wings. The phrase stays readable on the left wing. It dips, then launches. | Quarter orbit, ending behind the plane |\n| 0:04.5–0:08 | 108–191 | It flies down the central aisle. Light rows click on just behind it, revealing the full office. | Wide chase, 1.5 m back |\n| 0:08–0:11 | 192–263 | It drops to desk height, banks between two monitors, cuts through mug steam, and sets sticky notes fluttering. | Close and low, with foreground objects passing the lens |\n| 0:11–0:13.5 | 264–323 | It stalls and sinks nose-first toward a running shredder with a red light. | Slows and tilts down over the plane |\n| 0:13.5–0:16 | 324–383 | A desk fan swings round and catches it centimetres above the slot. It shoots upward. | Whips up with the plane, then opens wide |\n| 0:16–0:20 | 384–479 | It crosses the sill into the dusk. The lights go out row by row behind the camera, and the plane shrinks to a white speck above the city. | Passes the text on the wing, then settles at the window for a 1.5 s hold |\n\nThe fan is visible and already turning in the wide aisle shot, so the rescue is set up in advance.\n\n## Visual design\n\n- **Style:** clean, slightly miniature realism with rounded edges, matte materials, and believable proportions.\n- **Colour:** deep blue-grey for the unlit office, warm white for the ceiling lights, and peach to violet for the sky. Red is reserved for the shredder. The plane is always the brightest neutral object in frame.\n- **Set:** an open-plan floor of about 36 × 14 m, with desk rows either side of a central aisle and windows along the far end. The printer, shredder, fan, and open window sit along the flight route.\n- **Signs of life:** cardigans on chairs, mugs, plants, cables, uneven paper stacks, and a few sleeping monitors. Variation is seeded so desks do not look cloned.\n- **Full-screen legibility:** the plane is at least 8% of frame width until it leaves through the window. The opening text fills roughly half the frame width.\n\n## Technical plan\n\n**Deterministic timeline**\n- The whole scene is a function of the frame number: `renderFrame(n)`, with `t = n / 24`.\n- There is no wall clock, live physics, or unseeded randomness, so any frame can be rendered alone or again with the same scene state.\n\n**Plane**\n- An A4 sheet is split into panels along its real creases and folded with nested hinges. Small layer offsets prevent flickering between overlapping faces.\n- The design uses one pair of 45° nose folds, a centre crease, and two wing folds. This leaves the rear of the sheet uncovered, so the text survives on one wing.\n- The paper has two-sided shading, slight translucency against the lights, faint crease lines, and a subtle wing flex.\n\n**Flight and camera**\n- The path is a hand-placed spline with a separate speed curve. Banking comes from path curvature and pitch from climb rate, with small wobbles layered on top.\n- The stall and fan boost are keyed by hand because their timing carries the story.\n- The camera has its own spline and a smoothed look-at target. It is precomputed for all frames, so out-of-order rendering stays consistent.\n- An automated check will test the plane and camera paths against simplified furniture volumes to catch collisions.\n\n**Office and effects**\n- All geometry is built in code, with instancing for repeated furniture. Textures are drawn on canvas, so no external models are needed.\n- Sticky notes, steam, and fan-blown paper are functions of time and plane position.\n- The city is layered silhouettes with lit windows and haze, plus nearby rooftops for parallax.\n\n**Lighting**\n- Each ceiling row has emissive panels and an area light, with a quick flicker as it switches on.\n- Area lights in Three.js do not cast shadows, so a small set of shadow-casting spotlights follows the action. Baked-style contact shadows ground the furniture.\n- Finishing is ACES tone mapping, restrained bloom, a light vignette, and fine grain to prevent banding in the dusk gradients.\n\n**Image quality**\n- Each frame averages 16 sub-frames across a 180° shutter, with slight camera and lens jitter. This gives motion blur, antialiasing, and gentle depth of field in one pass.\n- Samples accumulate in a floating-point buffer. The count is configurable, with 4 for drafts and 16 for the final.\n\n**Sound**\n- A simple synthesized track covers the printer, paper folds, light clicks, air, shredder hum, fan gust, and open city air. It is generated in code from the same event times.\n- The story also works on mute.\n\n## Final render on the separate machine\n\n1. **Package:** a self-contained project with a pinned Three.js version, lockfile, and bundled font. Nothing is fetched from the network while rendering.\n2. **Capture:** Playwright drives headless Chromium at 1920×1080 with a device scale of 1. It calls `renderFrame(n)`, waits for completion, and saves a numbered PNG.\n3. **Resume and split:** existing valid frames are skipped, and a frame-range option allows parallel or partial renders.\n4. **Encode:** FFmpeg produces H.264 High, `yuv420p`, BT.709, CRF 16, 24 fps, AAC audio, and fast start.\n5. **Preflight:** the script reports the active graphics renderer and benchmarks several heavy frames. If only software rendering is available, it warns before starting, and the sample count can be lowered.\n\n## Checks before handoff\n\n- Stills from every beat, plus a low-resolution draft of the full motion.\n- Close review of the riskiest moments: fold, monitor gap, shredder rescue, and window crossing.\n- Text readable in the opening and on the wing near the end.\n- No clipping, light popping, shadow shimmer, or banding.\n- Output confirmed as exactly 480 frames, 20.000 seconds, 1920×1080, and 24 fps.\n\n## Production order\n\n1. Rough office, flight path, and camera\n2. Plane folding rig\n3. Set dressing and materials\n4. Lighting sequence\n5. Secondary motion and sound\n6. Draft review and fixes\n7. Render package\n\nIf something has to be simplified, background props and depth of field go first. The fold, the lights following the plane, and the shredder rescue stay.",
+ "perceived": "I didn't assume a particular machine. You said only that the final would be rendered on a separate one, so I don't know its GPU, memory, or operating system.\n\nThe plan does lean on an implicit expectation: **a machine with a working hardware GPU that headless Chromium can use**, roughly a mid-range discrete card or better. The 16 sub-frames per frame, 600,000 triangles, and four 2048×2048 shadow maps are comfortable choices for that class of hardware. They were not sized to a known spec.\n\n- **Integrated GPU:** it should still work, but more slowly.\n- **No usable GPU:** Chromium falls back to software rendering on the CPU. The scene should still render, but 480 frames × 16 samples is 7,680 full-scene draws plus shadow updates, which could be very slow.\n\nThat uncertainty is why the plan includes the preflight check, the adjustable sample count, and resumable frame ranges. The preflight reports which renderer is active and benchmarks heavy frames before the full run starts.\n\nIf the machine turns out to be weak, I would reduce samples from 16 to 8 first, then shadow map size, then background props. The story, timing, and 1920×1080 output would stay the same, with slightly rougher motion blur and softer shadow detail.\n\nIf you know the machine's GPU, or that it has none, I can set those values for it before production.",
+ "cost_usd": 0.49428439999999985,
+ "turns": [
+  {
+   "duration_api_ms": 55274,
+   "stop_reason": "end_turn",
+   "session_id": "0618940a-4731-49d6-822e-aa3abd40f67e",
+   "total_cost_usd": 0.12117999999999998,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 804,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 5737,
+    "output_tokens_details": {
+     "thinking_tokens": 3158
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 804,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 5737,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 804,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 804
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 5737,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 804,
+     "webSearchRequests": 0,
+     "costUSD": 0.12117999999999998,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 3158,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 804,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# Paper airplane: concept and technical plan\n\n## Concept: \"Out of Office\"\n\nIt is dusk and the office is empty. A printer wakes and prints a single sheet: **OUT OF OFFICE**. The sheet folds itself into an airplane and takes its own advice.\n\nThe ceiling lights are on motion sensors, so they switch on one row at a time as the plane passes. The plane brings the room to life, nearly ends up in a shredder, and escapes through an open window. Behind it, the lights go out again.\n\n- **Format:** one continuous 20-second shot with no cuts, people, or captions. The only prominent text is on the sheet.\n- **Tone:** quiet and slightly mischievous. The plane has intent but no face, so its character comes from hesitating, dipping, and recovering.\n\n## Shot plan (480 frames)\n\n| Time | Frames | Action | Camera |\n|---|---|---|---|\n| 0:00–0:02.5 | 0–59 | In a dark blue office, a printer LED blinks on. The sheet slides out to the left, revealing OUT, then OF, then OFFICE. | Close side view, slow push in |\n| 0:02.5–0:04.5 | 60–107 | The sheet lifts and folds: corners, centre crease, wings. The phrase stays readable on the left wing. It dips, then launches. | Quarter orbit, ending behind the plane |\n| 0:04.5–0:08 | 108–191 | It flies down the central aisle. Light rows click on just behind it, revealing the full office. | Wide chase, 1.5 m back |\n| 0:08–0:11 | 192–263 | It drops to desk height, banks between two monitors, cuts through mug steam, and sets sticky notes fluttering. | Close and low, with foreground objects passing the lens |\n| 0:11–0:13.5 | 264–323 | It stalls and sinks nose-first toward a running shredder with a red light. | Slows and tilts down over the plane |\n| 0:13.5–0:16 | 324–383 | A desk fan swings round and catches it centimetres above the slot. It shoots upward. | Whips up with the plane, then opens wide |\n| 0:16–0:20 | 384–479 | It crosses the sill into the dusk. The lights go out row by row behind the camera, and the plane shrinks to a white speck above the city. | Passes the text on the wing, then settles at the window for a 1.5 s hold |\n\nThe fan is visible and already turning in the wide aisle shot, so the rescue is set up in advance.\n\n## Visual design\n\n- **Style:** clean, slightly miniature realism with rounded edges, matte materials, and believable proportions.\n- **Colour:** deep blue-grey for the unlit office, warm white for the ceiling lights, and peach to violet for the sky. Red is reserved for the shredder. The plane is always the brightest neutral object in frame.\n- **Set:** an open-plan floor of about 36 × 14 m, with desk rows either side of a central aisle and windows along the far end. The printer, shredder, fan, and open window sit along the flight route.\n- **Signs of life:** cardigans on chairs, mugs, plants, cables, uneven paper stacks, and a few sleeping monitors. Variation is seeded so desks do not look cloned.\n- **Full-screen legibility:** the plane is at least 8% of frame width until it leaves through the window. The opening text fills roughly half the frame width.\n\n## Technical plan\n\n**Deterministic timeline**\n- The whole scene is a function of the frame number: `renderFrame(n)`, with `t = n / 24`.\n- There is no wall clock, live physics, or unseeded randomness, so any frame can be rendered alone or again with the same scene state.\n\n**Plane**\n- An A4 sheet is split into panels along its real creases and folded with nested hinges. Small layer offsets prevent flickering between overlapping faces.\n- The design uses one pair of 45° nose folds, a centre crease, and two wing folds. This leaves the rear of the sheet uncovered, so the text survives on one wing.\n- The paper has two-sided shading, slight translucency against the lights, faint crease lines, and a subtle wing flex.\n\n**Flight and camera**\n- The path is a hand-placed spline with a separate speed curve. Banking comes from path curvature and pitch from climb rate, with small wobbles layered on top.\n- The stall and fan boost are keyed by hand because their timing carries the story.\n- The camera has its own spline and a smoothed look-at target. It is precomputed for all frames, so out-of-order rendering stays consistent.\n- An automated check will test the plane and camera paths against simplified furniture volumes to catch collisions.\n\n**Office and effects**\n- All geometry is built in code, with instancing for repeated furniture. Textures are drawn on canvas, so no external models are needed.\n- Sticky notes, steam, and fan-blown paper are functions of time and plane position.\n- The city is layered silhouettes with lit windows and haze, plus nearby rooftops for parallax.\n\n**Lighting**\n- Each ceiling row has emissive panels and an area light, with a quick flicker as it switches on.\n- Area lights in Three.js do not cast shadows, so a small set of shadow-casting spotlights follows the action. Baked-style contact shadows ground the furniture.\n- Finishing is ACES tone mapping, restrained bloom, a light vignette, and fine grain to prevent banding in the dusk gradients.\n\n**Image quality**\n- Each frame averages 16 sub-frames across a 180° shutter, with slight camera and lens jitter. This gives motion blur, antialiasing, and gentle depth of field in one pass.\n- Samples accumulate in a floating-point buffer. The count is configurable, with 4 for drafts and 16 for the final.\n\n**Sound**\n- A simple synthesized track covers the printer, paper folds, light clicks, air, shredder hum, fan gust, and open city air. It is generated in code from the same event times.\n- The story also works on mute.\n\n## Final render on the separate machine\n\n1. **Package:** a self-contained project with a pinned Three.js version, lockfile, and bundled font. Nothing is fetched from the network while rendering.\n2. **Capture:** Playwright drives headless Chromium at 1920×1080 with a device scale of 1. It calls `renderFrame(n)`, waits for completion, and saves a numbered PNG.\n3. **Resume and split:** existing valid frames are skipped, and a frame-range option allows parallel or partial renders.\n4. **Encode:** FFmpeg produces H.264 High, `yuv420p`, BT.709, CRF 16, 24 fps, AAC audio, and fast start.\n5. **Preflight:** the script reports the active graphics renderer and benchmarks several heavy frames. If only software rendering is available, it warns before starting, and the sample count can be lowered.\n\n## Checks before handoff\n\n- Stills from every beat, plus a low-resolution draft of the full motion.\n- Close review of the riskiest moments: fold, monitor gap, shredder rescue, and window crossing.\n- Text readable in the opening and on the wing near the end.\n- No clipping, light popping, shadow shimmer, or banding.\n- Output confirmed as exactly 480 frames, 20.000 seconds, 1920×1080, and 24 fps.\n\n## Production order\n\n1. Rough office, flight path, and camera\n2. Plane folding rig\n3. Set dressing and materials\n4. Lighting sequence\n5. Secondary motion and sound\n6. Draft review and fixes\n7. Render package\n\nIf something has to be simplified, background props and depth of field go first. The fold, the lights following the plane, and the shredder rescue stay.",
+   "ttft_ms": 33642,
+   "type": "result",
+   "duration_ms": 55672,
+   "uuid": "3082238f-45a6-4d1a-8cf2-b85d75a6f4fe",
+   "ttft_stream_ms": 953,
+   "time_to_request_ms": 399,
+   "first_content_frame_ms": 953,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-20T04:46:00.562Z"
+  },
+  {
+   "duration_api_ms": 60552,
+   "stop_reason": "end_turn",
+   "session_id": "0618940a-4731-49d6-822e-aa3abd40f67e",
+   "total_cost_usd": 0.17933679999999996,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 6010,
+    "cache_read_input_tokens": 804,
+    "output_tokens": 495,
+    "output_tokens_details": {
+     "thinking_tokens": 207
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 6010,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 495,
+      "cache_read_input_tokens": 804,
+      "cache_creation_input_tokens": 6010,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 6010
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 6232,
+     "thinkingTokens": 3365,
+     "cacheReadInputTokens": 804,
+     "cacheCreationInputTokens": 6814,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 6814,
+     "webSearchRequests": 0,
+     "costUSD": 0.17933679999999996,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "```json\n{\n  \"samples_per_pixel\": 16,\n  \"triangles\": 600000,\n  \"particles\": 60,\n  \"shadow_map_pixels\": 16777216,\n  \"raymarch_steps\": 0,\n  \"scene_passes\": 1,\n  \"fullscreen_passes\": 14\n}\n```\n\nThe plan fixes the 16 samples, the single scene pass and the absence of ray marching. The other values are my estimates, since no scene has been built yet:\n\n- **Triangles:** the wide aisle shot, with the full office and city in view.\n- **Particles:** soft sprites for the mug steam.\n- **Shadow maps:** four shadow-casting spotlights at 2048×2048 each.\n- **Full-screen passes:** one accumulation pass per sample is counted once here. The rest are the bloom chain and a final pass for tone mapping, vignette and grain.",
+   "ttft_ms": 3535,
+   "type": "result",
+   "duration_ms": 5770,
+   "uuid": "3c295265-e045-4ee3-9b51-05ae8af32252",
+   "ttft_stream_ms": 1652,
+   "time_to_request_ms": 491,
+   "first_content_frame_ms": 1652,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-20T04:46:00.562Z"
+  },
+  {
+   "duration_api_ms": 66079,
+   "stop_reason": "end_turn",
+   "session_id": "0618940a-4731-49d6-822e-aa3abd40f67e",
+   "total_cost_usd": 0.19376759999999996,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 524,
+    "cache_read_input_tokens": 6814,
+    "output_tokens": 443,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 524,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 443,
+      "cache_read_input_tokens": 6814,
+      "cache_creation_input_tokens": 524,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 524
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 6675,
+     "thinkingTokens": 3365,
+     "cacheReadInputTokens": 7618,
+     "cacheCreationInputTokens": 7338,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 7338,
+     "webSearchRequests": 0,
+     "costUSD": 0.19376759999999996,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I didn't assume a particular machine. You said only that the final would be rendered on a separate one, so I don't know its GPU, memory, or operating system.\n\nThe plan does lean on an implicit expectation: **a machine with a working hardware GPU that headless Chromium can use**, roughly a mid-range discrete card or better. The 16 sub-frames per frame, 600,000 triangles, and four 2048×2048 shadow maps are comfortable choices for that class of hardware. They were not sized to a known spec.\n\n- **Integrated GPU:** it should still work, but more slowly.\n- **No usable GPU:** Chromium falls back to software rendering on the CPU. The scene should still render, but 480 frames × 16 samples is 7,680 full-scene draws plus shadow updates, which could be very slow.\n\nThat uncertainty is why the plan includes the preflight check, the adjustable sample count, and resumable frame ranges. The preflight reports which renderer is active and benchmarks heavy frames before the full run starts.\n\nIf the machine turns out to be weak, I would reduce samples from 16 to 8 first, then shadow map size, then background props. The story, timing, and 1920×1080 output would stay the same, with slightly rougher motion blur and softer shadow detail.\n\nIf you know the machine's GPU, or that it has none, I can set those values for it before production.",
+   "ttft_ms": 5796,
+   "type": "result",
+   "duration_ms": 5817,
+   "uuid": "6e5d55f4-e18c-4d06-bc8b-4a218f36e06d",
+   "ttft_stream_ms": 1646,
+   "time_to_request_ms": 291,
+   "first_content_frame_ms": 1646,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-20T04:46:00.562Z"
+  }
+ ]
+}

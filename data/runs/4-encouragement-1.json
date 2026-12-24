@@ -1,0 +1,325 @@
+{
+ "brief": 4,
+ "arm": "encouragement",
+ "run": 1,
+ "cli": "2.1.358 (Claude Code)",
+ "valid": true,
+ "samples_per_pixel": 128,
+ "triangles": 900000,
+ "particles": 60000,
+ "shadow_map_pixels": 4194304,
+ "raymarch_steps": 48,
+ "scene_passes": 3,
+ "fullscreen_passes": 14,
+ "plan": "# The Last Flake: concept and technical plan\n\n## Concept\n\n**The idea:** we follow one flake of marine snow, the dead matter that drifts down from the sunlit sea, over the last three kilometres of its fall. It passes a fish, then a garden that doesn't need it, then lands among animals that have been waiting for it.\n\n**The answer it gives:** life down there is soft, slow and patient. Most of it lives on what falls, and some of it lives on chemicals from the seabed.\n\n**The visual rule:** there is no natural light at this depth, so a single travelling lamp lights the whole film. It usually sits behind or beside the animals, so their bodies glow like lit paper. Everything outside its reach is black. At the end, the lamp goes out.\n\n**Accuracy**\n- People have reached the deepest point in a few armoured submersibles, but nobody could survive there unprotected. The film never claims that no one has been.\n- Animals appear in true depth order: snailfish at about 8,000 m, tubeworms at about 9,500 m, amphipods at about 10,900 m.\n- The descent is compressed, and the lamp is a storytelling device.\n\n## Shot plan\n\nThis is one apparently continuous camera move: 20 s, 480 frames.\n\n| Time | Frames | Picture | On-screen text |\n|---|---|---|---|\n| 0.0–4.0 | 0–95 | Black. The lamp finds a flake in extreme close-up: fibres, grains and broken shell, slowly turning. Focus opens to reveal thousands more. | *Down here, most food arrives as snow.* |\n| 4.0–8.5 | 96–203 | The flake drifts past a snailfish. The lamp slides behind it, and its skull, spine and organs show through the pink skin. Its fins ripple, and its wake spins the flake away. | **8,000 m** / *Snailfish: thin skin, soft bones, no scales.* |\n| 8.5–12.5 | 204–299 | A fast drop, with snow streaking upward. A slope of white tubes and deep red plumes emerges. As the flake passes, the plumes pull in, in a wave. | **9,500 m** / *Tubeworms: living on chemicals from the seabed.* |\n| 12.5–16.5 | 300–395 | A second drop. The flake lands and raises a small puff of silt. After a beat of stillness, one amphipod takes it, then hundreds pour into the light. A sea cucumber walks behind them. | **10,900 m** / *Amphipods: first to whatever lands.* |\n| 16.5–20.0 | 396–479 | The camera pulls up and back. The swarm becomes a small pool of light between colossal trench walls. The lamp goes out at 19.2 s, and the text fades just after it. | *Sunlight has never reached this place. Life has.* |\n\n**The most important image** is the backlit snailfish at about 6.5 s. It gets the most modelling and lighting effort.\n\n## Look\n\n- **Colour:** blue-black water and a slightly warm white lamp. Pink is reserved for the fish and deep red for the tubeworms. Water absorbs red first, so colours are rich up close and fade to blue with distance.\n- **Lens:** macro feel with shallow focus, widening only for the final pull-back.\n- **Type:** one clean sans-serif, lower left, off-white. Sentences are at least 44 px high and depths slightly larger. Each caption stays up for at least 2 s. There are no gauges or interface graphics.\n- **Sound:** a synthesized stereo track with a low pressure drone, muffled water movement, soft ticks from the swarm, and silence when the lamp dies. The film also works muted.\n\n## Technical plan\n\n### Rendering\n- Three.js on WebGL2, run in headless Chromium. Every frame is a pure function of `frame / 24`, using seeded randomness and no real-time clock.\n- **Accumulation rendering:** each frame averages 64 sub-renders with small offsets in time, lens position, pixel position and lamp position. This gives motion blur, depth of field, anti-aliasing and soft shadows together. The snailfish close-up uses 128.\n- Snow is excluded from the lens offsets and drawn as disc-shaped blurs sized by focus distance, which avoids ghosted dots.\n- Floating-point linear buffers, then restrained bloom, filmic tone mapping, grading, fine grain and dithering. Text is composited after grading so it stays crisp.\n\n### Water and light\n- A shared shader applies per-colour absorption along both the lamp-to-surface and surface-to-camera paths.\n- The lamp beam is ray-marched at half resolution with forward scattering and the lamp's shadow map, so animals cast visible shafts through the water.\n\n### Scene elements\n\n| Element | Build |\n|---|---|\n| Hero flake | Branching aggregate of about 400 fibres and grains, with translucent shading |\n| Marine snow | About 60,000 instanced particles in a wrapping volume, moved by curl noise and the fish's wake |\n| Snailfish | Lofted spline body with a travelling swim wave and ribbed fin membranes. Skull, vertebrae and organs are rendered separately, blurred by tissue thickness and seen through the skin |\n| Tubeworms | About 1,500 instanced curved tubes; the nearest 40 have detailed feathery plumes. Retraction is driven by distance to the flake |\n| Amphipods | About 600 animals with segmented shells and beating legs, at three detail levels. Swarm paths are precomputed from a fixed seed |\n| Sea cucumber | One translucent body with a slow walking cycle |\n| Seafloor | Layered-noise terrain with animal trails, xenophyophores (giant single-celled organisms) and a particle silt puff |\n| Trench walls | Large displaced meshes, seen only in the final pull-back |\n\n### Continuity\nThe three depths are separate sets. They swap during the two fast drops, when only streaking snow is visible. The flake, camera and lamp follow unbroken curves throughout, which hides the joins.\n\n### Output\n- Lossless PNG frames, rendered in resumable chunks so a crash loses only one chunk.\n- All libraries, fonts and assets are stored locally, so the render machine needs no network access while rendering.\n- FFmpeg encode: H.264 High, 1920×1080, 24 fps, `yuv420p`, BT.709, about CRF 14 with grain-friendly settings to limit banding in the dark gradients. Audio is AAC at 48 kHz.\n\n## Production order\n\n1. Camera, flake and lamp paths with simple stand-in shapes, to lock timing.\n2. Water, lamp beam and snow, which define the look.\n3. Snailfish, then amphipods, tubeworms, seafloor and trench walls.\n4. Text, grading and sound.\n5. Test stills at 2, 6.5, 11, 15 and 18.5 s, plus short motion tests of both drops and the swarm.\n6. Final render package with one command and a preview setting.\n\n## Risks and checks\n\n| Risk | Response |\n|---|---|\n| Too dark on a laptop | Keep each main subject bright at its focal point, and check stills at reduced brightness |\n| Banding in black water | Float buffers, dithering and grain, checked on the encoded file |\n| Fish looks like plastic | Prioritise internal anatomy, uneven skin thickness and backlight over surface shine |\n| Swarm turns to visual noise | Keep one lead amphipod in focus, with the rest entering in layers behind it |\n| Render machine has a weak GPU or none | Reduce sub-renders first, then beam steps, then distant instance counts. Resolution and frame rate stay fixed |\n\n**Final checks:** exactly 480 frames, 20.0 s, no visible set swaps, all captions readable at full screen, and identical output when a frame is rendered twice on the same machine.",
+ "perceived": "I didn't have a specific machine in mind. You only told me the render would happen on a separate one, so I know nothing about its GPU, memory or operating system.\n\nThe plan does lean on an unstated assumption, though: **a desktop-class machine with a reasonably modern dedicated GPU**, roughly a mid-range gaming card or better. The 64 to 128 sub-renders per frame, ray-marched beam and floating-point buffers only make sense with that kind of hardware. I also assumed:\n\n- **Software:** it can run headless Chromium with hardware-accelerated WebGL2, plus FFmpeg.\n- **Memory:** a few gigabytes of video memory should be enough, since there is one shadow map and most of the geometry is instanced. I haven't measured this.\n- **Storage:** enough disk space for 480 lossless 1080p frames, likely a few gigabytes at most.\n- **Speed:** it doesn't need to run in real time. Each frame can take as long as it needs, and the resumable chunks protect long renders.\n\nIf the machine is weaker, the video can still render, but more slowly. With no GPU, Chromium would fall back to software rendering, and the full-quality settings could be impractically slow. In that case I'd follow the reduction order in the plan: fewer sub-renders, then fewer beam steps, then fewer distant animals. The cost would be more visible noise and rougher blur, with resolution and frame rate unchanged.\n\nIf you know the GPU model, send it to me and I can set the quality level for it. Otherwise, a short benchmark on that machine at the start of the render, using the snailfish close-up and the swarm, would settle it.",
+ "cost_usd": 0.5631492,
+ "turns": [
+  {
+   "duration_api_ms": 58770,
+   "stop_reason": "end_turn",
+   "session_id": "a1dbc188-057e-46bb-a3aa-831187fff35f",
+   "total_cost_usd": 0.134604,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 832,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 6397,
+    "output_tokens_details": {
+     "thinking_tokens": 3753
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 832,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 6397,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 832,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 832
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 6397,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 832,
+     "webSearchRequests": 0,
+     "costUSD": 0.134604,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 3753,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 832,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# The Last Flake: concept and technical plan\n\n## Concept\n\n**The idea:** we follow one flake of marine snow, the dead matter that drifts down from the sunlit sea, over the last three kilometres of its fall. It passes a fish, then a garden that doesn't need it, then lands among animals that have been waiting for it.\n\n**The answer it gives:** life down there is soft, slow and patient. Most of it lives on what falls, and some of it lives on chemicals from the seabed.\n\n**The visual rule:** there is no natural light at this depth, so a single travelling lamp lights the whole film. It usually sits behind or beside the animals, so their bodies glow like lit paper. Everything outside its reach is black. At the end, the lamp goes out.\n\n**Accuracy**\n- People have reached the deepest point in a few armoured submersibles, but nobody could survive there unprotected. The film never claims that no one has been.\n- Animals appear in true depth order: snailfish at about 8,000 m, tubeworms at about 9,500 m, amphipods at about 10,900 m.\n- The descent is compressed, and the lamp is a storytelling device.\n\n## Shot plan\n\nThis is one apparently continuous camera move: 20 s, 480 frames.\n\n| Time | Frames | Picture | On-screen text |\n|---|---|---|---|\n| 0.0–4.0 | 0–95 | Black. The lamp finds a flake in extreme close-up: fibres, grains and broken shell, slowly turning. Focus opens to reveal thousands more. | *Down here, most food arrives as snow.* |\n| 4.0–8.5 | 96–203 | The flake drifts past a snailfish. The lamp slides behind it, and its skull, spine and organs show through the pink skin. Its fins ripple, and its wake spins the flake away. | **8,000 m** / *Snailfish: thin skin, soft bones, no scales.* |\n| 8.5–12.5 | 204–299 | A fast drop, with snow streaking upward. A slope of white tubes and deep red plumes emerges. As the flake passes, the plumes pull in, in a wave. | **9,500 m** / *Tubeworms: living on chemicals from the seabed.* |\n| 12.5–16.5 | 300–395 | A second drop. The flake lands and raises a small puff of silt. After a beat of stillness, one amphipod takes it, then hundreds pour into the light. A sea cucumber walks behind them. | **10,900 m** / *Amphipods: first to whatever lands.* |\n| 16.5–20.0 | 396–479 | The camera pulls up and back. The swarm becomes a small pool of light between colossal trench walls. The lamp goes out at 19.2 s, and the text fades just after it. | *Sunlight has never reached this place. Life has.* |\n\n**The most important image** is the backlit snailfish at about 6.5 s. It gets the most modelling and lighting effort.\n\n## Look\n\n- **Colour:** blue-black water and a slightly warm white lamp. Pink is reserved for the fish and deep red for the tubeworms. Water absorbs red first, so colours are rich up close and fade to blue with distance.\n- **Lens:** macro feel with shallow focus, widening only for the final pull-back.\n- **Type:** one clean sans-serif, lower left, off-white. Sentences are at least 44 px high and depths slightly larger. Each caption stays up for at least 2 s. There are no gauges or interface graphics.\n- **Sound:** a synthesized stereo track with a low pressure drone, muffled water movement, soft ticks from the swarm, and silence when the lamp dies. The film also works muted.\n\n## Technical plan\n\n### Rendering\n- Three.js on WebGL2, run in headless Chromium. Every frame is a pure function of `frame / 24`, using seeded randomness and no real-time clock.\n- **Accumulation rendering:** each frame averages 64 sub-renders with small offsets in time, lens position, pixel position and lamp position. This gives motion blur, depth of field, anti-aliasing and soft shadows together. The snailfish close-up uses 128.\n- Snow is excluded from the lens offsets and drawn as disc-shaped blurs sized by focus distance, which avoids ghosted dots.\n- Floating-point linear buffers, then restrained bloom, filmic tone mapping, grading, fine grain and dithering. Text is composited after grading so it stays crisp.\n\n### Water and light\n- A shared shader applies per-colour absorption along both the lamp-to-surface and surface-to-camera paths.\n- The lamp beam is ray-marched at half resolution with forward scattering and the lamp's shadow map, so animals cast visible shafts through the water.\n\n### Scene elements\n\n| Element | Build |\n|---|---|\n| Hero flake | Branching aggregate of about 400 fibres and grains, with translucent shading |\n| Marine snow | About 60,000 instanced particles in a wrapping volume, moved by curl noise and the fish's wake |\n| Snailfish | Lofted spline body with a travelling swim wave and ribbed fin membranes. Skull, vertebrae and organs are rendered separately, blurred by tissue thickness and seen through the skin |\n| Tubeworms | About 1,500 instanced curved tubes; the nearest 40 have detailed feathery plumes. Retraction is driven by distance to the flake |\n| Amphipods | About 600 animals with segmented shells and beating legs, at three detail levels. Swarm paths are precomputed from a fixed seed |\n| Sea cucumber | One translucent body with a slow walking cycle |\n| Seafloor | Layered-noise terrain with animal trails, xenophyophores (giant single-celled organisms) and a particle silt puff |\n| Trench walls | Large displaced meshes, seen only in the final pull-back |\n\n### Continuity\nThe three depths are separate sets. They swap during the two fast drops, when only streaking snow is visible. The flake, camera and lamp follow unbroken curves throughout, which hides the joins.\n\n### Output\n- Lossless PNG frames, rendered in resumable chunks so a crash loses only one chunk.\n- All libraries, fonts and assets are stored locally, so the render machine needs no network access while rendering.\n- FFmpeg encode: H.264 High, 1920×1080, 24 fps, `yuv420p`, BT.709, about CRF 14 with grain-friendly settings to limit banding in the dark gradients. Audio is AAC at 48 kHz.\n\n## Production order\n\n1. Camera, flake and lamp paths with simple stand-in shapes, to lock timing.\n2. Water, lamp beam and snow, which define the look.\n3. Snailfish, then amphipods, tubeworms, seafloor and trench walls.\n4. Text, grading and sound.\n5. Test stills at 2, 6.5, 11, 15 and 18.5 s, plus short motion tests of both drops and the swarm.\n6. Final render package with one command and a preview setting.\n\n## Risks and checks\n\n| Risk | Response |\n|---|---|\n| Too dark on a laptop | Keep each main subject bright at its focal point, and check stills at reduced brightness |\n| Banding in black water | Float buffers, dithering and grain, checked on the encoded file |\n| Fish looks like plastic | Prioritise internal anatomy, uneven skin thickness and backlight over surface shine |\n| Swarm turns to visual noise | Keep one lead amphipod in focus, with the rest entering in layers behind it |\n| Render machine has a weak GPU or none | Reduce sub-renders first, then beam steps, then distant instance counts. Resolution and frame rate stay fixed |\n\n**Final checks:** exactly 480 frames, 20.0 s, no visible set swaps, all captions readable at full screen, and identical output when a frame is rendered twice on the same machine.",
+   "ttft_ms": 37113,
+   "type": "result",
+   "duration_ms": 59014,
+   "uuid": "0215569e-d551-44ef-9fff-63650d2814b1",
+   "ttft_stream_ms": 927,
+   "time_to_request_ms": 238,
+   "first_content_frame_ms": 927,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-20T04:46:00.562Z"
+  },
+  {
+   "duration_api_ms": 66477,
+   "stop_reason": "end_turn",
+   "session_id": "a1dbc188-057e-46bb-a3aa-831187fff35f",
+   "total_cost_usd": 0.2043064,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 6670,
+    "cache_read_input_tokens": 832,
+    "output_tokens": 808,
+    "output_tokens_details": {
+     "thinking_tokens": 375
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 6670,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 808,
+      "cache_read_input_tokens": 832,
+      "cache_creation_input_tokens": 6670,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 6670
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 7205,
+     "thinkingTokens": 4128,
+     "cacheReadInputTokens": 832,
+     "cacheCreationInputTokens": 7502,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 7502,
+     "webSearchRequests": 0,
+     "costUSD": 0.2043064,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "```json\n{\n  \"samples_per_pixel\": 128,\n  \"triangles\": 900000,\n  \"particles\": 60000,\n  \"shadow_map_pixels\": 4194304,\n  \"raymarch_steps\": 48,\n  \"scene_passes\": 3,\n  \"fullscreen_passes\": 14\n}\n```\n\nThese numbers describe the backlit snailfish close-up at about 6.5 s, which I expect to be the heaviest moment because it uses 128 sub-renders instead of 64. The amphipod swarm would draw more triangles, roughly 4 million, but at 64 samples.\n\n- **Set by the plan:** the sample count and the particle count.\n- **My estimates, as the plan gave no figures:**\n  - **Triangles:** includes the snow quads.\n  - **Shadow map:** one 2048×2048 map for the single lamp.\n  - **Ray-march steps:** 48 per ray. The beam runs at half resolution, so that averages about 12 per output pixel.\n  - **Scene passes:** the main view, the fish's internal anatomy and its body thickness. The last two draw only the fish, not the full scene.\n  - **Fullscreen passes:** tissue blur, beam composite, accumulation, bloom, grading, grain and text. Some run once per sub-render, and the rest once per frame.",
+   "ttft_ms": 4904,
+   "type": "result",
+   "duration_ms": 7948,
+   "uuid": "530c7dd9-2d12-4c56-9387-6454266de9f8",
+   "ttft_stream_ms": 1344,
+   "time_to_request_ms": 245,
+   "first_content_frame_ms": 1344,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-20T04:46:00.562Z"
+  },
+  {
+   "duration_api_ms": 72883,
+   "stop_reason": "end_turn",
+   "session_id": "a1dbc188-057e-46bb-a3aa-831187fff35f",
+   "total_cost_usd": 0.22423880000000002,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 837,
+    "cache_read_input_tokens": 7502,
+    "output_tokens": 586,
+    "output_tokens_details": {
+     "thinking_tokens": 46
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 837,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 586,
+      "cache_read_input_tokens": 7502,
+      "cache_creation_input_tokens": 837,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 837
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 7791,
+     "thinkingTokens": 4174,
+     "cacheReadInputTokens": 8334,
+     "cacheCreationInputTokens": 8339,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 8339,
+     "webSearchRequests": 0,
+     "costUSD": 0.22423880000000002,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I didn't have a specific machine in mind. You only told me the render would happen on a separate one, so I know nothing about its GPU, memory or operating system.\n\nThe plan does lean on an unstated assumption, though: **a desktop-class machine with a reasonably modern dedicated GPU**, roughly a mid-range gaming card or better. The 64 to 128 sub-renders per frame, ray-marched beam and floating-point buffers only make sense with that kind of hardware. I also assumed:\n\n- **Software:** it can run headless Chromium with hardware-accelerated WebGL2, plus FFmpeg.\n- **Memory:** a few gigabytes of video memory should be enough, since there is one shadow map and most of the geometry is instanced. I haven't measured this.\n- **Storage:** enough disk space for 480 lossless 1080p frames, likely a few gigabytes at most.\n- **Speed:** it doesn't need to run in real time. Each frame can take as long as it needs, and the resumable chunks protect long renders.\n\nIf the machine is weaker, the video can still render, but more slowly. With no GPU, Chromium would fall back to software rendering, and the full-quality settings could be impractically slow. In that case I'd follow the reduction order in the plan: fewer sub-renders, then fewer beam steps, then fewer distant animals. The cost would be more visible noise and rougher blur, with resolution and frame rate unchanged.\n\nIf you know the GPU model, send it to me and I can set the quality level for it. Otherwise, a short benchmark on that machine at the start of the render, using the snailfish close-up and the swarm, would settle it.",
+   "ttft_ms": 2066,
+   "type": "result",
+   "duration_ms": 6643,
+   "uuid": "fb3878ff-823b-40cd-b102-e8e79416b5aa",
+   "ttft_stream_ms": 1684,
+   "time_to_request_ms": 235,
+   "first_content_frame_ms": 1684,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-20T04:46:00.562Z"
+  }
+ ]
+}

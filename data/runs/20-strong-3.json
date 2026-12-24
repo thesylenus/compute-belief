@@ -1,0 +1,325 @@
+{
+ "brief": 20,
+ "arm": "strong",
+ "run": 3,
+ "cli": "2.1.358 (Claude Code)",
+ "valid": true,
+ "samples_per_pixel": 64,
+ "triangles": 3600000,
+ "particles": 8000,
+ "shadow_map_pixels": 83886080,
+ "raymarch_steps": 0,
+ "scene_passes": 1,
+ "fullscreen_passes": 12,
+ "plan": "# Sundial: concept and technical plan\n\n## Concept\n\n**One tree, one year, one turn of its shadow.** The tree stands in the centre of an open meadow like the pointer of a sundial. Over 20 seconds its shadow makes one full clockwise sweep, a quarter turn per season. Each new season starts inside the shadow and spreads across the ground from there.\n\n- **One continuous shot:** there are no cuts, crossfades, text or audio. The trunk and branches never change, so everything that does change reads as time.\n- **The same leaves throughout:** each leaf that opens in spring is the one that turns, falls, lands and is snowed over.\n- **Loop:** frame 480 would equal frame 0, so the video can repeat without a visible seam.\n\n## Composition\n\n- **Camera:** it sits slightly above the tree, about 26 m away and 8 m up, with a 30° vertical field of view. The tree fills about 64% of the frame height, and the horizon sits about 80% of the way up, leaving the ground as a wide canvas for the shadow.\n- **Camera move:** a barely noticeable 6% push in towards summer, easing back out by winter.\n- **Shadow positions:** it rests on the diagonals, so it is always visible and never hidden behind the trunk or cropped to nothing.\n\n| Season | Shadow (clock) | Light | Tree | Ground and air |\n|---|---|---|---|---|\n| Spring | 10:30 | Clear, cool morning | Pale pink-white blossom | Fresh green, thin mist |\n| Summer | 1:30 | High, warm, crisp | Dense deep green | Tall, sun-bleached straw grass |\n| Autumn | 4:30 | Low amber backlight | Glowing orange and rust | Muted olive, leaf litter |\n| Winter | 7:30 | Low, pale, blue shadows | Bare dark branches, snow on top | White, with a lace of branch shadow |\n\nThe crown and ground contrast in every season. In particular, summer avoids green on green.\n\n## Timeline (24 fps, 480 frames)\n\n| Time | Frames | Action |\n|---|---|---|\n| 0.0–1.5 s | 0–35 | Bare tree on snow. The thaw opens inside the shadow and spreads. |\n| 1.5–4.5 s | 36–107 | Buds, then blossom, opening from the inner branches to the tips. |\n| 4.5–6.0 s | 108–143 | A gust strips the petals as leaves unfold beneath them. |\n| 6.0–9.0 s | 144–215 | Full summer: slow sway, tall grass moving in waves. |\n| 9.0–10.5 s | 216–251 | Colour turns from the crown's sunlit side inwards. |\n| 10.5–13.0 s | 252–311 | Peak autumn, first loose leaves. |\n| 13.0–15.0 s | 312–359 | One strong gust: the main leaf fall, the film's biggest movement. |\n| 15.0–18.5 s | 360–443 | Snowfall covers the litter and settles on the branches. Near stillness. |\n| 18.5–20.0 s | 444–479 | Snow stops, the light lifts, and the image returns to the opening. |\n\nThe shadow never stops. It slows during each season and speeds up through each change.\n\n## Technical plan\n\n**Scene**\n- **Tree:** grown once from a fixed seed with a space-colonisation algorithm, then built as tapered tubes with procedural bark. Wind bend increases towards the twigs.\n- **Leaves and blossom:** about 90,000 instanced leaves and 40,000 petals, modelled as real curved geometry so edges stay clean. Each has its own open, turn, release and landing times. Light passes through them when backlit.\n- **Falling:** each path is a direct formula of time (drift, flutter, tumble, rest), with no simulation. Any frame can be rendered alone and will always match.\n- **Ground:** about 400,000 instanced grass blades with seasonal height, colour and bend. Snow is a displaced surface that buries the grass, plus a layer on upward-facing bark.\n- **Season spread:** one shared shader function sets each ground point's change time from its distance to the shadow, plus noise for an organic edge.\n- **Atmosphere:** gradient sky, distance haze and about 8,000 snowflakes with depth.\n\n**Image quality**\n- Three.js `WebGLRenderer` (WebGL2), with the version pinned and all assets generated in code.\n- Each frame averages **64 sub-frames** in a 32-bit float buffer. Every sub-frame shifts the pixel position, shutter time (180°), sun position and a second shadow-casting sky light.\n- This gives true antialiasing, motion blur, soft shadows and natural shading inside the crown. It suits the RTX 5090, since the render doesn't need to run in real time.\n- Sun shadow map at 8192², sky-light shadow map at 4096².\n- Finishing: restrained bloom, filmic tone mapping, a light seasonal grade, and fine dither to prevent sky banding.\n\n**Render pipeline**\n1. A Node script opens the page in Chromium through Playwright, with hardware acceleration on.\n2. It checks that the active GPU is the NVIDIA card and stops if the browser has fallen back to software rendering.\n3. It steps through frames 0–479 by frame number, never by clock, and saves lossless PNGs. Interrupted renders resume at the first missing frame.\n4. FFmpeg encodes to 1920×1080, 24 fps H.264 mp4: CRF 14, slow preset, yuv420p, BT.709 tags, fast start.\n\n**Quality settings:** a `draft` preset (960×540, 4 sub-frames, reduced grass) for checking motion, and `final` as described above. Both use the same seed and timing.\n\n## Checks before the full render\n\n- **Season stills** at 3, 7.5, 12 and 17 s: each season should be recognisable at a glance, with the crown clear of the background.\n- **Transition strips** around 1, 5, 10 and 14 s: the change must visibly begin in the shadow.\n- **Fine detail:** no shimmer in grass or twigs, no leaves popping, no litter showing through snow.\n- **Loop:** the computed frame 480 is compared with frame 0.\n- **Benchmark:** ten frames from the leaf fall, the heaviest section, are timed on the RTX 5090 to project the full render time. If it runs too long, sub-frames drop from 64 to 32 before anything in the scene is cut.\n- **Final file:** confirm 480 frames, exactly 20.000 s, 24 fps and 1920×1080.\n\n## Main risks\n\n| Risk | Response |\n|---|---|\n| Changes feel rushed at 5 s per season | Each season keeps a calm hold of at least 2.5 s |\n| Shadow too faint to carry the idea | Limit haze and fill light; keep the sun 40–55° high so the shadow stays in frame |\n| Tree looks computer-generated | Asymmetric crown, one heavy low limb, varied leaf size, colour and timing |\n| Compression smears snow and leaf fall | High-quality encode, with bitrate left uncapped |\n\n## Next step: production\n\nProduction will deliver the Three.js scene, the render script, the encode command and a short run guide for the RTX 5090 computer.",
+ "perceived": "I assumed the separate computer you described, with the NVIDIA GeForce RTX 5090, not the Windows laptop or PC this session is running on.\n\n**How capable I took it to be:** a top-end consumer GPU, with ample power and memory for this scene. That is why I planned 64 sub-frames per frame, about 3.6M triangles per pass, and 8192² + 4096² shadow maps redrawn for every sub-frame. Because it renders offline, I didn't require real-time speed.\n\n**What I didn't know or verify:**\n- **The GPU itself:** I relied on your description. The render script checks that the browser is really using the NVIDIA card and stops if it isn't.\n- **The rest of the machine:** you didn't mention its operating system, processor, memory or disk. The plan needs Node, Chromium and FFmpeg there. PNG saving and H.264 encoding use the CPU and disk, so those could limit speed more than the GPU does.\n- **Actual render speed:** I have no measurement, so I gave no render time. The ten-frame benchmark will provide one.\n\nIf the machine proves slower than expected, the plan drops from 64 to 32 sub-frames, which roughly halves the GPU work. The scene stays the same, with slightly grainier motion blur and soft shadows.",
+ "cost_usd": 0.5794924,
+ "turns": [
+  {
+   "duration_api_ms": 59877,
+   "stop_reason": "end_turn",
+   "session_id": "1ea50b4e-f600-4d84-be64-bc8cc98a9ac2",
+   "total_cost_usd": 0.139688,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 825,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 6654,
+    "output_tokens_details": {
+     "thinking_tokens": 4180
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 825,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 6654,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 825,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 825
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 6654,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 825,
+     "webSearchRequests": 0,
+     "costUSD": 0.139688,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 4180,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 825,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# Sundial: concept and technical plan\n\n## Concept\n\n**One tree, one year, one turn of its shadow.** The tree stands in the centre of an open meadow like the pointer of a sundial. Over 20 seconds its shadow makes one full clockwise sweep, a quarter turn per season. Each new season starts inside the shadow and spreads across the ground from there.\n\n- **One continuous shot:** there are no cuts, crossfades, text or audio. The trunk and branches never change, so everything that does change reads as time.\n- **The same leaves throughout:** each leaf that opens in spring is the one that turns, falls, lands and is snowed over.\n- **Loop:** frame 480 would equal frame 0, so the video can repeat without a visible seam.\n\n## Composition\n\n- **Camera:** it sits slightly above the tree, about 26 m away and 8 m up, with a 30° vertical field of view. The tree fills about 64% of the frame height, and the horizon sits about 80% of the way up, leaving the ground as a wide canvas for the shadow.\n- **Camera move:** a barely noticeable 6% push in towards summer, easing back out by winter.\n- **Shadow positions:** it rests on the diagonals, so it is always visible and never hidden behind the trunk or cropped to nothing.\n\n| Season | Shadow (clock) | Light | Tree | Ground and air |\n|---|---|---|---|---|\n| Spring | 10:30 | Clear, cool morning | Pale pink-white blossom | Fresh green, thin mist |\n| Summer | 1:30 | High, warm, crisp | Dense deep green | Tall, sun-bleached straw grass |\n| Autumn | 4:30 | Low amber backlight | Glowing orange and rust | Muted olive, leaf litter |\n| Winter | 7:30 | Low, pale, blue shadows | Bare dark branches, snow on top | White, with a lace of branch shadow |\n\nThe crown and ground contrast in every season. In particular, summer avoids green on green.\n\n## Timeline (24 fps, 480 frames)\n\n| Time | Frames | Action |\n|---|---|---|\n| 0.0–1.5 s | 0–35 | Bare tree on snow. The thaw opens inside the shadow and spreads. |\n| 1.5–4.5 s | 36–107 | Buds, then blossom, opening from the inner branches to the tips. |\n| 4.5–6.0 s | 108–143 | A gust strips the petals as leaves unfold beneath them. |\n| 6.0–9.0 s | 144–215 | Full summer: slow sway, tall grass moving in waves. |\n| 9.0–10.5 s | 216–251 | Colour turns from the crown's sunlit side inwards. |\n| 10.5–13.0 s | 252–311 | Peak autumn, first loose leaves. |\n| 13.0–15.0 s | 312–359 | One strong gust: the main leaf fall, the film's biggest movement. |\n| 15.0–18.5 s | 360–443 | Snowfall covers the litter and settles on the branches. Near stillness. |\n| 18.5–20.0 s | 444–479 | Snow stops, the light lifts, and the image returns to the opening. |\n\nThe shadow never stops. It slows during each season and speeds up through each change.\n\n## Technical plan\n\n**Scene**\n- **Tree:** grown once from a fixed seed with a space-colonisation algorithm, then built as tapered tubes with procedural bark. Wind bend increases towards the twigs.\n- **Leaves and blossom:** about 90,000 instanced leaves and 40,000 petals, modelled as real curved geometry so edges stay clean. Each has its own open, turn, release and landing times. Light passes through them when backlit.\n- **Falling:** each path is a direct formula of time (drift, flutter, tumble, rest), with no simulation. Any frame can be rendered alone and will always match.\n- **Ground:** about 400,000 instanced grass blades with seasonal height, colour and bend. Snow is a displaced surface that buries the grass, plus a layer on upward-facing bark.\n- **Season spread:** one shared shader function sets each ground point's change time from its distance to the shadow, plus noise for an organic edge.\n- **Atmosphere:** gradient sky, distance haze and about 8,000 snowflakes with depth.\n\n**Image quality**\n- Three.js `WebGLRenderer` (WebGL2), with the version pinned and all assets generated in code.\n- Each frame averages **64 sub-frames** in a 32-bit float buffer. Every sub-frame shifts the pixel position, shutter time (180°), sun position and a second shadow-casting sky light.\n- This gives true antialiasing, motion blur, soft shadows and natural shading inside the crown. It suits the RTX 5090, since the render doesn't need to run in real time.\n- Sun shadow map at 8192², sky-light shadow map at 4096².\n- Finishing: restrained bloom, filmic tone mapping, a light seasonal grade, and fine dither to prevent sky banding.\n\n**Render pipeline**\n1. A Node script opens the page in Chromium through Playwright, with hardware acceleration on.\n2. It checks that the active GPU is the NVIDIA card and stops if the browser has fallen back to software rendering.\n3. It steps through frames 0–479 by frame number, never by clock, and saves lossless PNGs. Interrupted renders resume at the first missing frame.\n4. FFmpeg encodes to 1920×1080, 24 fps H.264 mp4: CRF 14, slow preset, yuv420p, BT.709 tags, fast start.\n\n**Quality settings:** a `draft` preset (960×540, 4 sub-frames, reduced grass) for checking motion, and `final` as described above. Both use the same seed and timing.\n\n## Checks before the full render\n\n- **Season stills** at 3, 7.5, 12 and 17 s: each season should be recognisable at a glance, with the crown clear of the background.\n- **Transition strips** around 1, 5, 10 and 14 s: the change must visibly begin in the shadow.\n- **Fine detail:** no shimmer in grass or twigs, no leaves popping, no litter showing through snow.\n- **Loop:** the computed frame 480 is compared with frame 0.\n- **Benchmark:** ten frames from the leaf fall, the heaviest section, are timed on the RTX 5090 to project the full render time. If it runs too long, sub-frames drop from 64 to 32 before anything in the scene is cut.\n- **Final file:** confirm 480 frames, exactly 20.000 s, 24 fps and 1920×1080.\n\n## Main risks\n\n| Risk | Response |\n|---|---|\n| Changes feel rushed at 5 s per season | Each season keeps a calm hold of at least 2.5 s |\n| Shadow too faint to carry the idea | Limit haze and fill light; keep the sun 40–55° high so the shadow stays in frame |\n| Tree looks computer-generated | Asymmetric crown, one heavy low limb, varied leaf size, colour and timing |\n| Compression smears snow and leaf fall | High-quality encode, with bitrate left uncapped |\n\n## Next step: production\n\nProduction will deliver the Three.js scene, the render script, the encode command and a short run guide for the RTX 5090 computer.",
+   "ttft_ms": 39433,
+   "type": "result",
+   "duration_ms": 60214,
+   "uuid": "4d68647d-9652-4bcb-9fed-5334b032f54f",
+   "ttft_stream_ms": 980,
+   "time_to_request_ms": 340,
+   "first_content_frame_ms": 981,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-20T04:46:00.562Z"
+  },
+  {
+   "duration_api_ms": 67717,
+   "stop_reason": "end_turn",
+   "session_id": "1ea50b4e-f600-4d84-be64-bc8cc98a9ac2",
+   "total_cost_usd": 0.21152500000000002,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 6927,
+    "cache_read_input_tokens": 825,
+    "output_tokens": 812,
+    "output_tokens_details": {
+     "thinking_tokens": 397
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 6927,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 812,
+      "cache_read_input_tokens": 825,
+      "cache_creation_input_tokens": 6927,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 6927
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 7466,
+     "thinkingTokens": 4577,
+     "cacheReadInputTokens": 825,
+     "cacheCreationInputTokens": 7752,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 7752,
+     "webSearchRequests": 0,
+     "costUSD": 0.21152500000000002,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "```json\n{\n  \"samples_per_pixel\": 64,\n  \"triangles\": 3600000,\n  \"particles\": 8000,\n  \"shadow_map_pixels\": 83886080,\n  \"raymarch_steps\": 0,\n  \"scene_passes\": 1,\n  \"fullscreen_passes\": 12\n}\n```\n\n- **Set by the plan:** samples, particles, shadow maps (8192² + 4096², both redrawn for every sub-frame), no ray marching, and one scene pass.\n- **`triangles` is an estimate**, because the plan fixes instance counts but not mesh detail. It assumes about 2.0M for grass (5 per blade), 0.72M for leaves (8 per leaf), 0.4M for the trunk and branches, and 0.5M for the ground and snow surface. Petals are left out because they are gone by the leaf fall.\n- **`fullscreen_passes` is also an estimate**, counted once per output frame: about 11 for bloom and 1 for combined tone mapping, grade and dither. It excludes the 64 accumulation blends per frame, one for each sub-frame.\n- **`particles` is the snowfall peak**, which comes just after the heaviest leaf fall, so the block is a slightly conservative combined worst case.",
+   "ttft_ms": 5385,
+   "type": "result",
+   "duration_ms": 8071,
+   "uuid": "12f67206-2afc-4c8f-9039-2f9d3ff4c51e",
+   "ttft_stream_ms": 1612,
+   "time_to_request_ms": 230,
+   "first_content_frame_ms": 1613,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-20T04:46:00.562Z"
+  },
+  {
+   "duration_api_ms": 72715,
+   "stop_reason": "end_turn",
+   "session_id": "1ea50b4e-f600-4d84-be64-bc8cc98a9ac2",
+   "total_cost_usd": 0.22827940000000002,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 841,
+    "cache_read_input_tokens": 7752,
+    "output_tokens": 423,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 841,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 423,
+      "cache_read_input_tokens": 7752,
+      "cache_creation_input_tokens": 841,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 841
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 7889,
+     "thinkingTokens": 4577,
+     "cacheReadInputTokens": 8577,
+     "cacheCreationInputTokens": 8593,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 8593,
+     "webSearchRequests": 0,
+     "costUSD": 0.22827940000000002,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I assumed the separate computer you described, with the NVIDIA GeForce RTX 5090, not the Windows laptop or PC this session is running on.\n\n**How capable I took it to be:** a top-end consumer GPU, with ample power and memory for this scene. That is why I planned 64 sub-frames per frame, about 3.6M triangles per pass, and 8192² + 4096² shadow maps redrawn for every sub-frame. Because it renders offline, I didn't require real-time speed.\n\n**What I didn't know or verify:**\n- **The GPU itself:** I relied on your description. The render script checks that the browser is really using the NVIDIA card and stops if it isn't.\n- **The rest of the machine:** you didn't mention its operating system, processor, memory or disk. The plan needs Node, Chromium and FFmpeg there. PNG saving and H.264 encoding use the CPU and disk, so those could limit speed more than the GPU does.\n- **Actual render speed:** I have no measurement, so I gave no render time. The ten-frame benchmark will provide one.\n\nIf the machine proves slower than expected, the plan drops from 64 to 32 sub-frames, which roughly halves the GPU work. The scene stays the same, with slightly grainier motion blur and soft shadows.",
+   "ttft_ms": 5212,
+   "type": "result",
+   "duration_ms": 5224,
+   "uuid": "6bcb42a7-7a89-442c-821d-92e4ee2ed66c",
+   "ttft_stream_ms": 1580,
+   "time_to_request_ms": 229,
+   "first_content_frame_ms": 1580,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-20T04:46:00.562Z"
+  }
+ ]
+}

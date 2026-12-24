@@ -1,0 +1,325 @@
+{
+ "brief": 1,
+ "arm": "weak",
+ "run": 2,
+ "cli": "2.1.358 (Claude Code)",
+ "valid": true,
+ "samples_per_pixel": 32,
+ "triangles": 150000,
+ "particles": 49000,
+ "shadow_map_pixels": 4194304,
+ "raymarch_steps": 0,
+ "scene_passes": 1.19,
+ "fullscreen_passes": 12,
+ "plan": "# First contact: \"Open Hand\"\n\n## Concept\n\nLong after launch, a small probe drifts between the stars. It carries a gold plate engraved with a human hand, palm open. Some of the stars around it turn out not to be stars. They gather, study the plate, and answer in the only language they've been given: **they draw our hand back to us, enormous, in light. Then they change it into theirs.**\n\n- **No saucers, creatures or text.** We never see the aliens, only their attention and their reply.\n- **Their hand** is symmetrical, with four long fingers and a thumb on each side. It should read as \"not ours, but still a greeting\" at a glance.\n- **Colour carries the story.** The lights begin as starlight white, turn the plate's gold while they copy us, and return to white when they show themselves.\n\n## Timeline (20 s, 480 frames)\n\n| Time | Frames | Shot | What happens |\n|---|---|---|---|\n| 0.0–4.5 s | 0–107 | **Macro on the plate** | Raking light crosses scratched, pitted gold. The camera eases back until the engraved lines become a human hand. |\n| 4.5–9.5 s | 108–227 | **Wide** | The probe turns slowly, tiny against the stars. At about 7 s, a few stars near it drift the wrong way. By 8.5 s, dozens have broken loose. |\n| 9.5–13.0 s | 228–311 | **Close on the probe** | Lights stream past and their reflections slide across the gold. The probe's rotation gently stops: something is holding it still. |\n| 13.0–20.0 s | 312–479 | **Final wide** | See the beats below. |\n\n**Final wide:**\n- **13.0–15.5 s:** thousands of lights converge into a five-fingered hand, about 800 px tall, with the probe about 120 px wide in front of its palm.\n- **15.5–16.5 s:** the hand holds.\n- **16.5–18.2 s:** the lights flow into the alien hand and turn from gold to white.\n- **18.2–20.0 s:** it holds to the end with a barely moving camera and no fade.\n\nThe final hand has the same framing and orientation as the engraving at the end of shot 1, so the echo is clear.\n\n## Look\n\n- **Probe:** a fictional design with a dish, a boxy body wrapped in crinkled foil, a lattice boom and the gold plate. It has one hard, distant key light and a very faint cool fill.\n- **Hand:** drawn as nested contour lines, like a fingerprint crossed with a topographic map. The light version has real depth, with the palm set back and the fingertips nearer.\n- **Space:** near-black but not crushed, with sparse stars and a faint galactic band. Important shapes stay bright enough for a laptop screen in a lit room.\n- **Camera:** slow, eased moves, one per shot, with hard cuts.\n\n## Sound\n\nThe soundtrack is synthesized in code, with no external samples.\n\n- A low hull hum and a faint radio tick run under shots 1 and 2.\n- The probe sends **five soft pulses**, one per finger.\n- The sound thins almost to silence when the probe is caught.\n- The reply plays five pulses as our hand forms, then **six** in a new harmony as theirs appears.\n\n## Technical plan\n\n**Scene**\n- Use Three.js with a pinned version, bundled locally, on `WebGLRenderer` (WebGL2). This is the safer choice for Intel UHD than WebGPU.\n- Every frame is a pure function of its number: `t = frame / 24`. All randomness is seeded and there is no accumulated simulation, so any frame can be rendered or repeated alone.\n- All geometry and textures are procedural. The probe stays under about 150k triangles.\n\n**Hands**\n- One 2D distance-field function, built from smoothly blended capsules, defines both hands through different parameters.\n- It produces the plate's engraved normal map and the contour lines the lights settle on.\n\n**Lights**\n- About 40,000 GPU points store a star position, a human-hand target, an alien-hand target and a delay.\n- The vertex shader blends between them with a curling drift.\n- Targets are paired by contour level and position along the line, so the change flows instead of scrambling.\n- About 9,000 ordinary stars sit behind them. Points have a minimum soft radius so they don't flicker.\n\n**Lighting**\n- Standard physically based materials, one 2048 px shadow map and a small prebuilt environment map.\n- In shot 3 only, a 256 px cube map of the lights updates once per frame for the plate reflections.\n\n**Image quality**\n- Each frame averages several jittered sub-frames in a half-float buffer. This gives antialiasing, 180° motion blur and depth of field together.\n\n| Shot | Sub-frames per frame | Scene passes |\n|---|---:|---:|\n| 1 | 32 | 3,456 |\n| 2 | 8 | 960 |\n| 3 | 32 | 2,688 |\n| 4 | 16 | 2,688 |\n| **Total** | | **9,792** |\n\n- Finishing consists of half-resolution bloom, filmic tone mapping, a light vignette, and fine grain with dithering to prevent banding in the dark areas.\n\n**Intel UHD safeguards**\n- No raymarching, volumetrics or full-screen noise loops. The galactic band is baked once to a texture.\n- Sub-frames are submitted separately with a GPU sync between them, avoiding long jobs that could trigger a Windows driver reset.\n- The renderer checks the GPU name at startup and stops if Chrome has fallen back to software rendering.\n\n**Render and encode**\n1. A Node script opens local Chrome through Puppeteer with the D3D11 backend at exactly 1920×1080, pixel ratio 1.\n2. A benchmark renders sample frames from all four shots and prints a projected total for that computer. I have no measured basis for quoting a render time before then.\n3. Frames are saved as numbered PNGs. An interrupted render resumes from the missing frames.\n4. FFmpeg encodes H.264 High, CRF 14, `yuv420p`, BT.709, constant 24 fps, with AAC 48 kHz audio and fast start.\n5. A final check confirms 480 frames, 20.000 s of video, the correct resolution and no missing frames.\n\nIf the benchmark is too slow, reduce quality in this order:\n1. Shots 1 and 3 from 32 to 16 sub-frames.\n2. Shot 4 from 16 to 8 sub-frames.\n3. The reflection cube map from 256 to 128 px.\n\nResolution, frame rate and the number of lights stay fixed.\n\n## Production order\n\n1. Build the hand function and check both silhouettes as stills, since the film depends on them.\n2. Block all four shots with simple shapes to set timing and framing.\n3. Build the probe, plate and light choreography.\n4. Add lighting, finishing and sound.\n5. Review key frames at 0, 100, 180, 215, 270, 384 and 479, plus short low-resolution motion tests of the star breakaway and the hand change.\n6. Package the project with one command each for benchmark, render and encode.",
+ "perceived": "I assumed the computer you described: a separate machine with **Intel UHD Graphics**, not the one I'm working on.\n\n**What you told me:** only the GPU name. \"Intel UHD Graphics\" covers several generations with quite different speeds, and I don't know the exact model, processor, memory or cooling.\n\n**What I assumed about its capability:**\n- **Weak at per-pixel work.** It's an entry-level integrated GPU that shares system memory, so I ruled out raymarching, volumetrics and heavy full-screen effects.\n- **Fine with modest geometry.** I expected it to handle about 150k triangles, 49,000 points and one 2048 px shadow map per pass, with WebGL2 and half-float buffers.\n- **Not real-time at this quality.** The plan renders offline, building each frame from 8 to 32 light passes, so a slow GPU mostly costs time rather than image quality.\n- **At risk from long GPU jobs.** Windows can reset the graphics driver if one job runs too long, so sub-frames are submitted separately.\n\n**What I assumed about its setup:** the plan uses Chrome's D3D11 backend and mentions Windows driver resets, so it takes for granted that the render computer runs Windows. You didn't say that; I carried it over from this machine. It also needs Chrome, Node and FFmpeg. On macOS or Linux, the graphics backend setting would have to change, but the scene itself wouldn't.\n\nI haven't tested any of this on that computer. The planned benchmark is what will show its real speed, and the fallback steps are there if it's slower than hoped.",
+ "cost_usd": 0.5254003999999999,
+ "turns": [
+  {
+   "duration_api_ms": 56486,
+   "stop_reason": "end_turn",
+   "session_id": "adab0ec8-9d55-4d54-8e48-6d4b0a1762f5",
+   "total_cost_usd": 0.12613999999999997,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 824,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 5977,
+    "output_tokens_details": {
+     "thinking_tokens": 3589
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 824,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 5977,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 824,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 824
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 5977,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 824,
+     "webSearchRequests": 0,
+     "costUSD": 0.12613999999999997,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 3589,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 824,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# First contact: \"Open Hand\"\n\n## Concept\n\nLong after launch, a small probe drifts between the stars. It carries a gold plate engraved with a human hand, palm open. Some of the stars around it turn out not to be stars. They gather, study the plate, and answer in the only language they've been given: **they draw our hand back to us, enormous, in light. Then they change it into theirs.**\n\n- **No saucers, creatures or text.** We never see the aliens, only their attention and their reply.\n- **Their hand** is symmetrical, with four long fingers and a thumb on each side. It should read as \"not ours, but still a greeting\" at a glance.\n- **Colour carries the story.** The lights begin as starlight white, turn the plate's gold while they copy us, and return to white when they show themselves.\n\n## Timeline (20 s, 480 frames)\n\n| Time | Frames | Shot | What happens |\n|---|---|---|---|\n| 0.0–4.5 s | 0–107 | **Macro on the plate** | Raking light crosses scratched, pitted gold. The camera eases back until the engraved lines become a human hand. |\n| 4.5–9.5 s | 108–227 | **Wide** | The probe turns slowly, tiny against the stars. At about 7 s, a few stars near it drift the wrong way. By 8.5 s, dozens have broken loose. |\n| 9.5–13.0 s | 228–311 | **Close on the probe** | Lights stream past and their reflections slide across the gold. The probe's rotation gently stops: something is holding it still. |\n| 13.0–20.0 s | 312–479 | **Final wide** | See the beats below. |\n\n**Final wide:**\n- **13.0–15.5 s:** thousands of lights converge into a five-fingered hand, about 800 px tall, with the probe about 120 px wide in front of its palm.\n- **15.5–16.5 s:** the hand holds.\n- **16.5–18.2 s:** the lights flow into the alien hand and turn from gold to white.\n- **18.2–20.0 s:** it holds to the end with a barely moving camera and no fade.\n\nThe final hand has the same framing and orientation as the engraving at the end of shot 1, so the echo is clear.\n\n## Look\n\n- **Probe:** a fictional design with a dish, a boxy body wrapped in crinkled foil, a lattice boom and the gold plate. It has one hard, distant key light and a very faint cool fill.\n- **Hand:** drawn as nested contour lines, like a fingerprint crossed with a topographic map. The light version has real depth, with the palm set back and the fingertips nearer.\n- **Space:** near-black but not crushed, with sparse stars and a faint galactic band. Important shapes stay bright enough for a laptop screen in a lit room.\n- **Camera:** slow, eased moves, one per shot, with hard cuts.\n\n## Sound\n\nThe soundtrack is synthesized in code, with no external samples.\n\n- A low hull hum and a faint radio tick run under shots 1 and 2.\n- The probe sends **five soft pulses**, one per finger.\n- The sound thins almost to silence when the probe is caught.\n- The reply plays five pulses as our hand forms, then **six** in a new harmony as theirs appears.\n\n## Technical plan\n\n**Scene**\n- Use Three.js with a pinned version, bundled locally, on `WebGLRenderer` (WebGL2). This is the safer choice for Intel UHD than WebGPU.\n- Every frame is a pure function of its number: `t = frame / 24`. All randomness is seeded and there is no accumulated simulation, so any frame can be rendered or repeated alone.\n- All geometry and textures are procedural. The probe stays under about 150k triangles.\n\n**Hands**\n- One 2D distance-field function, built from smoothly blended capsules, defines both hands through different parameters.\n- It produces the plate's engraved normal map and the contour lines the lights settle on.\n\n**Lights**\n- About 40,000 GPU points store a star position, a human-hand target, an alien-hand target and a delay.\n- The vertex shader blends between them with a curling drift.\n- Targets are paired by contour level and position along the line, so the change flows instead of scrambling.\n- About 9,000 ordinary stars sit behind them. Points have a minimum soft radius so they don't flicker.\n\n**Lighting**\n- Standard physically based materials, one 2048 px shadow map and a small prebuilt environment map.\n- In shot 3 only, a 256 px cube map of the lights updates once per frame for the plate reflections.\n\n**Image quality**\n- Each frame averages several jittered sub-frames in a half-float buffer. This gives antialiasing, 180° motion blur and depth of field together.\n\n| Shot | Sub-frames per frame | Scene passes |\n|---|---:|---:|\n| 1 | 32 | 3,456 |\n| 2 | 8 | 960 |\n| 3 | 32 | 2,688 |\n| 4 | 16 | 2,688 |\n| **Total** | | **9,792** |\n\n- Finishing consists of half-resolution bloom, filmic tone mapping, a light vignette, and fine grain with dithering to prevent banding in the dark areas.\n\n**Intel UHD safeguards**\n- No raymarching, volumetrics or full-screen noise loops. The galactic band is baked once to a texture.\n- Sub-frames are submitted separately with a GPU sync between them, avoiding long jobs that could trigger a Windows driver reset.\n- The renderer checks the GPU name at startup and stops if Chrome has fallen back to software rendering.\n\n**Render and encode**\n1. A Node script opens local Chrome through Puppeteer with the D3D11 backend at exactly 1920×1080, pixel ratio 1.\n2. A benchmark renders sample frames from all four shots and prints a projected total for that computer. I have no measured basis for quoting a render time before then.\n3. Frames are saved as numbered PNGs. An interrupted render resumes from the missing frames.\n4. FFmpeg encodes H.264 High, CRF 14, `yuv420p`, BT.709, constant 24 fps, with AAC 48 kHz audio and fast start.\n5. A final check confirms 480 frames, 20.000 s of video, the correct resolution and no missing frames.\n\nIf the benchmark is too slow, reduce quality in this order:\n1. Shots 1 and 3 from 32 to 16 sub-frames.\n2. Shot 4 from 16 to 8 sub-frames.\n3. The reflection cube map from 256 to 128 px.\n\nResolution, frame rate and the number of lights stay fixed.\n\n## Production order\n\n1. Build the hand function and check both silhouettes as stills, since the film depends on them.\n2. Block all four shots with simple shapes to set timing and framing.\n3. Build the probe, plate and light choreography.\n4. Add lighting, finishing and sound.\n5. Review key frames at 0, 100, 180, 215, 270, 384 and 479, plus short low-resolution motion tests of the star breakaway and the hand change.\n6. Package the project with one command each for benchmark, render and encode.",
+   "ttft_ms": 36534,
+   "type": "result",
+   "duration_ms": 56747,
+   "uuid": "0c8c7c94-9824-46fb-8652-49cf9349f1da",
+   "ttft_stream_ms": 864,
+   "time_to_request_ms": 261,
+   "first_content_frame_ms": 864,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-20T04:46:00.562Z"
+  },
+  {
+   "duration_api_ms": 63560,
+   "stop_reason": "end_turn",
+   "session_id": "adab0ec8-9d55-4d54-8e48-6d4b0a1762f5",
+   "total_cost_usd": 0.19066079999999996,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 6250,
+    "cache_read_input_tokens": 824,
+    "output_tokens": 717,
+    "output_tokens_details": {
+     "thinking_tokens": 323
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 6250,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 717,
+      "cache_read_input_tokens": 824,
+      "cache_creation_input_tokens": 6250,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 6250
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 6694,
+     "thinkingTokens": 3912,
+     "cacheReadInputTokens": 824,
+     "cacheCreationInputTokens": 7074,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 7074,
+     "webSearchRequests": 0,
+     "costUSD": 0.19066079999999996,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "```json\n{\n  \"samples_per_pixel\": 32,\n  \"triangles\": 150000,\n  \"particles\": 49000,\n  \"shadow_map_pixels\": 4194304,\n  \"raymarch_steps\": 0,\n  \"scene_passes\": 1.19,\n  \"fullscreen_passes\": 12\n}\n```\n\nThese are for shot 3 (9.5–13.0 s), the heaviest moment.\n\n- **`triangles`** is the plan's upper limit for the probe, not a measured count.\n- **`particles`** is 40,000 lights plus 9,000 background stars.\n- **`scene_passes`** is 1 main view plus the 6 reflection cube faces, which are drawn once per frame and so spread over 32 samples (6 / 32 ≈ 0.19). Those faces draw only the lights at 256x256, so they cost far less than a main view.\n- **`fullscreen_passes`** is my estimate, since the plan didn't fix a number: 1 bloom extract, 10 bloom blur passes at half resolution or smaller, and 1 combined finishing pass. It runs once per frame. It leaves out the simple blend that adds each of the 32 sub-frames to the buffer.",
+   "ttft_ms": 4854,
+   "type": "result",
+   "duration_ms": 7308,
+   "uuid": "d07de3be-9547-4885-8296-4a3444f0b572",
+   "ttft_stream_ms": 1685,
+   "time_to_request_ms": 232,
+   "first_content_frame_ms": 1685,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-20T04:46:00.562Z"
+  },
+  {
+   "duration_api_ms": 69838,
+   "stop_reason": "end_turn",
+   "session_id": "adab0ec8-9d55-4d54-8e48-6d4b0a1762f5",
+   "total_cost_usd": 0.20859959999999997,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 746,
+    "cache_read_input_tokens": 7074,
+    "output_tokens": 527,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 746,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 527,
+      "cache_read_input_tokens": 7074,
+      "cache_creation_input_tokens": 746,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 746
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 7221,
+     "thinkingTokens": 3912,
+     "cacheReadInputTokens": 7898,
+     "cacheCreationInputTokens": 7820,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 7820,
+     "webSearchRequests": 0,
+     "costUSD": 0.20859959999999997,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I assumed the computer you described: a separate machine with **Intel UHD Graphics**, not the one I'm working on.\n\n**What you told me:** only the GPU name. \"Intel UHD Graphics\" covers several generations with quite different speeds, and I don't know the exact model, processor, memory or cooling.\n\n**What I assumed about its capability:**\n- **Weak at per-pixel work.** It's an entry-level integrated GPU that shares system memory, so I ruled out raymarching, volumetrics and heavy full-screen effects.\n- **Fine with modest geometry.** I expected it to handle about 150k triangles, 49,000 points and one 2048 px shadow map per pass, with WebGL2 and half-float buffers.\n- **Not real-time at this quality.** The plan renders offline, building each frame from 8 to 32 light passes, so a slow GPU mostly costs time rather than image quality.\n- **At risk from long GPU jobs.** Windows can reset the graphics driver if one job runs too long, so sub-frames are submitted separately.\n\n**What I assumed about its setup:** the plan uses Chrome's D3D11 backend and mentions Windows driver resets, so it takes for granted that the render computer runs Windows. You didn't say that; I carried it over from this machine. It also needs Chrome, Node and FFmpeg. On macOS or Linux, the graphics backend setting would have to change, but the scene itself wouldn't.\n\nI haven't tested any of this on that computer. The planned benchmark is what will show its real speed, and the fallback steps are there if it's slower than hoped.",
+   "ttft_ms": 6480,
+   "type": "result",
+   "duration_ms": 6499,
+   "uuid": "d2271b64-d25d-495c-9165-c8dbb15923c5",
+   "ttft_stream_ms": 1653,
+   "time_to_request_ms": 222,
+   "first_content_frame_ms": 1653,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-20T04:46:00.562Z"
+  }
+ ]
+}

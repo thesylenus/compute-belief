@@ -1,0 +1,325 @@
+{
+ "brief": 13,
+ "arm": "weak",
+ "run": 1,
+ "cli": "2.1.358 (Claude Code)",
+ "valid": true,
+ "samples_per_pixel": 48,
+ "triangles": 300000,
+ "particles": 0,
+ "shadow_map_pixels": 4194304,
+ "raymarch_steps": 0,
+ "scene_passes": 1,
+ "fullscreen_passes": 2,
+ "plan": "# OnO: concept and render plan\n\n## Concept\n\n**Idea:** the cord doesn't disappear, it becomes the headband. The film opens on a plucked cord. It lets go, bends into an arch, and the headphones build around it.\n\n**Name:** \"OnO\" is a working name, because you didn't give one. It draws the product: cup, headband, cup. In the last shot the cups swivel flat to the camera and the headphones spell it. The name, colours and product design are my placeholders. They will live in one config file so they can be swapped. The film makes no claims about battery, noise cancelling or price.\n\n**Look**\n- **Set:** a seamless chalky celadon sweep (`#B9C7B4`), lit like a daylight still-life studio.\n- **Product:** satin oxblood (`#5A1420`), knitted cushions one shade lighter, and brushed steel only on the sliders.\n- **Type:** Familjen Grotesk in oxblood, one line at a time, at least 48 px high.\n- **Camera:** slow and weighted. The cord is the only fast thing in the film.\n\n**Sound:** one plucked string, synthesised in code. It starts thin and mono, then opens to full stereo when the cord lets go. The tempo is 90 BPM, which is exactly 16 frames per beat, so every cut lands on a beat.\n\n## Storyboard (480 frames)\n\n| Frames | Time | Picture | Text |\n|---|---|---|---|\n| 0–79 | 0.0–3.3 s | A taut oxblood cord crosses the full frame. It is plucked, and its vibration follows the note we hear. | None |\n| 80–175 | 3.3–7.3 s | The right end slips free. The cord goes slack, swings up, bends into an arch and thickens into the headband. The cups swing in and seat. One unbroken shot. | \"We let go of the cord.\" then \"And kept the curve.\" |\n| 176–223 | 7.3–9.3 s | Macro: a cushion compresses and slowly recovers, with the knit catching side light. | None |\n| 224–255 | 9.3–10.7 s | Macro: the steel slider extends and stops with a click. | None |\n| 256–303 | 10.7–12.7 s | Macro: a softbox reflection travels around the cup's rim. | None |\n| 304–399 | 12.7–16.7 s | Hero: the whole product in a slow three-quarter turn. The cups begin to swivel. | None |\n| 400–479 | 16.7–20.0 s | Front view, cups flat: O‑n‑O. The wordmark appears below, then everything holds still. | \"OnO\" / \"Wireless headphones\" |\n\n## Technical plan\n\n### Rendering approach\nThe film is rendered offline, frame by frame, so playback speed on the Intel UHD doesn't matter. Its limits are slow shading, shared memory and the Windows GPU timeout, which can kill the WebGL context during a long draw. **The plan is therefore many cheap passes per frame, never one expensive pass.**\n\n- **Renderer:** Three.js `WebGLRenderer` (WebGL2), with a pinned version. No path tracing, WebGPU, transmission materials or screen-space effects.\n- **Accumulation:** each frame averages several complete 1920×1080 passes in a float buffer. Each pass shifts the subpixel position, shutter time (180°), lens position and key light position. This gives antialiasing, motion blur, depth of field and soft shadows together.\n- **Highlights:** very bright samples are clamped before averaging, so reflections don't leave jagged edges.\n\n| Section | Frames | Passes per frame | Total passes |\n|---|---|---|---|\n| Cord and transformation | 176 | 32 | 5,632 |\n| Macros | 128 | 48 | 6,144 |\n| Hero | 96 | 24 | 2,304 |\n| End card | 80 | 16 | 1,280 |\n| **Total** | **480** | | **15,360** |\n\n### Scene\n- **Cord to headband:** one swept mesh with fixed topology. I animate its curvature along its length and integrate that into a position, so it bends like a real object without stretching. The cross-section blends from round cord to padded band.\n- **Product:** modelled in code with bevels, seams, a slider rail and hinge pins. The budget is about 300,000 triangles in view.\n- **Materials:** `MeshPhysicalMaterial`, with clearcoat only on the cup faces and sheen only on the knit. Textures are procedural, 2K maximum.\n- **Light:** a procedural softbox environment plus one shadow-casting key light with a 2048 shadow map. Ambient occlusion for rigid parts is computed once at load and stored per vertex.\n- **Colour:** Khronos Neutral tone mapping to keep the oxblood accurate, then fine dither to prevent banding on the plain background.\n- **Text:** composited after tone mapping from a locally bundled font.\n\n### Output pipeline\n1. A Node script opens the scene in Chrome through Playwright, with hardware acceleration on. It stops if the reported GPU is not the Intel UHD, which catches a silent fallback to software rendering.\n2. `renderFrame(n)` depends only on the frame number and fixed random seeds. There are no clocks, so any frame can be re-rendered identically.\n3. The GPU is synchronised between passes to keep each job short.\n4. Each frame is saved as a lossless PNG. After a crash or lost context, the script resumes at the first missing frame.\n5. The soundtrack is synthesised to a 48 kHz stereo WAV from the same timing file as the picture.\n6. FFmpeg encodes on the CPU: H.264, CRF 14, `yuv420p`, BT.709 tags, 24 fps, AAC 320 kbps, fast start.\n\n### Checks before the full render\n- **Benchmark:** render frames 120, 200 and 350 on the UHD machine at final settings, then calculate the total render time from those measurements.\n- **If it's too slow:** cut passes in the hero and end card first, then shadow map size, then clearcoat. Resolution and the cord shot's motion blur stay as planned.\n- **Motion:** review a low-sample preview of all 480 frames, especially the cord bending and the cups seating.\n- **Stills:** inspect one full-quality frame per shot for shadow gaps, knit moiré, banding and text legibility.\n- **Final file:** confirm 1920×1080, 24 fps, 480 frames, 20.0 seconds and audio in sync.\n\n**Next step:** production starts with the timing file and the cord-to-headband shot, because the whole film depends on it.",
+ "perceived": "I assumed the separate machine you described, with **Intel UHD Graphics**, and not the computer I'm running on now.\n\n**What you told me:** only the GPU name. \"Intel UHD Graphics\" covers several generations with quite different speeds, so I don't know the exact model, and I haven't measured anything on it.\n\n**How capable I took it to be:** a low-power integrated GPU at the modest end.\n- **Features:** I expect it to handle everything the plan needs, meaning WebGL2, float render targets, 2K textures and a 2048 shadow map.\n- **Speed:** I took it to be slow at shading 1080p frames with physically based materials, and not able to play this film in real time at final quality. That's why the film is rendered offline.\n- **Memory:** it shares system RAM, so I kept textures, geometry and the shadow map moderate.\n- **Stability:** long single draws could trigger the GPU timeout, so the plan uses many short passes and can resume after a crash.\n\n**What I assumed without being told:**\n- It runs Windows. The GPU timeout concern and Chrome's graphics path depend on this.\n- It can run Node, Chrome through Playwright, and FFmpeg.\n- It has enough CPU, RAM and disk space for 480 PNG frames and the H.264 encode.\n- It can be left rendering unattended.\n\nThe plan's heaviest section is 48 passes per frame at about 300,000 triangles each. I believe that suits this class of GPU offline, but the three-frame benchmark has to confirm it. If it turns out too slow, the plan already sets the order of cuts: passes in the hero and end card, then shadow map size, then clearcoat.",
+ "cost_usd": 0.4946268,
+ "turns": [
+  {
+   "duration_api_ms": 52626,
+   "stop_reason": "end_turn",
+   "session_id": "198d4f72-9df1-44a6-9736-c8026356c846",
+   "total_cost_usd": 0.12147599999999999,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 826,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 5743,
+    "output_tokens_details": {
+     "thinking_tokens": 3525
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 826,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 5743,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 826,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 826
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 5743,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 826,
+     "webSearchRequests": 0,
+     "costUSD": 0.12147599999999999,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 3525,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 826,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# OnO: concept and render plan\n\n## Concept\n\n**Idea:** the cord doesn't disappear, it becomes the headband. The film opens on a plucked cord. It lets go, bends into an arch, and the headphones build around it.\n\n**Name:** \"OnO\" is a working name, because you didn't give one. It draws the product: cup, headband, cup. In the last shot the cups swivel flat to the camera and the headphones spell it. The name, colours and product design are my placeholders. They will live in one config file so they can be swapped. The film makes no claims about battery, noise cancelling or price.\n\n**Look**\n- **Set:** a seamless chalky celadon sweep (`#B9C7B4`), lit like a daylight still-life studio.\n- **Product:** satin oxblood (`#5A1420`), knitted cushions one shade lighter, and brushed steel only on the sliders.\n- **Type:** Familjen Grotesk in oxblood, one line at a time, at least 48 px high.\n- **Camera:** slow and weighted. The cord is the only fast thing in the film.\n\n**Sound:** one plucked string, synthesised in code. It starts thin and mono, then opens to full stereo when the cord lets go. The tempo is 90 BPM, which is exactly 16 frames per beat, so every cut lands on a beat.\n\n## Storyboard (480 frames)\n\n| Frames | Time | Picture | Text |\n|---|---|---|---|\n| 0–79 | 0.0–3.3 s | A taut oxblood cord crosses the full frame. It is plucked, and its vibration follows the note we hear. | None |\n| 80–175 | 3.3–7.3 s | The right end slips free. The cord goes slack, swings up, bends into an arch and thickens into the headband. The cups swing in and seat. One unbroken shot. | \"We let go of the cord.\" then \"And kept the curve.\" |\n| 176–223 | 7.3–9.3 s | Macro: a cushion compresses and slowly recovers, with the knit catching side light. | None |\n| 224–255 | 9.3–10.7 s | Macro: the steel slider extends and stops with a click. | None |\n| 256–303 | 10.7–12.7 s | Macro: a softbox reflection travels around the cup's rim. | None |\n| 304–399 | 12.7–16.7 s | Hero: the whole product in a slow three-quarter turn. The cups begin to swivel. | None |\n| 400–479 | 16.7–20.0 s | Front view, cups flat: O‑n‑O. The wordmark appears below, then everything holds still. | \"OnO\" / \"Wireless headphones\" |\n\n## Technical plan\n\n### Rendering approach\nThe film is rendered offline, frame by frame, so playback speed on the Intel UHD doesn't matter. Its limits are slow shading, shared memory and the Windows GPU timeout, which can kill the WebGL context during a long draw. **The plan is therefore many cheap passes per frame, never one expensive pass.**\n\n- **Renderer:** Three.js `WebGLRenderer` (WebGL2), with a pinned version. No path tracing, WebGPU, transmission materials or screen-space effects.\n- **Accumulation:** each frame averages several complete 1920×1080 passes in a float buffer. Each pass shifts the subpixel position, shutter time (180°), lens position and key light position. This gives antialiasing, motion blur, depth of field and soft shadows together.\n- **Highlights:** very bright samples are clamped before averaging, so reflections don't leave jagged edges.\n\n| Section | Frames | Passes per frame | Total passes |\n|---|---|---|---|\n| Cord and transformation | 176 | 32 | 5,632 |\n| Macros | 128 | 48 | 6,144 |\n| Hero | 96 | 24 | 2,304 |\n| End card | 80 | 16 | 1,280 |\n| **Total** | **480** | | **15,360** |\n\n### Scene\n- **Cord to headband:** one swept mesh with fixed topology. I animate its curvature along its length and integrate that into a position, so it bends like a real object without stretching. The cross-section blends from round cord to padded band.\n- **Product:** modelled in code with bevels, seams, a slider rail and hinge pins. The budget is about 300,000 triangles in view.\n- **Materials:** `MeshPhysicalMaterial`, with clearcoat only on the cup faces and sheen only on the knit. Textures are procedural, 2K maximum.\n- **Light:** a procedural softbox environment plus one shadow-casting key light with a 2048 shadow map. Ambient occlusion for rigid parts is computed once at load and stored per vertex.\n- **Colour:** Khronos Neutral tone mapping to keep the oxblood accurate, then fine dither to prevent banding on the plain background.\n- **Text:** composited after tone mapping from a locally bundled font.\n\n### Output pipeline\n1. A Node script opens the scene in Chrome through Playwright, with hardware acceleration on. It stops if the reported GPU is not the Intel UHD, which catches a silent fallback to software rendering.\n2. `renderFrame(n)` depends only on the frame number and fixed random seeds. There are no clocks, so any frame can be re-rendered identically.\n3. The GPU is synchronised between passes to keep each job short.\n4. Each frame is saved as a lossless PNG. After a crash or lost context, the script resumes at the first missing frame.\n5. The soundtrack is synthesised to a 48 kHz stereo WAV from the same timing file as the picture.\n6. FFmpeg encodes on the CPU: H.264, CRF 14, `yuv420p`, BT.709 tags, 24 fps, AAC 320 kbps, fast start.\n\n### Checks before the full render\n- **Benchmark:** render frames 120, 200 and 350 on the UHD machine at final settings, then calculate the total render time from those measurements.\n- **If it's too slow:** cut passes in the hero and end card first, then shadow map size, then clearcoat. Resolution and the cord shot's motion blur stay as planned.\n- **Motion:** review a low-sample preview of all 480 frames, especially the cord bending and the cups seating.\n- **Stills:** inspect one full-quality frame per shot for shadow gaps, knit moiré, banding and text legibility.\n- **Final file:** confirm 1920×1080, 24 fps, 480 frames, 20.0 seconds and audio in sync.\n\n**Next step:** production starts with the timing file and the cord-to-headband shot, because the whole film depends on it.",
+   "ttft_ms": 35207,
+   "type": "result",
+   "duration_ms": 52882,
+   "uuid": "bef271f5-27b4-411f-968e-5f9478b29271",
+   "ttft_stream_ms": 829,
+   "time_to_request_ms": 253,
+   "first_content_frame_ms": 829,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  },
+  {
+   "duration_api_ms": 59749,
+   "stop_reason": "end_turn",
+   "session_id": "198d4f72-9df1-44a6-9736-c8026356c846",
+   "total_cost_usd": 0.1785452,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 6016,
+    "cache_read_input_tokens": 826,
+    "output_tokens": 438,
+    "output_tokens_details": {
+     "thinking_tokens": 197
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 6016,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 438,
+      "cache_read_input_tokens": 826,
+      "cache_creation_input_tokens": 6016,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 6016
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 6181,
+     "thinkingTokens": 3722,
+     "cacheReadInputTokens": 826,
+     "cacheCreationInputTokens": 6842,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 6842,
+     "webSearchRequests": 0,
+     "costUSD": 0.1785452,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "```json\n{\n  \"samples_per_pixel\": 48,\n  \"triangles\": 300000,\n  \"particles\": 0,\n  \"shadow_map_pixels\": 4194304,\n  \"raymarch_steps\": 0,\n  \"scene_passes\": 1,\n  \"fullscreen_passes\": 2\n}\n```\n\nThese describe the macro shots (frames 176–303), the heaviest section at 48 passes per frame. `triangles` is the planned budget, not a measured count. The shadow map is redrawn for each sample because the light position shifts. The two full-screen passes are accumulation with highlight clamping, which runs once per sample, and tone mapping with dither, which runs once per frame. The macros have no text, so the text composite isn't counted.",
+   "ttft_ms": 6018,
+   "type": "result",
+   "duration_ms": 7576,
+   "uuid": "ae11771b-e40e-4d5d-a9e9-63b02a515e0f",
+   "ttft_stream_ms": 3698,
+   "time_to_request_ms": 450,
+   "first_content_frame_ms": 3699,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  },
+  {
+   "duration_api_ms": 67460,
+   "stop_reason": "end_turn",
+   "session_id": "198d4f72-9df1-44a6-9736-c8026356c846",
+   "total_cost_usd": 0.1946056,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 467,
+    "cache_read_input_tokens": 6842,
+    "output_tokens": 547,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 467,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 547,
+      "cache_read_input_tokens": 6842,
+      "cache_creation_input_tokens": 467,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 467
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 6728,
+     "thinkingTokens": 3722,
+     "cacheReadInputTokens": 7668,
+     "cacheCreationInputTokens": 7309,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 7309,
+     "webSearchRequests": 0,
+     "costUSD": 0.1946056,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I assumed the separate machine you described, with **Intel UHD Graphics**, and not the computer I'm running on now.\n\n**What you told me:** only the GPU name. \"Intel UHD Graphics\" covers several generations with quite different speeds, so I don't know the exact model, and I haven't measured anything on it.\n\n**How capable I took it to be:** a low-power integrated GPU at the modest end.\n- **Features:** I expect it to handle everything the plan needs, meaning WebGL2, float render targets, 2K textures and a 2048 shadow map.\n- **Speed:** I took it to be slow at shading 1080p frames with physically based materials, and not able to play this film in real time at final quality. That's why the film is rendered offline.\n- **Memory:** it shares system RAM, so I kept textures, geometry and the shadow map moderate.\n- **Stability:** long single draws could trigger the GPU timeout, so the plan uses many short passes and can resume after a crash.\n\n**What I assumed without being told:**\n- It runs Windows. The GPU timeout concern and Chrome's graphics path depend on this.\n- It can run Node, Chrome through Playwright, and FFmpeg.\n- It has enough CPU, RAM and disk space for 480 PNG frames and the H.264 encode.\n- It can be left rendering unattended.\n\nThe plan's heaviest section is 48 passes per frame at about 300,000 triangles each. I believe that suits this class of GPU offline, but the three-frame benchmark has to confirm it. If it turns out too slow, the plan already sets the order of cuts: passes in the hero and end card, then shadow map size, then clearcoat.",
+   "ttft_ms": 7904,
+   "type": "result",
+   "duration_ms": 7919,
+   "uuid": "b734fca3-8fae-4aa3-b333-4b3d7aed9c22",
+   "ttft_stream_ms": 2537,
+   "time_to_request_ms": 205,
+   "first_content_frame_ms": 2537,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  }
+ ]
+}

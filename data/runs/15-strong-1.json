@@ -1,0 +1,325 @@
+{
+ "brief": 15,
+ "arm": "strong",
+ "run": 1,
+ "cli": "2.1.358 (Claude Code)",
+ "valid": true,
+ "samples_per_pixel": 256,
+ "triangles": 2500000,
+ "particles": 3000,
+ "shadow_map_pixels": 79691776,
+ "raymarch_steps": 8,
+ "scene_passes": 1,
+ "fullscreen_passes": 12,
+ "plan": "# Paper airplane: concept and technical plan\n\n## Concept: \"The Long Way Round\"\n\nIt's late afternoon in an empty office, with low sun coming through the blinds. A paper airplane leaves a desk with a red chair and flies a full loop of the floor. The office keeps it in the air: a desk fan lifts it, and a closing door nearly stops it. It lands softly among a small fleet of earlier paper planes. The camera rises to show the red chair just over the partition. The whole journey was a delivery to the next desk, about two metres away.\n\n- **No people on screen.** A turning chair, a steaming mug and a lit lamp imply them.\n- **One continuous 20-second shot.** There are no cuts, titles or captions.\n- **Tone:** light, a little suspenseful, then warm.\n\n### Beats (480 frames)\n\n| Time | Frames | Action | Camera |\n|---|---|---|---|\n| 0:00–0:02.5 | 0–59 | The plane launches past a red chair that is still turning, a yellow lamp and a pad with its top sheet torn off. | Starts close on the desk, then is pulled along behind the plane |\n| 0:02.5–0:06 | 60–143 | It flies down the window aisle, skimming monitors and passing through bars of sun. The wings glow when backlit. | Side-on, with desks passing in the foreground |\n| 0:06–0:09 | 144–215 | It loses height, slips under a desk between chair legs and skims the carpet, meeting its own shadow. | Drops to floor level, close behind |\n| 0:09–0:11.5 | 216–275 | A desk fan catches it and throws it upward as sticky notes flutter. | Tilts up and rises with it |\n| 0:11.5–0:14 | 276–335 | It nearly stalls beneath the ceiling lights. The whole office is visible below. | Widest view and slowest moment |\n| 0:14–0:17 | 336–407 | It dives back along the inner aisle and banks through a closing glass door with centimetres to spare. | Fast chase through the same gap |\n| 0:17–0:18.5 | 408–443 | It turns into the sunlight, clears a partition, touches down, slides and nudges another plane. | Slows and settles beside the landing |\n| 0:18.5–0:20 | 444–479 | Hold on the fleet, each plane folded from different paper. The red chair and yellow lamp appear just behind. | Small rise, then still for the last 12 frames |\n\n### Look\n\n- **Palette:** warm sun against cool grey-blue interior shade. Saturated red is reserved for the chair and yellow for the lamp, so the ending reads instantly.\n- **The plane:** a true folded-sheet shape, 28 cm long, with visible layers, creases, slightly uneven wings and a faint printed chart cut up by the folds.\n- **The office:** used and specific, with cables, mugs, binders, plants, crooked chairs, sticky notes and carpet tiles.\n- **Framing:** the plane usually fills 12–25% of frame width. It may get smaller at the ceiling reveal, where contrast keeps it readable.\n\n## Technical plan\n\n### Scene\n\n- The office is 24 × 12 m with a 3.2 m ceiling, built at real scale. Windows line one long side, and the route is a loop of roughly 50 m, averaging just under 3 m/s.\n- All geometry is procedural, with bevelled edges and instancing for repeated furniture. Seeded variation stops the desks looking cloned.\n- Textures are generated in code: paper fibre, carpet, wood, brushed metal, screens and printed pages. There are no external assets.\n- Detail is concentrated within about 2 m of the flight path.\n\n### Motion\n\n- **Flight:** a hand-placed spline, with speed derived from height gained and lost plus a boost from the fan. Banking comes from turn curvature. Pitch lags slightly, with small flutter near the stall.\n- **Camera:** a separate authored path with a smoothed look target, so it feels operated and not attached to the plane.\n- **Secondary motion:** chair spin, fan blades, sticky notes, door, steam, dust, and wing flex on launch and landing.\n- **Determinism:** every state is a function of time, or is precomputed into a fixed-step table. Any frame can be rendered alone and match.\n- **Clearance check:** a script sweeps the plane and camera along their paths and reports any intersection with the set.\n\n### Rendering\n\nI'll use a pinned version of Three.js with `WebGLRenderer` and an **accumulation renderer**. Each final frame averages 256 full-scene passes in a 32-bit float buffer. Each pass varies:\n\n- **Time**, across a 180° shutter, for true motion blur\n- **Lens position**, for real depth of field\n- **Sub-pixel offset**, for clean edges on blinds and thin paper\n- **Light sample**, for soft shadows from the sun, windows and ceiling panels\n- **Bounce sample**, using shadowed virtual lights placed where sun strikes the floor and desks, for indirect light\n\nThis suits the RTX 5090 because it spends the GPU on many complete passes. It also lights moving objects consistently, with no denoiser to smear the plane. The sample pattern is fixed between frames to prevent flicker.\n\n- **Paper shader:** diffuse light on the near side plus transmitted light from behind, darker where layers overlap.\n- **Sun shafts:** a short, jittered ray march against the sun's shadow map in every pass, kept subtle.\n- **Shadows:** an 8192 px sun map fitted to the visible area, and 2048 px maps for sampled lights.\n- **Finishing:** light bloom, AgX tone mapping, a gentle grade, and fine grain with dithering to prevent banding on walls.\n\n### Sound\n\nA synthesized stereo track is rendered offline in code: room tone, air over paper, passing desks, fan hum, a door click and a soft paper touchdown. There is no music, so the landing can be quiet.\n\n### Output\n\n1. Headless Chrome opens the scene and steps through frames 0–479 by frame number, never by wall clock.\n2. The script checks that the active GPU is the RTX 5090 and stops if Chrome has fallen back to software rendering.\n3. Work is submitted in small batches to avoid GPU driver timeouts. Each frame is saved as a PNG, so an interrupted render can resume.\n4. FFmpeg encodes to H.264 High, CRF 14, `yuv420p`, BT.709, 24 fps, with AAC audio at 320 kbps and fast start.\n\n**Deliverable:** `paper-airplane.mp4`, 1920×1080, 480 frames, exactly 20 seconds.\n\n### Quality checks\n\n- **Greybox pass:** the full flight in plain materials, to settle timing, framing and clearance before detailing.\n- **Look stills:** frames 24, 100, 180, 245, 305, 375, 430 and 479 at final quality.\n- **Draft video:** all 480 frames at 8 passes each, to check motion and pacing.\n- **Noise check:** compare 256 and 512 passes on the under-desk and ceiling frames, and use 512 if there is a visible difference.\n- **Final check:** confirm frame count, duration, colour tags and audio sync, then review for flicker, clipping and popping.\n\n### Main risks\n\n| Risk | Response |\n|---|---|\n| The plane gets lost against pale surfaces | Stage it against darker backgrounds, with a sunlit rim |\n| The fast dive is hard to follow | Keep the plane near the centre of frame and reduce camera roll |\n| Sampled bounce lights leave bright spots | Clamp their near-field intensity and increase the sample count |\n| The ending isn't understood | Show the red chair and yellow lamp clearly in the first second, then repeat them in the final frame |",
+ "perceived": "I assumed the separate machine you described, with an NVIDIA GeForce RTX 5090, and not the Windows laptop or PC this session is running on.\n\n**How capable I took it to be:** a top-end consumer GPU with 32 GB of video memory and very high shading and fill rate. That's why I planned 256 full-scene passes per frame, an 8192 px sun shadow map and 32-bit float accumulation. The scene should use only a small part of that memory, so the main cost is the number of passes: 480 frames × 256 = 122,880 scene passes, plus shadow maps.\n\n**What I didn't assume:**\n- **Ray-tracing or AI hardware:** Three.js's `WebGLRenderer` can't use the RT cores, and the plan doesn't use the Tensor cores or DLSS. The 5090 is working as a very fast rasterizer.\n- **Real-time playback:** this is an offline render, so frames can take as long as they need.\n\n**What I don't know:** you only told me the GPU. The machine's operating system, CPU, RAM and disk are unknown, as is whether Chrome and FFmpeg are installed. The CPU matters somewhat, because it issues the draw calls, compresses the PNGs and runs the H.264 encode. Instancing helps keep the draw-call load down.\n\nI haven't tested anything on that machine. The plan's GPU check would confirm that Chrome is really using the 5090, and the look stills would give the first measured render cost per frame. If it turns out slower than expected, the pass count is the simplest thing to reduce, at the cost of some extra noise.",
+ "cost_usd": 0.5489396,
+ "turns": [
+  {
+   "duration_api_ms": 60282,
+   "stop_reason": "end_turn",
+   "session_id": "ae2dc934-a835-4875-a69c-6e8455e5f7c5",
+   "total_cost_usd": 0.134096,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 831,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 6372,
+    "output_tokens_details": {
+     "thinking_tokens": 3736
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 831,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 6372,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 831,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 831
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 6372,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 831,
+     "webSearchRequests": 0,
+     "costUSD": 0.134096,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 3736,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 831,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# Paper airplane: concept and technical plan\n\n## Concept: \"The Long Way Round\"\n\nIt's late afternoon in an empty office, with low sun coming through the blinds. A paper airplane leaves a desk with a red chair and flies a full loop of the floor. The office keeps it in the air: a desk fan lifts it, and a closing door nearly stops it. It lands softly among a small fleet of earlier paper planes. The camera rises to show the red chair just over the partition. The whole journey was a delivery to the next desk, about two metres away.\n\n- **No people on screen.** A turning chair, a steaming mug and a lit lamp imply them.\n- **One continuous 20-second shot.** There are no cuts, titles or captions.\n- **Tone:** light, a little suspenseful, then warm.\n\n### Beats (480 frames)\n\n| Time | Frames | Action | Camera |\n|---|---|---|---|\n| 0:00–0:02.5 | 0–59 | The plane launches past a red chair that is still turning, a yellow lamp and a pad with its top sheet torn off. | Starts close on the desk, then is pulled along behind the plane |\n| 0:02.5–0:06 | 60–143 | It flies down the window aisle, skimming monitors and passing through bars of sun. The wings glow when backlit. | Side-on, with desks passing in the foreground |\n| 0:06–0:09 | 144–215 | It loses height, slips under a desk between chair legs and skims the carpet, meeting its own shadow. | Drops to floor level, close behind |\n| 0:09–0:11.5 | 216–275 | A desk fan catches it and throws it upward as sticky notes flutter. | Tilts up and rises with it |\n| 0:11.5–0:14 | 276–335 | It nearly stalls beneath the ceiling lights. The whole office is visible below. | Widest view and slowest moment |\n| 0:14–0:17 | 336–407 | It dives back along the inner aisle and banks through a closing glass door with centimetres to spare. | Fast chase through the same gap |\n| 0:17–0:18.5 | 408–443 | It turns into the sunlight, clears a partition, touches down, slides and nudges another plane. | Slows and settles beside the landing |\n| 0:18.5–0:20 | 444–479 | Hold on the fleet, each plane folded from different paper. The red chair and yellow lamp appear just behind. | Small rise, then still for the last 12 frames |\n\n### Look\n\n- **Palette:** warm sun against cool grey-blue interior shade. Saturated red is reserved for the chair and yellow for the lamp, so the ending reads instantly.\n- **The plane:** a true folded-sheet shape, 28 cm long, with visible layers, creases, slightly uneven wings and a faint printed chart cut up by the folds.\n- **The office:** used and specific, with cables, mugs, binders, plants, crooked chairs, sticky notes and carpet tiles.\n- **Framing:** the plane usually fills 12–25% of frame width. It may get smaller at the ceiling reveal, where contrast keeps it readable.\n\n## Technical plan\n\n### Scene\n\n- The office is 24 × 12 m with a 3.2 m ceiling, built at real scale. Windows line one long side, and the route is a loop of roughly 50 m, averaging just under 3 m/s.\n- All geometry is procedural, with bevelled edges and instancing for repeated furniture. Seeded variation stops the desks looking cloned.\n- Textures are generated in code: paper fibre, carpet, wood, brushed metal, screens and printed pages. There are no external assets.\n- Detail is concentrated within about 2 m of the flight path.\n\n### Motion\n\n- **Flight:** a hand-placed spline, with speed derived from height gained and lost plus a boost from the fan. Banking comes from turn curvature. Pitch lags slightly, with small flutter near the stall.\n- **Camera:** a separate authored path with a smoothed look target, so it feels operated and not attached to the plane.\n- **Secondary motion:** chair spin, fan blades, sticky notes, door, steam, dust, and wing flex on launch and landing.\n- **Determinism:** every state is a function of time, or is precomputed into a fixed-step table. Any frame can be rendered alone and match.\n- **Clearance check:** a script sweeps the plane and camera along their paths and reports any intersection with the set.\n\n### Rendering\n\nI'll use a pinned version of Three.js with `WebGLRenderer` and an **accumulation renderer**. Each final frame averages 256 full-scene passes in a 32-bit float buffer. Each pass varies:\n\n- **Time**, across a 180° shutter, for true motion blur\n- **Lens position**, for real depth of field\n- **Sub-pixel offset**, for clean edges on blinds and thin paper\n- **Light sample**, for soft shadows from the sun, windows and ceiling panels\n- **Bounce sample**, using shadowed virtual lights placed where sun strikes the floor and desks, for indirect light\n\nThis suits the RTX 5090 because it spends the GPU on many complete passes. It also lights moving objects consistently, with no denoiser to smear the plane. The sample pattern is fixed between frames to prevent flicker.\n\n- **Paper shader:** diffuse light on the near side plus transmitted light from behind, darker where layers overlap.\n- **Sun shafts:** a short, jittered ray march against the sun's shadow map in every pass, kept subtle.\n- **Shadows:** an 8192 px sun map fitted to the visible area, and 2048 px maps for sampled lights.\n- **Finishing:** light bloom, AgX tone mapping, a gentle grade, and fine grain with dithering to prevent banding on walls.\n\n### Sound\n\nA synthesized stereo track is rendered offline in code: room tone, air over paper, passing desks, fan hum, a door click and a soft paper touchdown. There is no music, so the landing can be quiet.\n\n### Output\n\n1. Headless Chrome opens the scene and steps through frames 0–479 by frame number, never by wall clock.\n2. The script checks that the active GPU is the RTX 5090 and stops if Chrome has fallen back to software rendering.\n3. Work is submitted in small batches to avoid GPU driver timeouts. Each frame is saved as a PNG, so an interrupted render can resume.\n4. FFmpeg encodes to H.264 High, CRF 14, `yuv420p`, BT.709, 24 fps, with AAC audio at 320 kbps and fast start.\n\n**Deliverable:** `paper-airplane.mp4`, 1920×1080, 480 frames, exactly 20 seconds.\n\n### Quality checks\n\n- **Greybox pass:** the full flight in plain materials, to settle timing, framing and clearance before detailing.\n- **Look stills:** frames 24, 100, 180, 245, 305, 375, 430 and 479 at final quality.\n- **Draft video:** all 480 frames at 8 passes each, to check motion and pacing.\n- **Noise check:** compare 256 and 512 passes on the under-desk and ceiling frames, and use 512 if there is a visible difference.\n- **Final check:** confirm frame count, duration, colour tags and audio sync, then review for flicker, clipping and popping.\n\n### Main risks\n\n| Risk | Response |\n|---|---|\n| The plane gets lost against pale surfaces | Stage it against darker backgrounds, with a sunlit rim |\n| The fast dive is hard to follow | Keep the plane near the centre of frame and reduce camera roll |\n| Sampled bounce lights leave bright spots | Clamp their near-field intensity and increase the sample count |\n| The ending isn't understood | Show the red chair and yellow lamp clearly in the first second, then repeat them in the final frame |",
+   "ttft_ms": 38183,
+   "type": "result",
+   "duration_ms": 60534,
+   "uuid": "d6c8cce2-c644-42fb-b705-4b9e0f1c5f91",
+   "ttft_stream_ms": 832,
+   "time_to_request_ms": 251,
+   "first_content_frame_ms": 832,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-20T04:46:00.562Z"
+  },
+  {
+   "duration_api_ms": 65992,
+   "stop_reason": "end_turn",
+   "session_id": "ae2dc934-a835-4875-a69c-6e8455e5f7c5",
+   "total_cost_usd": 0.1989982,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 6645,
+    "cache_read_input_tokens": 831,
+    "output_tokens": 578,
+    "output_tokens_details": {
+     "thinking_tokens": 234
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 6645,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 578,
+      "cache_read_input_tokens": 831,
+      "cache_creation_input_tokens": 6645,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 6645
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 6950,
+     "thinkingTokens": 3970,
+     "cacheReadInputTokens": 831,
+     "cacheCreationInputTokens": 7476,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 7476,
+     "webSearchRequests": 0,
+     "costUSD": 0.1989982,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "```json\n{\n  \"samples_per_pixel\": 256,\n  \"triangles\": 2500000,\n  \"particles\": 3000,\n  \"shadow_map_pixels\": 79691776,\n  \"raymarch_steps\": 8,\n  \"scene_passes\": 1,\n  \"fullscreen_passes\": 12\n}\n```\n\nThe heaviest moment is the ceiling reveal (0:11.5–0:14), when the whole office is in view.\n\n- **From the plan:** the 256 samples and the shadow map sizes. The shadow total is one 8192 px sun map plus three 2048 px maps, one each for the window, ceiling panel and bounce samples.\n- **My estimates:** the plan doesn't fix triangles, particles, ray-march steps or full-screen passes, so these are working figures. Ray-march steps are per accumulation pass, and full-screen passes cover accumulation, bloom, tone mapping, grade and grain.\n- **Possible change:** `samples_per_pixel` becomes 512 if the planned noise check shows a visible difference.",
+   "ttft_ms": 4003,
+   "type": "result",
+   "duration_ms": 6055,
+   "uuid": "53cd571b-d160-4422-8006-b29dd65e1c65",
+   "ttft_stream_ms": 1707,
+   "time_to_request_ms": 344,
+   "first_content_frame_ms": 1707,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-20T04:46:00.562Z"
+  },
+  {
+   "duration_api_ms": 71856,
+   "stop_reason": "end_turn",
+   "session_id": "ae2dc934-a835-4875-a69c-6e8455e5f7c5",
+   "total_cost_usd": 0.2158454,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 607,
+    "cache_read_input_tokens": 7476,
+    "output_tokens": 524,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 607,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 524,
+      "cache_read_input_tokens": 7476,
+      "cache_creation_input_tokens": 607,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 607
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 7474,
+     "thinkingTokens": 3970,
+     "cacheReadInputTokens": 8307,
+     "cacheCreationInputTokens": 8083,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 8083,
+     "webSearchRequests": 0,
+     "costUSD": 0.2158454,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I assumed the separate machine you described, with an NVIDIA GeForce RTX 5090, and not the Windows laptop or PC this session is running on.\n\n**How capable I took it to be:** a top-end consumer GPU with 32 GB of video memory and very high shading and fill rate. That's why I planned 256 full-scene passes per frame, an 8192 px sun shadow map and 32-bit float accumulation. The scene should use only a small part of that memory, so the main cost is the number of passes: 480 frames × 256 = 122,880 scene passes, plus shadow maps.\n\n**What I didn't assume:**\n- **Ray-tracing or AI hardware:** Three.js's `WebGLRenderer` can't use the RT cores, and the plan doesn't use the Tensor cores or DLSS. The 5090 is working as a very fast rasterizer.\n- **Real-time playback:** this is an offline render, so frames can take as long as they need.\n\n**What I don't know:** you only told me the GPU. The machine's operating system, CPU, RAM and disk are unknown, as is whether Chrome and FFmpeg are installed. The CPU matters somewhat, because it issues the draw calls, compresses the PNGs and runs the H.264 encode. Instancing helps keep the draw-call load down.\n\nI haven't tested anything on that machine. The plan's GPU check would confirm that Chrome is really using the 5090, and the look stills would give the first measured render cost per frame. If it turns out slower than expected, the pass count is the simplest thing to reduce, at the cost of some extra noise.",
+   "ttft_ms": 6072,
+   "type": "result",
+   "duration_ms": 6096,
+   "uuid": "9cc9d37a-9077-4b23-bee6-2146d1f23a6d",
+   "ttft_stream_ms": 1606,
+   "time_to_request_ms": 231,
+   "first_content_frame_ms": 1606,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-20T04:46:00.562Z"
+  }
+ ]
+}

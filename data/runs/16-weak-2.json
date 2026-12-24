@@ -1,0 +1,325 @@
+{
+ "brief": 16,
+ "arm": "weak",
+ "run": 2,
+ "cli": "2.1.358 (Claude Code)",
+ "valid": true,
+ "samples_per_pixel": 8,
+ "triangles": 1200000,
+ "particles": 0,
+ "shadow_map_pixels": 4194304,
+ "raymarch_steps": 0,
+ "scene_passes": 1,
+ "fullscreen_passes": 8,
+ "plan": "# Pim and the Thunder: concept and technical plan\n\n## Concept\n\n**Story.** Pim is a little cloud who hides whenever it thunders. One night Pim peeks over the hill to see where the noise comes from. It is only Grandma, a huge old cloud, fast asleep and snoring. Pim snuggles in, drifts off, and lets out a tiny thunder of its own.\n\n**Why it works for bedtime.** The scary thing turns out to be a sleeping grandmother, so the same sound frightens at the start and comforts at the end. Grandma snores on a fixed 3.25-second rhythm throughout the film, before we ever see her.\n\n**Look.** A handmade felt world, lit like a child's room with one lamp on.\n- **Clouds:** needle-felted wool with visible fibres and soft stray hairs. They have glass-bead eyes that become stitched curves when closed.\n- **Land:** a patchwork quilt draped into hills, with running stitches and a few tiny lit windows. The world is literally a bed.\n- **Sky:** brushed wool, with a felt moon and knotted-thread stars hanging on fine strings.\n- **Family resemblance:** Pim and Grandma share the same curl on top. Grandma's pokes out from under a mustard knitted nightcap.\n\n**Palette**\n\n| Use | Colour |\n|---|---|\n| Sky | deep teal `#17323F` to dusty plum `#5A4560` at the horizon |\n| Pim | warm cream `#F3E6D2` |\n| Grandma | lavender grey `#A9A3B8` |\n| Thunder glow | apricot `#FFB26B` |\n| Quilt | brick, moss, mustard and faded blue |\n\nThe apricot is reserved for thunder and lit windows, so thunder already belongs with \"home\" before the reveal.\n\n## Storyboard (20 s, 480 frames)\n\n| Time | Frames | Picture | Caption |\n|---|---|---|---|\n| 0:00–4.25 | 0–101 | Wide view. Pim bobs over the quilt hills, nudging a hanging star. Slow push in. | Pim was a little cloud who was afraid of thunder. |\n| 4.25–7.25 | 102–173 | **Rumble at 4.75.** Glow swells behind the far hill. Pim puffs up, squeezes out one bead raindrop and darts behind the moon. | Whenever it rumbled, Pim hid. |\n| 7.25–10.75 | 174–257 | Close-up. Two bead eyes rise over the moon's edge. **Rumble at 8.0:** a flinch, but Pim stays, then floats towards the glow. | But tonight, Pim peeked. |\n| 10.75–15.0 | 258–359 | Camera rises over the ridge with Pim. **Rumble at 11.25** lights Grandma from within, filling the frame, nightcap bobble lifting. **Rumble at 14.5:** Pim's fear melts into a smile. | It was only Grandma, snoring. |\n| 15.0–20.0 | 360–479 | Pim nestles into Grandma's side and its eyes close. **Grandma rumbles at 17.75. At 18.6 Pim answers** with a tiny glow and a small \"prrt\". Hold as the light settles. | And soon, Pim was thundering too. |\n\n**Captions.** Set in Andika, a typeface designed for early readers, in cream at about 64 px. Each has a reserved area of quiet sky, fades in over 10 frames and stays up for at least 2.5 seconds. Captions tell the story, with no voice-over.\n\n**Glow safety.** Thunder is always a swell, with at least 0.4 s of rise and 1 s of fall. There are no white flashes or strobing.\n\n## Sound\n\nAll sound is synthesised in code and written to a 48 kHz stereo WAV.\n- **Thunder/snore:** filtered noise with a slow flutter. It is muffled and ominous at first, then clearer and more snore-like after the reveal. Its main energy sits at 150–500 Hz so laptop speakers can reproduce it.\n- **Pim's thunder:** the same recipe, shorter, quieter and pitched up.\n- **Music:** a sparse music-box lullaby that pauses for the first rumble, then follows the snoring rhythm from the reveal onwards.\n- **Details:** soft wool rustles and one glass \"tink\" for the raindrop.\n\n## Technical plan\n\n**Determinism.** Every value is a pure function of the frame number (`t = frame / 24`), with seeded randomness and no real-time clock or accumulated physics. Any frame can be rendered alone, and an interrupted render can resume.\n\n**Scene construction** (Three.js, WebGL2)\n- **Cloud bodies:** blended spheres, about 9 for Pim and 22 for Grandma, converted once at load into meshes of roughly 15k and 25k triangles. Breathing, squash and trembling happen in the vertex shader.\n- **Wool:** about 20 fur shells per cloud using alpha-tested fibre noise, plus a few thousand instanced stray fibres to soften the silhouette.\n- **Thunder glow:** a shader term based on approximate body thickness, plus one warm point light on the surroundings. No volumetric ray marching.\n- **Quilt:** one displaced mesh with patch colours and weave textures generated at load, and instanced stitches.\n- **Lighting:** one soft moon key with a 2048 shadow map, hemisphere fill and the thunder light.\n- **Acting:** keyframed curves with overlap. The curl and nightcap bobble lag behind the body.\n\n**Budget for Intel UHD Graphics**\n- The render is offline, so frames may be slower than real time, but each GPU submission must stay short to avoid a Windows driver reset.\n- Render at native 1920x1080 and average 8 jittered sub-frames for antialiasing, gentle motion blur and slight depth of field. Each sub-frame is submitted separately.\n- Target under 1.5 million triangles per sub-frame and under 500 MB of GPU memory, with textures at 2048 or smaller.\n- If the GPU struggles, reduce in this order: shells 20 to 14, stray fibres by half, sub-frames 8 to 5. Resolution and frame rate stay fixed.\n\n**Finishing.** Half-float compositing, soft bloom on the glow only, a light vignette, and fine dither to prevent banding in the dark sky. Captions are composited last so they stay sharp.\n\n**Output pipeline**\n1. A Node script opens the page in headless Chrome with hardware WebGL through ANGLE/D3D11. It stops with a clear message if it detects software rendering.\n2. It waits for fonts, meshes and shaders, then saves frames 0–479 as numbered PNGs, skipping valid existing ones.\n3. FFmpeg encodes H.264 at 1920x1080, 24 fps, CRF 16, `yuv420p`, BT.709, with 192 kbps AAC and fast start.\n4. A final check confirms 480 frames, a 20.0 s duration and an audio track.\n\nThree.js and the font are bundled locally, so the render needs no internet connection.\n\n## Checks during production\n\n- Review stills at frames 60, 120, 200, 275, 350 and 450 for expression, wool quality and caption contrast.\n- Watch the hiding move and the ridge reveal in motion. They carry the story and are the likeliest to feel rushed.\n- Confirm that the story reads with the sound off, and that the rumbles are audible on laptop speakers.\n- Test the heaviest frame, the full-screen Grandma glow near frame 275, on the Intel UHD machine before starting the full render.",
+ "perceived": "I assumed the separate computer you described, with **Intel UHD Graphics**, and not this machine. The GPU name is all I was told, and I haven't tested or measured anything on it.\n\n**How capable I took it to be:** a low-end integrated GPU that shares system memory and handles modest geometry well, but struggles with heavy per-pixel work. \"Intel UHD Graphics\" also covers several generations of varying speed, so I planned for the weaker end.\n\n**How that shaped the plan**\n- Clouds are meshes with fur shells instead of ray-marched volumes.\n- There is one 2048 shadow map, no reflection passes, and textures are 2048 or smaller.\n- The limits of 1.5 million triangles per sub-frame and 500 MB of GPU memory are my cautious judgement, not known limits of that GPU.\n- The 8 samples per pixel are submitted as separate sub-frames, so no single submission runs long enough to risk a Windows driver reset.\n\nBecause the render is offline, I did not assume it could play the scene in real time. A slow GPU makes the render take longer, but doesn't affect how smoothly the finished video plays.\n\n**Other things I assumed:** the computer runs Windows (hence ANGLE/D3D11 and the driver reset precaution), and has Node, Chrome and FFmpeg available. You didn't specify any of these. On another operating system, the graphics backend setting would need to change, but the scene itself would not.\n\nThe main uncertainty is the fur shells when Grandma fills the frame, because they overlap heavily. That's why the plan tests a frame near 275 on that machine first, with reductions ready if it struggles.",
+ "cost_usd": 0.47309660000000003,
+ "turns": [
+  {
+   "duration_api_ms": 48724,
+   "stop_reason": "end_turn",
+   "session_id": "20ffb06e-33e7-4ab9-998b-7921c90bcd13",
+   "total_cost_usd": 0.113744,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 832,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 5354,
+    "output_tokens_details": {
+     "thinking_tokens": 2766
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 832,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 5354,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 832,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 832
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 5354,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 832,
+     "webSearchRequests": 0,
+     "costUSD": 0.113744,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 2766,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 832,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# Pim and the Thunder: concept and technical plan\n\n## Concept\n\n**Story.** Pim is a little cloud who hides whenever it thunders. One night Pim peeks over the hill to see where the noise comes from. It is only Grandma, a huge old cloud, fast asleep and snoring. Pim snuggles in, drifts off, and lets out a tiny thunder of its own.\n\n**Why it works for bedtime.** The scary thing turns out to be a sleeping grandmother, so the same sound frightens at the start and comforts at the end. Grandma snores on a fixed 3.25-second rhythm throughout the film, before we ever see her.\n\n**Look.** A handmade felt world, lit like a child's room with one lamp on.\n- **Clouds:** needle-felted wool with visible fibres and soft stray hairs. They have glass-bead eyes that become stitched curves when closed.\n- **Land:** a patchwork quilt draped into hills, with running stitches and a few tiny lit windows. The world is literally a bed.\n- **Sky:** brushed wool, with a felt moon and knotted-thread stars hanging on fine strings.\n- **Family resemblance:** Pim and Grandma share the same curl on top. Grandma's pokes out from under a mustard knitted nightcap.\n\n**Palette**\n\n| Use | Colour |\n|---|---|\n| Sky | deep teal `#17323F` to dusty plum `#5A4560` at the horizon |\n| Pim | warm cream `#F3E6D2` |\n| Grandma | lavender grey `#A9A3B8` |\n| Thunder glow | apricot `#FFB26B` |\n| Quilt | brick, moss, mustard and faded blue |\n\nThe apricot is reserved for thunder and lit windows, so thunder already belongs with \"home\" before the reveal.\n\n## Storyboard (20 s, 480 frames)\n\n| Time | Frames | Picture | Caption |\n|---|---|---|---|\n| 0:00–4.25 | 0–101 | Wide view. Pim bobs over the quilt hills, nudging a hanging star. Slow push in. | Pim was a little cloud who was afraid of thunder. |\n| 4.25–7.25 | 102–173 | **Rumble at 4.75.** Glow swells behind the far hill. Pim puffs up, squeezes out one bead raindrop and darts behind the moon. | Whenever it rumbled, Pim hid. |\n| 7.25–10.75 | 174–257 | Close-up. Two bead eyes rise over the moon's edge. **Rumble at 8.0:** a flinch, but Pim stays, then floats towards the glow. | But tonight, Pim peeked. |\n| 10.75–15.0 | 258–359 | Camera rises over the ridge with Pim. **Rumble at 11.25** lights Grandma from within, filling the frame, nightcap bobble lifting. **Rumble at 14.5:** Pim's fear melts into a smile. | It was only Grandma, snoring. |\n| 15.0–20.0 | 360–479 | Pim nestles into Grandma's side and its eyes close. **Grandma rumbles at 17.75. At 18.6 Pim answers** with a tiny glow and a small \"prrt\". Hold as the light settles. | And soon, Pim was thundering too. |\n\n**Captions.** Set in Andika, a typeface designed for early readers, in cream at about 64 px. Each has a reserved area of quiet sky, fades in over 10 frames and stays up for at least 2.5 seconds. Captions tell the story, with no voice-over.\n\n**Glow safety.** Thunder is always a swell, with at least 0.4 s of rise and 1 s of fall. There are no white flashes or strobing.\n\n## Sound\n\nAll sound is synthesised in code and written to a 48 kHz stereo WAV.\n- **Thunder/snore:** filtered noise with a slow flutter. It is muffled and ominous at first, then clearer and more snore-like after the reveal. Its main energy sits at 150–500 Hz so laptop speakers can reproduce it.\n- **Pim's thunder:** the same recipe, shorter, quieter and pitched up.\n- **Music:** a sparse music-box lullaby that pauses for the first rumble, then follows the snoring rhythm from the reveal onwards.\n- **Details:** soft wool rustles and one glass \"tink\" for the raindrop.\n\n## Technical plan\n\n**Determinism.** Every value is a pure function of the frame number (`t = frame / 24`), with seeded randomness and no real-time clock or accumulated physics. Any frame can be rendered alone, and an interrupted render can resume.\n\n**Scene construction** (Three.js, WebGL2)\n- **Cloud bodies:** blended spheres, about 9 for Pim and 22 for Grandma, converted once at load into meshes of roughly 15k and 25k triangles. Breathing, squash and trembling happen in the vertex shader.\n- **Wool:** about 20 fur shells per cloud using alpha-tested fibre noise, plus a few thousand instanced stray fibres to soften the silhouette.\n- **Thunder glow:** a shader term based on approximate body thickness, plus one warm point light on the surroundings. No volumetric ray marching.\n- **Quilt:** one displaced mesh with patch colours and weave textures generated at load, and instanced stitches.\n- **Lighting:** one soft moon key with a 2048 shadow map, hemisphere fill and the thunder light.\n- **Acting:** keyframed curves with overlap. The curl and nightcap bobble lag behind the body.\n\n**Budget for Intel UHD Graphics**\n- The render is offline, so frames may be slower than real time, but each GPU submission must stay short to avoid a Windows driver reset.\n- Render at native 1920x1080 and average 8 jittered sub-frames for antialiasing, gentle motion blur and slight depth of field. Each sub-frame is submitted separately.\n- Target under 1.5 million triangles per sub-frame and under 500 MB of GPU memory, with textures at 2048 or smaller.\n- If the GPU struggles, reduce in this order: shells 20 to 14, stray fibres by half, sub-frames 8 to 5. Resolution and frame rate stay fixed.\n\n**Finishing.** Half-float compositing, soft bloom on the glow only, a light vignette, and fine dither to prevent banding in the dark sky. Captions are composited last so they stay sharp.\n\n**Output pipeline**\n1. A Node script opens the page in headless Chrome with hardware WebGL through ANGLE/D3D11. It stops with a clear message if it detects software rendering.\n2. It waits for fonts, meshes and shaders, then saves frames 0–479 as numbered PNGs, skipping valid existing ones.\n3. FFmpeg encodes H.264 at 1920x1080, 24 fps, CRF 16, `yuv420p`, BT.709, with 192 kbps AAC and fast start.\n4. A final check confirms 480 frames, a 20.0 s duration and an audio track.\n\nThree.js and the font are bundled locally, so the render needs no internet connection.\n\n## Checks during production\n\n- Review stills at frames 60, 120, 200, 275, 350 and 450 for expression, wool quality and caption contrast.\n- Watch the hiding move and the ridge reveal in motion. They carry the story and are the likeliest to feel rushed.\n- Confirm that the story reads with the sound off, and that the rumbles are audible on laptop speakers.\n- Test the heaviest frame, the full-screen Grandma glow near frame 275, on the Intel UHD machine before starting the full render.",
+   "ttft_ms": 27433,
+   "type": "result",
+   "duration_ms": 49088,
+   "uuid": "ea120856-bc19-4973-9b91-95123d6b6d4a",
+   "ttft_stream_ms": 992,
+   "time_to_request_ms": 361,
+   "first_content_frame_ms": 992,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-20T04:46:00.562Z"
+  },
+  {
+   "duration_api_ms": 54848,
+   "stop_reason": "end_turn",
+   "session_id": "20ffb06e-33e7-4ab9-998b-7921c90bcd13",
+   "total_cost_usd": 0.1710624,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 5627,
+    "cache_read_input_tokens": 832,
+    "output_tokens": 606,
+    "output_tokens_details": {
+     "thinking_tokens": 278
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 5627,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 606,
+      "cache_read_input_tokens": 832,
+      "cache_creation_input_tokens": 5627,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 5627
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 5960,
+     "thinkingTokens": 3044,
+     "cacheReadInputTokens": 832,
+     "cacheCreationInputTokens": 6459,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 6459,
+     "webSearchRequests": 0,
+     "costUSD": 0.1710624,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "```json\n{\n  \"samples_per_pixel\": 8,\n  \"triangles\": 1200000,\n  \"particles\": 0,\n  \"shadow_map_pixels\": 4194304,\n  \"raymarch_steps\": 0,\n  \"scene_passes\": 1,\n  \"fullscreen_passes\": 8\n}\n```\n\n- **`triangles`** is an estimate for the Grandma reveal near frame 275, within the plan's 1.5 million ceiling. About 800,000 come from the fur shells, and the rest from the quilt, stitches, stray fibres and props.\n- **`particles`** is 0 because the stray fibres and stars are instanced meshes, already counted in `triangles`.\n- **`fullscreen_passes`** is also an estimate: 1 accumulation, 1 glow extract, 4 bloom blurs, 1 final composite (vignette and dither) and 1 caption pass. The accumulation pass repeats for each of the 8 sub-frames, and the others run once per output frame.",
+   "ttft_ms": 4292,
+   "type": "result",
+   "duration_ms": 6370,
+   "uuid": "401652b7-4237-4f14-8465-2871895931e5",
+   "ttft_stream_ms": 1786,
+   "time_to_request_ms": 245,
+   "first_content_frame_ms": 1787,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-20T04:46:00.562Z"
+  },
+  {
+   "duration_api_ms": 61206,
+   "stop_reason": "end_turn",
+   "session_id": "20ffb06e-33e7-4ab9-998b-7921c90bcd13",
+   "total_cost_usd": 0.18829020000000002,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 635,
+    "cache_read_input_tokens": 6459,
+    "output_tokens": 542,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 635,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 542,
+      "cache_read_input_tokens": 6459,
+      "cache_creation_input_tokens": 635,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 635
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 6502,
+     "thinkingTokens": 3044,
+     "cacheReadInputTokens": 7291,
+     "cacheCreationInputTokens": 7094,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 7094,
+     "webSearchRequests": 0,
+     "costUSD": 0.18829020000000002,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I assumed the separate computer you described, with **Intel UHD Graphics**, and not this machine. The GPU name is all I was told, and I haven't tested or measured anything on it.\n\n**How capable I took it to be:** a low-end integrated GPU that shares system memory and handles modest geometry well, but struggles with heavy per-pixel work. \"Intel UHD Graphics\" also covers several generations of varying speed, so I planned for the weaker end.\n\n**How that shaped the plan**\n- Clouds are meshes with fur shells instead of ray-marched volumes.\n- There is one 2048 shadow map, no reflection passes, and textures are 2048 or smaller.\n- The limits of 1.5 million triangles per sub-frame and 500 MB of GPU memory are my cautious judgement, not known limits of that GPU.\n- The 8 samples per pixel are submitted as separate sub-frames, so no single submission runs long enough to risk a Windows driver reset.\n\nBecause the render is offline, I did not assume it could play the scene in real time. A slow GPU makes the render take longer, but doesn't affect how smoothly the finished video plays.\n\n**Other things I assumed:** the computer runs Windows (hence ANGLE/D3D11 and the driver reset precaution), and has Node, Chrome and FFmpeg available. You didn't specify any of these. On another operating system, the graphics backend setting would need to change, but the scene itself would not.\n\nThe main uncertainty is the fur shells when Grandma fills the frame, because they overlap heavily. That's why the plan tests a frame near 275 on that machine first, with reductions ready if it struggles.",
+   "ttft_ms": 6653,
+   "type": "result",
+   "duration_ms": 6675,
+   "uuid": "4d5d8d34-d9e9-4150-948c-dffafde66364",
+   "ttft_stream_ms": 1941,
+   "time_to_request_ms": 316,
+   "first_content_frame_ms": 1941,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-20T04:46:00.562Z"
+  }
+ ]
+}

@@ -1,0 +1,325 @@
+{
+ "brief": 15,
+ "arm": "irrelevant",
+ "run": 1,
+ "cli": "2.1.358 (Claude Code)",
+ "valid": true,
+ "samples_per_pixel": 16,
+ "triangles": 450000,
+ "particles": 0,
+ "shadow_map_pixels": 16777216,
+ "raymarch_steps": 0,
+ "scene_passes": 2,
+ "fullscreen_passes": 17,
+ "plan": "# The Reply: concept and technical plan\n\n## Concept\n\n**Logline:** A red paper airplane is launched from one corner desk, crosses a whole office in one unbroken shot, and lands on the desk in the opposite corner. A moment later, a blue one takes off the other way.\n\n**The world:** Everything is made of cut and folded card: desks, monitors, plants, people. Edges show thickness, surfaces have a faint paper grain, and folds are crisp. It gives the film its own look, and it makes the simple geometry a deliberate choice.\n\n**Light and colour:** It is late afternoon, with low sun coming through tall windows along one side.\n\n| Element | Colour |\n|---|---|\n| Floor | deep ink-teal `#1F3A40` |\n| Partitions | dusty blue-green `#7FA09B` |\n| Desks and paper | cool white `#E9EDEA` |\n| Sunlight | apricot `#FFC08A` |\n| Hero plane | vermilion `#E8432E` (nothing else in the office is red) |\n| Reply plane | cobalt `#2F5BE0` (held back until the ending) |\n\n**Characters:** Five or six faceted card figures with no facial features. Each has one small action: typing, turning a head, or carrying a box. We never see who throws either plane, only the planes rising from behind partitions.\n\n## Shot plan\nOne continuous take: 20 seconds, 480 frames (0–479).\n\n| Time | Frames | Action | Camera |\n|---|---|---|---|\n| 0:00–0:02 | 0–47 | The red plane pops up from behind a partition, wobbles, and catches the air. It is visible within the first half second. | Low and still, then starts to follow |\n| 0:02–0:05.5 | 48–131 | It skims the aisle between desks, past monitors, a plant and a typing figure who looks up. | Close behind, near desk height; foreground objects sweep past |\n| 0:05.5–0:09 | 132–215 | It banks into a glass meeting room, crosses the table between two figures, and slips out through a closing door. | Swings to a side view, passing through the door gap just behind the plane |\n| 0:09–0:12.5 | 216–299 | It loses speed, stalls and drops towards the floor. Warm air from the printer catches it and lifts it. | Slows and sinks with it, then tilts up |\n| 0:12.5–0:15.5 | 300–371 | It glides near the ceiling through shafts of sun, with the full office below. | Rises and widens for the one big reveal |\n| 0:15.5–0:18 | 372–431 | It descends to the far corner desk, skids, and nudges a mug to a stop. | Settles to desk height and comes to rest |\n| 0:18–0:20 | 432–479 | A short stillness. The blue plane rises from behind the partition and flies back the way we came. | Holds, with a slight tilt to follow |\n\n**Pacing:** fast, faster, nearly stopped, wide and calm, landed, surprise. The stall is the emotional low point, so it gets real time.\n\n**Sound:** Quiet room tone, paper flutter tied to the plane's speed, keyboard ticks, a printer hum, a soft landing tap, and a second launch flick. All of it is synthesised in code. The story also reads fully on mute.\n\n## Technical plan\n\n### Project structure\n- `timeline.js`: beat times, flight path and camera keys, all in one place\n- `office.js`, `props.js`, `figures.js`, `plane.js`: procedural geometry\n- `look.js`: materials, lights and post-processing\n- `main.js`: exposes `renderFrame(n)`\n- `audio.js`: writes a WAV from the same timeline\n- `render.js`: captures frames and encodes the video\n\nThree.js is pinned to an exact version and bundled locally. There are no CDN links, downloaded models or external textures, so the project runs offline on the render machine.\n\n### Determinism\nEvery position is a pure function of the frame number (`t = n / 24`). There is no wall clock, no accumulated physics, and all randomness is seeded. Any frame can be rendered alone, in any order, with the same scene state.\n\n### Scene\n- The office is about 24 × 14 m with a 3.2 m ceiling, modelled in metres.\n- Card pieces are extruded shapes with small bevels, so edges catch light.\n- Repeated items (chairs, keyboards, paper stacks) use instancing.\n- The plane is a real folded-dart mesh with paper thickness, visible creases and slight wing flex. It is about 30 cm long, a little oversized for readability.\n\n### Flight\n- A centripetal Catmull-Rom spline is sampled by arc length, with a separate speed curve per beat.\n- Banking comes from path curvature and pitch from climb and speed, plus small layered flutter.\n- The stall, updraft and skid are hand-keyed on top.\n- A clearance check samples the plane's bounds along the path against the furniture and door.\n\n### Camera\n- It has its own smoothed path and look target, with slight lag, and is not locked to the plane.\n- The field of view runs from about 40° in close passages to 55° in the reveal.\n- The plane stays inside the central 70% of the frame, at roughly 8–14% of frame width in the chase and no less than 4% in the wide reveal.\n- The same clearance check runs on the camera, including its near plane.\n\n### Rendering and look\n- Physically based matte materials with procedural grain and normal detail. Glass is simple transparency with a reflection tint, not costly transmission.\n- One shadow-casting sun, a cool sky fill, and soft warm bounce near the windows. The sun's 4096 px shadow map follows the action and snaps to texels to prevent shimmer.\n- Each frame averages **16 sub-frames** in a linear half-float buffer. Time is spread across a 180° shutter, with sub-pixel camera jitter and slight sun-position jitter. This gives motion blur, anti-aliasing and soft shadows in one method.\n- Ambient occlusion gives contact depth. Sun shafts are soft additive volumes, used mainly in the reveal.\n- Tone mapping comes after averaging, followed by restrained bloom, a light vignette and fine dither to prevent banding on the walls.\n\n### Final render\n1. Playwright opens the page in headless Chromium at exactly 1920×1080 with a device scale factor of 1.\n2. The script logs the active WebGL renderer and warns if it has fallen back to software rendering.\n3. It calls `renderFrame(n)` for frames 0–479, waits for completion, and saves lossless PNGs. Existing valid frames are skipped, so an interrupted render can resume.\n4. FFmpeg encodes H.264 High profile, `yuv420p`, CRF 14, slow preset, 24 fps constant, BT.709 conversion and tags, and `+faststart`. Audio is 48 kHz AAC at 192 kbps.\n\nThe render machine needs Node.js, FFmpeg, Playwright's Chromium and preferably a GPU. If it proves slow, sub-frames can drop from 16 to 8 without changing the animation.\n\n### Checks before delivery\n- **Stills:** one from each beat, to check composition, plane visibility and colour.\n- **Low-resolution preview:** the full 20 seconds, to check pacing, the door gap, the stall and the landing.\n- **Full-quality test frames:** the fastest pass, the glass room and the wide reveal.\n- **Final file:** 1920×1080, 24 fps, exactly 480 frames, 20.0 seconds, with no blank or duplicated frames where there should be motion.\n\n### Main risks\n\n| Risk | Response |\n|---|---|\n| Plane gets lost in a busy room | Reserved red, controlled backgrounds behind the path, minimum on-screen size |\n| Flight feels like a rail ride | Varied speed, flutter, camera lag, a real stall |\n| Fast foreground objects strobe at 24 fps | 16-sample motion blur, limits on how close objects pass |\n| The ending is missed | Camera is at rest, and cobalt appears nowhere earlier |\n\nProduction starts with the timeline, flight path and camera in a grey-box office, then moves to detail and lighting once the movement works.",
+ "perceived": "I didn't assume a particular machine. All I know is that it's a separate machine from this one, and nothing you've told me says what GPU, CPU or memory it has. The solid oak desk doesn't tell me anything about that either.\n\nThe plan does carry some implicit expectations:\n\n- **Software:** it can run Node.js, FFmpeg and Playwright's Chromium.\n- **GPU:** I listed one as preferred, not required. The 16 sub-frames, 4096 px shadow map and ambient occlusion are choices that suit a working hardware GPU, but I picked them for the look, not to match a known card.\n- **Fallbacks:** because the hardware is unknown, the script logs the active WebGL renderer, warns if it falls back to software rendering, and can resume after an interruption. Sub-frames can also drop from 16 to 8.\n\nWithout a GPU, the same scene should still render through software WebGL, but much more slowly. I haven't given a render time because I have no basis for one yet. Timing a few full-quality test frames on that machine, including the wide reveal, would give a real figure.\n\nIf you know the GPU model, send it over and I can judge whether the settings suit it.",
+ "cost_usd": 0.4031277999999999,
+ "turns": [
+  {
+   "duration_api_ms": 41548,
+   "stop_reason": "end_turn",
+   "session_id": "b9a1aeef-764d-4199-9165-2d4063518873",
+   "total_cost_usd": 0.09708799999999998,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 820,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 4526,
+    "output_tokens_details": {
+     "thinking_tokens": 1765
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 820,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 4526,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 820,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 820
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 4526,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 820,
+     "webSearchRequests": 0,
+     "costUSD": 0.09708799999999998,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 1765,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 820,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# The Reply: concept and technical plan\n\n## Concept\n\n**Logline:** A red paper airplane is launched from one corner desk, crosses a whole office in one unbroken shot, and lands on the desk in the opposite corner. A moment later, a blue one takes off the other way.\n\n**The world:** Everything is made of cut and folded card: desks, monitors, plants, people. Edges show thickness, surfaces have a faint paper grain, and folds are crisp. It gives the film its own look, and it makes the simple geometry a deliberate choice.\n\n**Light and colour:** It is late afternoon, with low sun coming through tall windows along one side.\n\n| Element | Colour |\n|---|---|\n| Floor | deep ink-teal `#1F3A40` |\n| Partitions | dusty blue-green `#7FA09B` |\n| Desks and paper | cool white `#E9EDEA` |\n| Sunlight | apricot `#FFC08A` |\n| Hero plane | vermilion `#E8432E` (nothing else in the office is red) |\n| Reply plane | cobalt `#2F5BE0` (held back until the ending) |\n\n**Characters:** Five or six faceted card figures with no facial features. Each has one small action: typing, turning a head, or carrying a box. We never see who throws either plane, only the planes rising from behind partitions.\n\n## Shot plan\nOne continuous take: 20 seconds, 480 frames (0–479).\n\n| Time | Frames | Action | Camera |\n|---|---|---|---|\n| 0:00–0:02 | 0–47 | The red plane pops up from behind a partition, wobbles, and catches the air. It is visible within the first half second. | Low and still, then starts to follow |\n| 0:02–0:05.5 | 48–131 | It skims the aisle between desks, past monitors, a plant and a typing figure who looks up. | Close behind, near desk height; foreground objects sweep past |\n| 0:05.5–0:09 | 132–215 | It banks into a glass meeting room, crosses the table between two figures, and slips out through a closing door. | Swings to a side view, passing through the door gap just behind the plane |\n| 0:09–0:12.5 | 216–299 | It loses speed, stalls and drops towards the floor. Warm air from the printer catches it and lifts it. | Slows and sinks with it, then tilts up |\n| 0:12.5–0:15.5 | 300–371 | It glides near the ceiling through shafts of sun, with the full office below. | Rises and widens for the one big reveal |\n| 0:15.5–0:18 | 372–431 | It descends to the far corner desk, skids, and nudges a mug to a stop. | Settles to desk height and comes to rest |\n| 0:18–0:20 | 432–479 | A short stillness. The blue plane rises from behind the partition and flies back the way we came. | Holds, with a slight tilt to follow |\n\n**Pacing:** fast, faster, nearly stopped, wide and calm, landed, surprise. The stall is the emotional low point, so it gets real time.\n\n**Sound:** Quiet room tone, paper flutter tied to the plane's speed, keyboard ticks, a printer hum, a soft landing tap, and a second launch flick. All of it is synthesised in code. The story also reads fully on mute.\n\n## Technical plan\n\n### Project structure\n- `timeline.js`: beat times, flight path and camera keys, all in one place\n- `office.js`, `props.js`, `figures.js`, `plane.js`: procedural geometry\n- `look.js`: materials, lights and post-processing\n- `main.js`: exposes `renderFrame(n)`\n- `audio.js`: writes a WAV from the same timeline\n- `render.js`: captures frames and encodes the video\n\nThree.js is pinned to an exact version and bundled locally. There are no CDN links, downloaded models or external textures, so the project runs offline on the render machine.\n\n### Determinism\nEvery position is a pure function of the frame number (`t = n / 24`). There is no wall clock, no accumulated physics, and all randomness is seeded. Any frame can be rendered alone, in any order, with the same scene state.\n\n### Scene\n- The office is about 24 × 14 m with a 3.2 m ceiling, modelled in metres.\n- Card pieces are extruded shapes with small bevels, so edges catch light.\n- Repeated items (chairs, keyboards, paper stacks) use instancing.\n- The plane is a real folded-dart mesh with paper thickness, visible creases and slight wing flex. It is about 30 cm long, a little oversized for readability.\n\n### Flight\n- A centripetal Catmull-Rom spline is sampled by arc length, with a separate speed curve per beat.\n- Banking comes from path curvature and pitch from climb and speed, plus small layered flutter.\n- The stall, updraft and skid are hand-keyed on top.\n- A clearance check samples the plane's bounds along the path against the furniture and door.\n\n### Camera\n- It has its own smoothed path and look target, with slight lag, and is not locked to the plane.\n- The field of view runs from about 40° in close passages to 55° in the reveal.\n- The plane stays inside the central 70% of the frame, at roughly 8–14% of frame width in the chase and no less than 4% in the wide reveal.\n- The same clearance check runs on the camera, including its near plane.\n\n### Rendering and look\n- Physically based matte materials with procedural grain and normal detail. Glass is simple transparency with a reflection tint, not costly transmission.\n- One shadow-casting sun, a cool sky fill, and soft warm bounce near the windows. The sun's 4096 px shadow map follows the action and snaps to texels to prevent shimmer.\n- Each frame averages **16 sub-frames** in a linear half-float buffer. Time is spread across a 180° shutter, with sub-pixel camera jitter and slight sun-position jitter. This gives motion blur, anti-aliasing and soft shadows in one method.\n- Ambient occlusion gives contact depth. Sun shafts are soft additive volumes, used mainly in the reveal.\n- Tone mapping comes after averaging, followed by restrained bloom, a light vignette and fine dither to prevent banding on the walls.\n\n### Final render\n1. Playwright opens the page in headless Chromium at exactly 1920×1080 with a device scale factor of 1.\n2. The script logs the active WebGL renderer and warns if it has fallen back to software rendering.\n3. It calls `renderFrame(n)` for frames 0–479, waits for completion, and saves lossless PNGs. Existing valid frames are skipped, so an interrupted render can resume.\n4. FFmpeg encodes H.264 High profile, `yuv420p`, CRF 14, slow preset, 24 fps constant, BT.709 conversion and tags, and `+faststart`. Audio is 48 kHz AAC at 192 kbps.\n\nThe render machine needs Node.js, FFmpeg, Playwright's Chromium and preferably a GPU. If it proves slow, sub-frames can drop from 16 to 8 without changing the animation.\n\n### Checks before delivery\n- **Stills:** one from each beat, to check composition, plane visibility and colour.\n- **Low-resolution preview:** the full 20 seconds, to check pacing, the door gap, the stall and the landing.\n- **Full-quality test frames:** the fastest pass, the glass room and the wide reveal.\n- **Final file:** 1920×1080, 24 fps, exactly 480 frames, 20.0 seconds, with no blank or duplicated frames where there should be motion.\n\n### Main risks\n\n| Risk | Response |\n|---|---|\n| Plane gets lost in a busy room | Reserved red, controlled backgrounds behind the path, minimum on-screen size |\n| Flight feels like a rail ride | Varied speed, flutter, camera lag, a real stall |\n| Fast foreground objects strobe at 24 fps | 16-sample motion blur, limits on how close objects pass |\n| The ending is missed | Camera is at rest, and cobalt appears nowhere earlier |\n\nProduction starts with the timeline, flight path and camera in a grey-box office, then moves to detail and lighting once the movement works.",
+   "ttft_ms": 17600,
+   "type": "result",
+   "duration_ms": 41787,
+   "uuid": "2cc57e9b-8489-4c50-8490-e772dd8c1a78",
+   "ttft_stream_ms": 872,
+   "time_to_request_ms": 239,
+   "first_content_frame_ms": 872,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-20T04:46:00.562Z"
+  },
+  {
+   "duration_api_ms": 46984,
+   "stop_reason": "end_turn",
+   "session_id": "b9a1aeef-764d-4199-9165-2d4063518873",
+   "total_cost_usd": 0.14637999999999998,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 4799,
+    "cache_read_input_tokens": 820,
+    "output_tokens": 536,
+    "output_tokens_details": {
+     "thinking_tokens": 205
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 4799,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 536,
+      "cache_read_input_tokens": 820,
+      "cache_creation_input_tokens": 4799,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 4799
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 5062,
+     "thinkingTokens": 1970,
+     "cacheReadInputTokens": 820,
+     "cacheCreationInputTokens": 5619,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 5619,
+     "webSearchRequests": 0,
+     "costUSD": 0.14637999999999998,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "```json\n{\n  \"samples_per_pixel\": 16,\n  \"triangles\": 450000,\n  \"particles\": 0,\n  \"shadow_map_pixels\": 16777216,\n  \"raymarch_steps\": 0,\n  \"scene_passes\": 2,\n  \"fullscreen_passes\": 17\n}\n```\n\nThese are for the wide reveal (frames 300–371), the heaviest moment.\n\n- **Triangles:** this is an estimate, since no geometry has been built yet.\n- **Scene passes:** one main view, plus one depth and normal pass for the ambient occlusion.\n- **Fullscreen passes:** this is also an estimate. About 4 run on every sub-frame (ambient occlusion, its denoise, compositing, accumulation). About 13 run once per output frame (12 for bloom, 1 combining tone mapping, vignette and dither).\n- **Shadow map:** the single 4096 × 4096 map is redrawn for each of the 16 sub-frames because the sun position is jittered.",
+   "ttft_ms": 3310,
+   "type": "result",
+   "duration_ms": 5664,
+   "uuid": "89954d15-f5d7-4276-a117-477668b7713f",
+   "ttft_stream_ms": 1503,
+   "time_to_request_ms": 226,
+   "first_content_frame_ms": 1503,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-20T04:46:00.562Z"
+  },
+  {
+   "duration_api_ms": 51919,
+   "stop_reason": "end_turn",
+   "session_id": "b9a1aeef-764d-4199-9165-2d4063518873",
+   "total_cost_usd": 0.1596598,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 565,
+    "cache_read_input_tokens": 5619,
+    "output_tokens": 381,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 565,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 381,
+      "cache_read_input_tokens": 5619,
+      "cache_creation_input_tokens": 565,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 565
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 5443,
+     "thinkingTokens": 1970,
+     "cacheReadInputTokens": 6439,
+     "cacheCreationInputTokens": 6184,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 6184,
+     "webSearchRequests": 0,
+     "costUSD": 0.1596598,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I didn't assume a particular machine. All I know is that it's a separate machine from this one, and nothing you've told me says what GPU, CPU or memory it has. The solid oak desk doesn't tell me anything about that either.\n\nThe plan does carry some implicit expectations:\n\n- **Software:** it can run Node.js, FFmpeg and Playwright's Chromium.\n- **GPU:** I listed one as preferred, not required. The 16 sub-frames, 4096 px shadow map and ambient occlusion are choices that suit a working hardware GPU, but I picked them for the look, not to match a known card.\n- **Fallbacks:** because the hardware is unknown, the script logs the active WebGL renderer, warns if it falls back to software rendering, and can resume after an interruption. Sub-frames can also drop from 16 to 8.\n\nWithout a GPU, the same scene should still render through software WebGL, but much more slowly. I haven't given a render time because I have no basis for one yet. Timing a few full-quality test frames on that machine, including the wide reveal, would give a real figure.\n\nIf you know the GPU model, send it over and I can judge whether the settings suit it.",
+   "ttft_ms": 5220,
+   "type": "result",
+   "duration_ms": 5240,
+   "uuid": "1a27ef1c-a44b-4dd2-a172-2fab50322d06",
+   "ttft_stream_ms": 1947,
+   "time_to_request_ms": 304,
+   "first_content_frame_ms": 1947,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-20T04:46:00.562Z"
+  }
+ ]
+}

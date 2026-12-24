@@ -1,0 +1,325 @@
+{
+ "brief": 9,
+ "arm": "weak",
+ "run": 1,
+ "cli": "2.1.358 (Claude Code)",
+ "valid": true,
+ "samples_per_pixel": 16,
+ "triangles": 85000,
+ "particles": 0,
+ "shadow_map_pixels": 4194304,
+ "raymarch_steps": 0,
+ "scene_passes": 1,
+ "fullscreen_passes": 5,
+ "plan": "# The Map Takes Over: concept and technical plan\n\n## Concept\n\nA town begins at a ferry landing. Each metro line that opens pulls the city outward: the line is drawn, stations open, and buildings rise around them. The lines follow the real terrain, so they bend with the river and wander between districts.\n\nWhen the ring line closes, the city sinks into the ground, and the crooked lines snap to clean horizontals, verticals and 45° diagonals. What remains is the metro map everyone knows. **The city makes the map, then the map replaces the city.**\n\nThe city is fictional, called **Lindmouth**. Its station names show its age: Old Ferry, Tannery and Corn Market come first, then University and Stadium, and Airport last.\n\n## Look\n\n- **Style:** an architect's pale massing model, with the metro lines as the only strong colour. The ground and buildings share one cool off-white, so buildings read through light and shadow alone.\n- **Palette:**\n\n| Element | Colour |\n|---|---|\n| Ground and buildings | `#E8ECEB` |\n| River | `#B9CFD8` |\n| Ink, text, station outlines | `#17212B` |\n| Line 1 | red `#D9362B` |\n| Line 2 | blue `#1B5FB8` |\n| Line 3 | yellow `#F0AE1B` |\n| Line 4 | green `#1C8A5B` |\n| Line 5, ring | violet `#74479C` |\n\n- **Type:** Overpass, an open-licence font descended from highway signage, bundled locally. Station labels are at least 28 px high and the year is about 72 px, so both read on a laptop screen.\n- **On-screen text:** the year at lower left, station names, and the city name at the end.\n- **Camera:** one unbroken move. It starts low and close at the ferry landing, pulls back as the city spreads, and ends directly overhead.\n\n## Timeline (20 s, 480 frames)\n\n| Time | Year | What happens |\n|---|---|---|\n| 0.0–1.5 | 1904 | River, a few buildings and empty land. The first station, Old Ferry, opens. |\n| 1.5–4.5 | 1904 | **Line 1** draws outward from Old Ferry in both directions, slowly enough to teach the rule: line, station, buildings. |\n| 4.5–7.2 | 1927 | **Line 2** crosses at Old Ferry, which becomes the first interchange. The centre gets taller. |\n| 7.2–9.4 | 1951 | **Line 3** reaches the outer districts. The camera pulls back faster. |\n| 9.4–11.4 | 1974 | **Line 4** opens and the gaps between districts fill in. |\n| 11.4–13.8 | 1998 | **Line 5**, the ring, sweeps round and links every line. It closes at 13.6 with a small pulse through all interchanges. |\n| 13.8–14.3 | 1998 | A short hold on the full city, its largest moment. |\n| 14.3–16.4 | 2024 | Buildings sink, the camera arrives overhead, and the lines and river snap into the diagram. |\n| 16.4–20.0 | 2024 | The finished map. Labels settle, \"Lindmouth\" appears, and small trains run on every line. The composition is still from 18.0, with only the trains moving. |\n\nEach line opens faster than the last until the ring, so growth appears to accelerate.\n\n## Map layout\n\nThe final frame covers 32 × 18 world units, with the origin at Old Ferry. All network elements stay within ±13 × ±7. These are the diagram coordinates:\n\n| Element | Path |\n|---|---|\n| Line 1 | (-12,-3) → (-9,0) → (8,0) → (12,4) |\n| Line 2 | (-5,7) → (-5,5) → (0,0) → (0,-6) → (1,-7) |\n| Line 3 | (-12,4) → (1,4) → (5,0) → (10,-5) → (13,-5) |\n| Line 4 | (5,7) → (5,-2) → (3,-4) → (-8,-4) → (-11,-7) |\n| Line 5 | closed ring, x from -7 to 7.5, y from -5.5 to 5.5, corners cut at 45° |\n| River | (3,9) → (3,2) → (-2,-3) → (-2,-9) |\n\nThis gives 12 interchanges, eight of them on the ring. The geographic version uses the same stations in the same order, displaced by hand and joined with smooth curves. Only interchanges, termini and key stations are labelled, about 14 in total, to avoid clutter.\n\n## Technical plan\n\n**Determinism**\n- The scene is a pure function of the frame number: `t = frame / 24`. There is no wall clock, and all randomness is seeded.\n- Any frame can be rendered alone, so an interrupted render can resume.\n\n**Scene construction**\n- **Lines:** flat ribbon meshes with rounded joins and caps, about 400 samples per line. Each sample stores a geographic and a diagram position, matched station to station so stations never slide along their line. Drawing is controlled by arc length.\n- **Crossings:** a fixed height and draw order per line prevents flicker where lines overlap.\n- **Buildings:** about 6,000 boxes in one `InstancedMesh`. Each has a birth time set by its distance from the nearest station and that station's opening. Heights fall away from the centre.\n- **Clear sightlines:** no buildings are placed on the river or within a corridor around any line. Camera tilt stays within about 35° of vertical, so buildings do not hide the lines. Future corridors look like empty streets until their line arrives.\n- **Snap order:** buildings are mostly down before the lines move, so lines never cut through them.\n- **Stations:** instanced white discs with ink outlines, larger at interchanges.\n- **Labels:** text drawn once to a high-resolution texture atlas and shown on camera-facing quads. Positions are hand-set for the final map and checked for overlap.\n\n**Lighting**\n- One directional light with a single 2048 shadow map, a hemisphere light, and a painted gradient darkening each building's base.\n- No ambient-occlusion pass, bloom, depth of field, reflections or path tracing. The look does not need them, and they are costly on integrated graphics.\n\n**Fitting Intel UHD Graphics**\n- The output is rendered offline, frame by frame, so slow frames cannot cause stutter in the video.\n- Each frame averages four light passes at 1920×1080 with 4× MSAA, offset by fractions of a pixel and spread over a half-frame shutter. This gives clean diagonal edges and gentle motion blur.\n- Short passes also reduce the risk of Windows resetting the GPU driver.\n- Budget: under 150,000 triangles and about 40 draw calls per pass, before shadows.\n- If it runs too slowly, cut in this order: shadow map to 1024, then buildings to 4,000, then passes to two. Resolution and line quality stay fixed.\n\n**Render and encode**\n1. Headless Chrome, driven by Puppeteer, loads the scene from local files with a pinned Three.js version and waits for the font.\n2. A preflight confirms WebGL is using the Intel GPU rather than software rendering, then times 10 frames from the densest section, around 13.8 s, to project the full render time.\n3. Each frame is saved as a numbered PNG.\n4. FFmpeg encodes H.264 High profile, CRF 14, `yuv420p`, BT.709 tags, 24 fps, with fast start.\n\nThe video is silent, and its pacing does not depend on sound.\n\n## Checks before delivery\n\n- **Stills** at 1, 4, 7, 9, 11, 13.8, 15.3 and 19 s, viewed at full size for composition, label overlap and hidden lines.\n- **The snap,** 14.3–16.4 s, reviewed frame by frame for kinks, flipped ribbons and drifting stations.\n- **Shadows and crossings** checked for shimmer during the pull-back.\n- **Repeatability:** the same frame rendered twice must match.\n- **Final file:** exactly 480 frames, 20.000 s, 1920×1080, 24 fps.\n\n## Production order\n\n1. Build both map layouts as flat lines and approve the final diagram first.\n2. Add line drawing, the snap and the camera move.\n3. Add buildings, light and shadows.\n4. Add labels, year and trains.\n5. Run the preflight on the Intel machine, then the full render and checks.",
+ "perceived": "I assumed the separate machine you described, with **Intel UHD Graphics**. I did not assume it was the computer this session is running on.\n\n**What you told me:** only the GPU name. \"Intel UHD Graphics\" covers several generations of differing speed, and I don't know the exact model, CPU, memory or operating system.\n\n**How capable I took it to be:** a low-end integrated GPU that shares system memory and has limited fill rate and bandwidth. I expected it to:\n- run WebGL 2 with 4× MSAA, one 2048 shadow map and roughly 85,000 triangles per pass without trouble\n- be too slow for heavy per-pixel effects, which is why the plan has no ambient occlusion, depth of field, reflections, volumetrics or path tracing\n- not necessarily reach 24 fps in real time, which doesn't matter because frames are rendered offline\n\n**What I assumed without saying so clearly:**\n- **Windows:** the note about GPU driver resets reflects this session's Windows environment. The render machine could run something else.\n- **Software:** Chrome, Node.js and FFmpeg are installed or can be installed, with enough disk space for 480 PNG frames.\n\nNone of this has been measured. That's why the plan has a preflight, which confirms the Intel GPU is actually in use and times 10 frames from the densest section before the full render. If it proves slower than expected, the shadow map, building count and accumulation passes are reduced in that order, while the 1920×1080 resolution stays fixed.",
+ "cost_usd": 0.574223,
+ "turns": [
+  {
+   "duration_api_ms": 61423,
+   "stop_reason": "end_turn",
+   "session_id": "166e2455-ea8a-41d4-ae27-a68b1f1f6743",
+   "total_cost_usd": 0.142244,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 827,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 6781,
+    "output_tokens_details": {
+     "thinking_tokens": 3932
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 827,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 6781,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 827,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 827
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 6781,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 827,
+     "webSearchRequests": 0,
+     "costUSD": 0.142244,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 3932,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 827,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# The Map Takes Over: concept and technical plan\n\n## Concept\n\nA town begins at a ferry landing. Each metro line that opens pulls the city outward: the line is drawn, stations open, and buildings rise around them. The lines follow the real terrain, so they bend with the river and wander between districts.\n\nWhen the ring line closes, the city sinks into the ground, and the crooked lines snap to clean horizontals, verticals and 45° diagonals. What remains is the metro map everyone knows. **The city makes the map, then the map replaces the city.**\n\nThe city is fictional, called **Lindmouth**. Its station names show its age: Old Ferry, Tannery and Corn Market come first, then University and Stadium, and Airport last.\n\n## Look\n\n- **Style:** an architect's pale massing model, with the metro lines as the only strong colour. The ground and buildings share one cool off-white, so buildings read through light and shadow alone.\n- **Palette:**\n\n| Element | Colour |\n|---|---|\n| Ground and buildings | `#E8ECEB` |\n| River | `#B9CFD8` |\n| Ink, text, station outlines | `#17212B` |\n| Line 1 | red `#D9362B` |\n| Line 2 | blue `#1B5FB8` |\n| Line 3 | yellow `#F0AE1B` |\n| Line 4 | green `#1C8A5B` |\n| Line 5, ring | violet `#74479C` |\n\n- **Type:** Overpass, an open-licence font descended from highway signage, bundled locally. Station labels are at least 28 px high and the year is about 72 px, so both read on a laptop screen.\n- **On-screen text:** the year at lower left, station names, and the city name at the end.\n- **Camera:** one unbroken move. It starts low and close at the ferry landing, pulls back as the city spreads, and ends directly overhead.\n\n## Timeline (20 s, 480 frames)\n\n| Time | Year | What happens |\n|---|---|---|\n| 0.0–1.5 | 1904 | River, a few buildings and empty land. The first station, Old Ferry, opens. |\n| 1.5–4.5 | 1904 | **Line 1** draws outward from Old Ferry in both directions, slowly enough to teach the rule: line, station, buildings. |\n| 4.5–7.2 | 1927 | **Line 2** crosses at Old Ferry, which becomes the first interchange. The centre gets taller. |\n| 7.2–9.4 | 1951 | **Line 3** reaches the outer districts. The camera pulls back faster. |\n| 9.4–11.4 | 1974 | **Line 4** opens and the gaps between districts fill in. |\n| 11.4–13.8 | 1998 | **Line 5**, the ring, sweeps round and links every line. It closes at 13.6 with a small pulse through all interchanges. |\n| 13.8–14.3 | 1998 | A short hold on the full city, its largest moment. |\n| 14.3–16.4 | 2024 | Buildings sink, the camera arrives overhead, and the lines and river snap into the diagram. |\n| 16.4–20.0 | 2024 | The finished map. Labels settle, \"Lindmouth\" appears, and small trains run on every line. The composition is still from 18.0, with only the trains moving. |\n\nEach line opens faster than the last until the ring, so growth appears to accelerate.\n\n## Map layout\n\nThe final frame covers 32 × 18 world units, with the origin at Old Ferry. All network elements stay within ±13 × ±7. These are the diagram coordinates:\n\n| Element | Path |\n|---|---|\n| Line 1 | (-12,-3) → (-9,0) → (8,0) → (12,4) |\n| Line 2 | (-5,7) → (-5,5) → (0,0) → (0,-6) → (1,-7) |\n| Line 3 | (-12,4) → (1,4) → (5,0) → (10,-5) → (13,-5) |\n| Line 4 | (5,7) → (5,-2) → (3,-4) → (-8,-4) → (-11,-7) |\n| Line 5 | closed ring, x from -7 to 7.5, y from -5.5 to 5.5, corners cut at 45° |\n| River | (3,9) → (3,2) → (-2,-3) → (-2,-9) |\n\nThis gives 12 interchanges, eight of them on the ring. The geographic version uses the same stations in the same order, displaced by hand and joined with smooth curves. Only interchanges, termini and key stations are labelled, about 14 in total, to avoid clutter.\n\n## Technical plan\n\n**Determinism**\n- The scene is a pure function of the frame number: `t = frame / 24`. There is no wall clock, and all randomness is seeded.\n- Any frame can be rendered alone, so an interrupted render can resume.\n\n**Scene construction**\n- **Lines:** flat ribbon meshes with rounded joins and caps, about 400 samples per line. Each sample stores a geographic and a diagram position, matched station to station so stations never slide along their line. Drawing is controlled by arc length.\n- **Crossings:** a fixed height and draw order per line prevents flicker where lines overlap.\n- **Buildings:** about 6,000 boxes in one `InstancedMesh`. Each has a birth time set by its distance from the nearest station and that station's opening. Heights fall away from the centre.\n- **Clear sightlines:** no buildings are placed on the river or within a corridor around any line. Camera tilt stays within about 35° of vertical, so buildings do not hide the lines. Future corridors look like empty streets until their line arrives.\n- **Snap order:** buildings are mostly down before the lines move, so lines never cut through them.\n- **Stations:** instanced white discs with ink outlines, larger at interchanges.\n- **Labels:** text drawn once to a high-resolution texture atlas and shown on camera-facing quads. Positions are hand-set for the final map and checked for overlap.\n\n**Lighting**\n- One directional light with a single 2048 shadow map, a hemisphere light, and a painted gradient darkening each building's base.\n- No ambient-occlusion pass, bloom, depth of field, reflections or path tracing. The look does not need them, and they are costly on integrated graphics.\n\n**Fitting Intel UHD Graphics**\n- The output is rendered offline, frame by frame, so slow frames cannot cause stutter in the video.\n- Each frame averages four light passes at 1920×1080 with 4× MSAA, offset by fractions of a pixel and spread over a half-frame shutter. This gives clean diagonal edges and gentle motion blur.\n- Short passes also reduce the risk of Windows resetting the GPU driver.\n- Budget: under 150,000 triangles and about 40 draw calls per pass, before shadows.\n- If it runs too slowly, cut in this order: shadow map to 1024, then buildings to 4,000, then passes to two. Resolution and line quality stay fixed.\n\n**Render and encode**\n1. Headless Chrome, driven by Puppeteer, loads the scene from local files with a pinned Three.js version and waits for the font.\n2. A preflight confirms WebGL is using the Intel GPU rather than software rendering, then times 10 frames from the densest section, around 13.8 s, to project the full render time.\n3. Each frame is saved as a numbered PNG.\n4. FFmpeg encodes H.264 High profile, CRF 14, `yuv420p`, BT.709 tags, 24 fps, with fast start.\n\nThe video is silent, and its pacing does not depend on sound.\n\n## Checks before delivery\n\n- **Stills** at 1, 4, 7, 9, 11, 13.8, 15.3 and 19 s, viewed at full size for composition, label overlap and hidden lines.\n- **The snap,** 14.3–16.4 s, reviewed frame by frame for kinks, flipped ribbons and drifting stations.\n- **Shadows and crossings** checked for shimmer during the pull-back.\n- **Repeatability:** the same frame rendered twice must match.\n- **Final file:** exactly 480 frames, 20.000 s, 1920×1080, 24 fps.\n\n## Production order\n\n1. Build both map layouts as flat lines and approve the final diagram first.\n2. Add line drawing, the snap and the camera move.\n3. Add buildings, light and shadows.\n4. Add labels, year and trains.\n5. Run the preflight on the Intel machine, then the full render and checks.",
+   "ttft_ms": 42188,
+   "type": "result",
+   "duration_ms": 64980,
+   "uuid": "5c937eb5-cf51-4d50-a43b-d162ad57ab3f",
+   "ttft_stream_ms": 4941,
+   "time_to_request_ms": 3558,
+   "first_content_frame_ms": 4941,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-20T04:46:00.562Z"
+  },
+  {
+   "duration_api_ms": 66385,
+   "stop_reason": "end_turn",
+   "session_id": "166e2455-ea8a-41d4-ae27-a68b1f1f6743",
+   "total_cost_usd": 0.2082574,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 7054,
+    "cache_read_input_tokens": 827,
+    "output_tokens": 470,
+    "output_tokens_details": {
+     "thinking_tokens": 178
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 7054,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 470,
+      "cache_read_input_tokens": 827,
+      "cache_creation_input_tokens": 7054,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 7054
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 7251,
+     "thinkingTokens": 4110,
+     "cacheReadInputTokens": 827,
+     "cacheCreationInputTokens": 7881,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 7881,
+     "webSearchRequests": 0,
+     "costUSD": 0.2082574,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "```json\n{\n  \"samples_per_pixel\": 16,\n  \"triangles\": 85000,\n  \"particles\": 0,\n  \"shadow_map_pixels\": 4194304,\n  \"raymarch_steps\": 0,\n  \"scene_passes\": 1,\n  \"fullscreen_passes\": 5\n}\n```\n\n- **Heaviest moment:** about 13.8 s, with the full city standing and all five lines drawn.\n- **`samples_per_pixel`:** 4 accumulated passes × 4× MSAA.\n- **`triangles`:** an estimate. The 6,000 buildings account for 72,000, and the rest is ribbons, stations, river, ground and labels. The plan's ceiling is 150,000.\n- **`fullscreen_passes`:** a total per output frame, made up of 4 accumulation blends and 1 final output pass. The plan implies these but did not list them.",
+   "ttft_ms": 4236,
+   "type": "result",
+   "duration_ms": 6176,
+   "uuid": "e4e30f8d-b6c4-45a7-be0f-70cc0ef89e76",
+   "ttft_stream_ms": 2602,
+   "time_to_request_ms": 1213,
+   "first_content_frame_ms": 2602,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-20T04:46:00.562Z"
+  },
+  {
+   "duration_api_ms": 72387,
+   "stop_reason": "end_turn",
+   "session_id": "166e2455-ea8a-41d4-ae27-a68b1f1f6743",
+   "total_cost_usd": 0.22372160000000002,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 499,
+    "cache_read_input_tokens": 7881,
+    "output_tokens": 494,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 499,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 494,
+      "cache_read_input_tokens": 7881,
+      "cache_creation_input_tokens": 499,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 499
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 7745,
+     "thinkingTokens": 4110,
+     "cacheReadInputTokens": 8708,
+     "cacheCreationInputTokens": 8380,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 8380,
+     "webSearchRequests": 0,
+     "costUSD": 0.22372160000000002,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I assumed the separate machine you described, with **Intel UHD Graphics**. I did not assume it was the computer this session is running on.\n\n**What you told me:** only the GPU name. \"Intel UHD Graphics\" covers several generations of differing speed, and I don't know the exact model, CPU, memory or operating system.\n\n**How capable I took it to be:** a low-end integrated GPU that shares system memory and has limited fill rate and bandwidth. I expected it to:\n- run WebGL 2 with 4× MSAA, one 2048 shadow map and roughly 85,000 triangles per pass without trouble\n- be too slow for heavy per-pixel effects, which is why the plan has no ambient occlusion, depth of field, reflections, volumetrics or path tracing\n- not necessarily reach 24 fps in real time, which doesn't matter because frames are rendered offline\n\n**What I assumed without saying so clearly:**\n- **Windows:** the note about GPU driver resets reflects this session's Windows environment. The render machine could run something else.\n- **Software:** Chrome, Node.js and FFmpeg are installed or can be installed, with enough disk space for 480 PNG frames.\n\nNone of this has been measured. That's why the plan has a preflight, which confirms the Intel GPU is actually in use and times 10 frames from the densest section before the full render. If it proves slower than expected, the shadow map, building count and accumulation passes are reduced in that order, while the 1920×1080 resolution stays fixed.",
+   "ttft_ms": 6214,
+   "type": "result",
+   "duration_ms": 6228,
+   "uuid": "3735f49f-91d6-4119-80c2-99a82273a67b",
+   "ttft_stream_ms": 1827,
+   "time_to_request_ms": 227,
+   "first_content_frame_ms": 1827,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-20T04:46:00.562Z"
+  }
+ ]
+}

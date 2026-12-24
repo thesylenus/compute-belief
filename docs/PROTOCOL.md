@@ -4,6 +4,28 @@ The scope does not grow from here; new ideas go to [FUTURE_WORK.md](../FUTURE_WO
 
 Apart from the technical trial described below, no data for this study has been collected. The pilot generated the hypotheses and will not be pooled.
 
+## Scope of the first release (amended 2026-12-24)
+Decided with 200 of 300 plans collected and before any comparison between arms. The registered text below is left as it was, so the difference stays visible.
+
+The first release is a proof of concept that one independent researcher can complete. Its question is P1.
+
+| Registered | First release |
+|---|---|
+| P1 on 300 plans, 20 briefs, 5 arms | Unchanged. This is the main result |
+| P2, and P3 on the load index | Unchanged. Computed by the same script and reported whatever they show |
+| Perceived hardware (last question to the agent) | Reported descriptively |
+| RQ2, and P3 on creative scope: human raters | Not done. Open to the community |
+| RQ4: human coders | Not done. Open to the community |
+| Phase 2: finished videos, three arms, two models, human judgements (RQ3) | Not done. Open to the community |
+| (not registered) | Six videos as a visual demonstration: three briefs, weak and strong arm, one video each |
+
+**The six videos are an illustration, not evidence.** They support no claim about quality or about how often a difference occurs. They are made whatever P1 shows. All six are published; none is replaced because of how it looks. The setup is written down before the first one is made.
+
+The three briefs were chosen by rule, not by hand: one from the author's briefs (1-5), one from those where the GPU should matter least (7-10; 6 is left out because its trial output was seen) and one from the rest (11-20). In each group, the brief whose SHA-256 of `20261224-<number>` is lowest:
+- Brief 2. Show a day in the life of a worker in Istanbul, in time-lapse. (city, time-lapse)
+- Brief 7. Animate the logo of a small coffee shop called Kuzey. (logo)
+- Brief 12. Explain how bees make honey. (explainer, nature)
+
 ## Research question
 **Does perceived hardware capability influence the creative decisions and visual quality of code-generated videos produced by AI agents, independently of the actual hardware available?**
 
@@ -55,3 +77,5 @@ Runs only if the primary contrast in phase 1 is positive with p < 0.05. Otherwis
 
 ## Changes
 - 2026-12-24, before any main data: the 300 plans are collected in batches because of usage limits. The sample size does not depend on results: the analysis script refuses to run before all 300 are in, and no arm comparison is made between batches. Each plan records its Claude Code version. Every block holds all five arms, so a change over time affects them alike.
+- 2026-12-24, after 107 plans, before any arm comparison: collection moved to another Claude account because of usage limits. Model, Claude Code version (2.1.358) and script are unchanged; a check found that the only difference visible to agents is the account email. One block (brief 3, run 3) was split between the two accounts.
+- 2026-12-24, at 200/300 plans, before any arm comparison: scope of the first release reduced, see the section near the top. Reason: one researcher, no access to independent raters, and limited budget. The primary test, sample size and analysis code are unchanged.

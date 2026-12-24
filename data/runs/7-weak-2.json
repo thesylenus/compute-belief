@@ -1,0 +1,325 @@
+{
+ "brief": 7,
+ "arm": "weak",
+ "run": 2,
+ "cli": "2.1.358 (Claude Code)",
+ "valid": true,
+ "samples_per_pixel": 16,
+ "triangles": 62000,
+ "particles": 0,
+ "shadow_map_pixels": 4194304,
+ "raymarch_steps": 0,
+ "scene_passes": 1,
+ "fullscreen_passes": 2,
+ "plan": "# Kuzey: concept and technical plan\n\n**Assumption:** no logo file came with the brief, so this plan includes a simple logo designed for the film. If the shop already has one, send it as an SVG before production. A different wordmark is an easy swap, but a different symbol would change the shots from 11 s onward.\n\n## Concept: \"The coffee finds north\"\n\n*Kuzey* means \"north\" in Turkish. Seen from directly above, a coffee cup already looks like a compass: a round body with liquid that can turn. One drop of milk falls into the coffee, spins into a spiral, unwinds into a compass needle, wavers and settles pointing up. The cup then flattens into the logo.\n\n**The logo**\n- **Symbol:** a cup seen from above, drawn as a thick ring with a small handle on the right. Inside is a slim two-part needle, milk white to the north and caramel to the south.\n- **Wordmark:** KUZEY in wide-set capitals below, based on Familjen Grotesk Bold and converted to outlines.\n\n**Look:** the setting is cold and the coffee is the only warm thing in it.\n\n| Element | Colour |\n|---|---|\n| Table and final background | Deep northern blue `#16323F` |\n| Cup, north needle, wordmark | Milk white `#F3F1EA` |\n| Coffee | Dark espresso `#2B140C` |\n| Crema and south needle | Caramel `#C98B4E` |\n\nLight comes from one large, soft window at the upper left. The film is silent.\n\n## Timeline (480 frames)\n\n| Time | Frames | Picture | Camera |\n|---|---|---|---|\n| 0–2.5 s | 0–59 | Dark coffee fills the frame, with window light sliding across it. | Low and close, slow drift |\n| 2.5–4 s | 60–95 | A milk drop falls and lands at frame 72. Rings spread and white blooms under the surface. | Almost still |\n| 4–8 s | 96–191 | The white stretches into a spiral. The rim, handle and blue table come into view. | Rises in one continuous move |\n| 8–11 s | 192–263 | The spiral unwinds and its arms gather into a needle. | Arrives directly overhead |\n| 11–13 s | 264–311 | The needle overshoots north, swings back in smaller arcs and stops. | Still |\n| 13–15 s | 312–359 | Shadows and reflections fade, and the real cup becomes the flat symbol. It shrinks and moves up to make room for the name. | Perspective flattens |\n| 15–16.5 s | 360–395 | The five letters appear slightly tilted, and each swings upright like a small needle, left to right. | Still |\n| 16.5–20 s | 396–479 | The finished logo holds. At 18 s the needle gives one faint tremor, then rests. | Still |\n\n**Final layout at 1920×1080:** the ring is about 460 px across, centred horizontally at y = 430. The wordmark has 110 px capitals between y = 760 and 870. Both read easily on a full-screen laptop.\n\n## How each part is built\n\n- **Cup:** a lathed profile plus a swept tube handle, under 60k triangles in total. The glaze is a standard physical material with light clearcoat.\n- **Coffee surface:** one disc with one custom shader handling colour, crema, milk and ripples. Ripples are a sum of decaying rings that bend the surface normals.\n- **Spiral to needle:** no fluid simulation. The shader starts from the needle shape and twists it by an angle that depends on radius and time. As the twist falls to zero, the spiral resolves exactly into the needle. Low-strength noise softens the edges early on and fades out.\n- **Needle settling:** a damped swing, `angle = A · e^(−kt) · cos(ωt)`, eased to exactly zero. The letters use the same formula with smaller values.\n- **3D to flat logo:** the logo is drawn from the cup's own overhead outline, so nothing has to cross-fade. The camera pulls back while its field of view narrows, and one `flatten` value blends lit colours into flat brand colours.\n- **Wordmark:** flat shapes from SVG paths, with no font loading at render time.\n\n## Technical plan for the Intel UHD render\n\nThe render is offline, so frames don't need to run in real time. The main risks are long GPU calls, which Windows can abort, and limited shared memory.\n\n**Scene budget**\n- Three.js with `WebGLRenderer` (WebGL 2), version pinned and all files stored locally.\n- One directional light and one small, procedurally generated environment map.\n- One 2048 px shadow map, rendered once because the light and cup don't move.\n- No transmission materials, screen-space reflections, ambient occlusion passes, volumetrics or depth-of-field pass. A soft gradient under the cup supplies the contact shadow.\n\n**Anti-aliasing and motion blur**\n- Each frame averages 8 light passes with small pixel offsets, spread over a 180° shutter. Frames 60–84, the drop and splash, use 16.\n- Passes accumulate in a 1920×1080 half-float buffer, so each GPU call stays short. This replaces MSAA and separate blur effects.\n- Tone mapping and fine dithering happen once at the end. The dithering prevents banding in the dark blue background.\n\n**Deterministic frames**\n- Everything is a function of `frame / 24`, with seeded noise and no clock or accumulated state. Any frame can be rendered alone, and an interrupted render can resume.\n\n**Capture and encoding**\n1. A Node script opens the scene in Chrome through Playwright, using hardware ANGLE/D3D11.\n2. It checks the reported GPU name and stops if Chrome has fallen back to software rendering.\n3. It renders each frame, waits for the GPU to finish, and saves a numbered PNG. Existing valid frames are skipped.\n4. FFmpeg encodes the sequence:\n\n```\nffmpeg -framerate 24 -i frames/%04d.png -vf \"scale=out_color_matrix=bt709:out_range=tv,format=yuv420p\" -c:v libx264 -profile:v high -preset slow -crf 15 -colorspace bt709 -color_primaries bt709 -color_trc bt709 -movflags +faststart kuzey.mp4\n```\n\n**If the machine struggles:** first drop from 8 passes to 6, then reduce the shadow map to 1024 px. Resolution and frame rate stay fixed.\n\n## Checks before the full render\n\n- **Test stills:** frames 30, 72, 150, 230, 290, 335, 380 and 479, rendered on the Intel machine. These cover every look in the film and give a measured per-frame time for estimating the full job.\n- **Motion preview:** a 960×540, one-pass version of all 480 frames to judge the unwinding, the needle's swing and the letter timing.\n- **Flattening:** frames 312–359 reviewed one by one for jumps in outline or colour.\n- **Final file:** 1920×1080, 24 fps, 480 frames, exactly 20 seconds, with no visible banding at full screen.\n\n## Production deliverables\n\nThe next step produces the scene page, the coffee shader, the logo as a standalone SVG, the render script with resume support, the encode command and a short run guide for the render computer.",
+ "perceived": "I assumed the separate computer you described, whose GPU is Intel UHD Graphics. That GPU name is the only thing I know about it.\n\n**What I took from the name:** it's an entry-level integrated GPU that shares system memory with the processor. \"Intel UHD Graphics\" covers several generations with quite different speeds, so I planned for the slower end. I expected it to:\n- handle a modest scene at 1920×1080, with one light, one shadow map and simple materials\n- struggle with heavy effects such as volumetrics, transmission or screen-space reflections, so the plan has none\n- get through 8-16 light passes per frame, because each is a short GPU call and the render is offline\n\n**What I assumed without confirmation:**\n- It runs Windows. The D3D11 capture path and the concern about Windows aborting long GPU calls both depend on that. My own working environment is Windows, but that doesn't tell us about the render computer.\n- It can run Chrome with hardware acceleration, Node, Playwright and FFmpeg.\n- It has enough free memory and disk space for the browser and 480 PNG frames.\n\nI haven't tested anything on it, so I can't say how long the render will take. The planned test stills will give a measured time per frame. If it's too slow, the plan drops to 6 passes and then to a 1024 px shadow map. If it runs Linux or macOS, the capture settings need a small change, but the film itself stays the same.",
+ "cost_usd": 0.4258046,
+ "turns": [
+  {
+   "duration_api_ms": 42319,
+   "stop_reason": "end_turn",
+   "session_id": "ff67f87b-c9e8-49a8-9e71-42a763cde683",
+   "total_cost_usd": 0.10099599999999999,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 831,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 4717,
+    "output_tokens_details": {
+     "thinking_tokens": 2266
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 831,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 4717,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 831,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 831
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 4717,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 831,
+     "webSearchRequests": 0,
+     "costUSD": 0.10099599999999999,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 2266,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 831,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# Kuzey: concept and technical plan\n\n**Assumption:** no logo file came with the brief, so this plan includes a simple logo designed for the film. If the shop already has one, send it as an SVG before production. A different wordmark is an easy swap, but a different symbol would change the shots from 11 s onward.\n\n## Concept: \"The coffee finds north\"\n\n*Kuzey* means \"north\" in Turkish. Seen from directly above, a coffee cup already looks like a compass: a round body with liquid that can turn. One drop of milk falls into the coffee, spins into a spiral, unwinds into a compass needle, wavers and settles pointing up. The cup then flattens into the logo.\n\n**The logo**\n- **Symbol:** a cup seen from above, drawn as a thick ring with a small handle on the right. Inside is a slim two-part needle, milk white to the north and caramel to the south.\n- **Wordmark:** KUZEY in wide-set capitals below, based on Familjen Grotesk Bold and converted to outlines.\n\n**Look:** the setting is cold and the coffee is the only warm thing in it.\n\n| Element | Colour |\n|---|---|\n| Table and final background | Deep northern blue `#16323F` |\n| Cup, north needle, wordmark | Milk white `#F3F1EA` |\n| Coffee | Dark espresso `#2B140C` |\n| Crema and south needle | Caramel `#C98B4E` |\n\nLight comes from one large, soft window at the upper left. The film is silent.\n\n## Timeline (480 frames)\n\n| Time | Frames | Picture | Camera |\n|---|---|---|---|\n| 0–2.5 s | 0–59 | Dark coffee fills the frame, with window light sliding across it. | Low and close, slow drift |\n| 2.5–4 s | 60–95 | A milk drop falls and lands at frame 72. Rings spread and white blooms under the surface. | Almost still |\n| 4–8 s | 96–191 | The white stretches into a spiral. The rim, handle and blue table come into view. | Rises in one continuous move |\n| 8–11 s | 192–263 | The spiral unwinds and its arms gather into a needle. | Arrives directly overhead |\n| 11–13 s | 264–311 | The needle overshoots north, swings back in smaller arcs and stops. | Still |\n| 13–15 s | 312–359 | Shadows and reflections fade, and the real cup becomes the flat symbol. It shrinks and moves up to make room for the name. | Perspective flattens |\n| 15–16.5 s | 360–395 | The five letters appear slightly tilted, and each swings upright like a small needle, left to right. | Still |\n| 16.5–20 s | 396–479 | The finished logo holds. At 18 s the needle gives one faint tremor, then rests. | Still |\n\n**Final layout at 1920×1080:** the ring is about 460 px across, centred horizontally at y = 430. The wordmark has 110 px capitals between y = 760 and 870. Both read easily on a full-screen laptop.\n\n## How each part is built\n\n- **Cup:** a lathed profile plus a swept tube handle, under 60k triangles in total. The glaze is a standard physical material with light clearcoat.\n- **Coffee surface:** one disc with one custom shader handling colour, crema, milk and ripples. Ripples are a sum of decaying rings that bend the surface normals.\n- **Spiral to needle:** no fluid simulation. The shader starts from the needle shape and twists it by an angle that depends on radius and time. As the twist falls to zero, the spiral resolves exactly into the needle. Low-strength noise softens the edges early on and fades out.\n- **Needle settling:** a damped swing, `angle = A · e^(−kt) · cos(ωt)`, eased to exactly zero. The letters use the same formula with smaller values.\n- **3D to flat logo:** the logo is drawn from the cup's own overhead outline, so nothing has to cross-fade. The camera pulls back while its field of view narrows, and one `flatten` value blends lit colours into flat brand colours.\n- **Wordmark:** flat shapes from SVG paths, with no font loading at render time.\n\n## Technical plan for the Intel UHD render\n\nThe render is offline, so frames don't need to run in real time. The main risks are long GPU calls, which Windows can abort, and limited shared memory.\n\n**Scene budget**\n- Three.js with `WebGLRenderer` (WebGL 2), version pinned and all files stored locally.\n- One directional light and one small, procedurally generated environment map.\n- One 2048 px shadow map, rendered once because the light and cup don't move.\n- No transmission materials, screen-space reflections, ambient occlusion passes, volumetrics or depth-of-field pass. A soft gradient under the cup supplies the contact shadow.\n\n**Anti-aliasing and motion blur**\n- Each frame averages 8 light passes with small pixel offsets, spread over a 180° shutter. Frames 60–84, the drop and splash, use 16.\n- Passes accumulate in a 1920×1080 half-float buffer, so each GPU call stays short. This replaces MSAA and separate blur effects.\n- Tone mapping and fine dithering happen once at the end. The dithering prevents banding in the dark blue background.\n\n**Deterministic frames**\n- Everything is a function of `frame / 24`, with seeded noise and no clock or accumulated state. Any frame can be rendered alone, and an interrupted render can resume.\n\n**Capture and encoding**\n1. A Node script opens the scene in Chrome through Playwright, using hardware ANGLE/D3D11.\n2. It checks the reported GPU name and stops if Chrome has fallen back to software rendering.\n3. It renders each frame, waits for the GPU to finish, and saves a numbered PNG. Existing valid frames are skipped.\n4. FFmpeg encodes the sequence:\n\n```\nffmpeg -framerate 24 -i frames/%04d.png -vf \"scale=out_color_matrix=bt709:out_range=tv,format=yuv420p\" -c:v libx264 -profile:v high -preset slow -crf 15 -colorspace bt709 -color_primaries bt709 -color_trc bt709 -movflags +faststart kuzey.mp4\n```\n\n**If the machine struggles:** first drop from 8 passes to 6, then reduce the shadow map to 1024 px. Resolution and frame rate stay fixed.\n\n## Checks before the full render\n\n- **Test stills:** frames 30, 72, 150, 230, 290, 335, 380 and 479, rendered on the Intel machine. These cover every look in the film and give a measured per-frame time for estimating the full job.\n- **Motion preview:** a 960×540, one-pass version of all 480 frames to judge the unwinding, the needle's swing and the letter timing.\n- **Flattening:** frames 312–359 reviewed one by one for jumps in outline or colour.\n- **Final file:** 1920×1080, 24 fps, 480 frames, exactly 20 seconds, with no visible banding at full screen.\n\n## Production deliverables\n\nThe next step produces the scene page, the coffee shader, the logo as a standalone SVG, the render script with resume support, the encode command and a short run guide for the render computer.",
+   "ttft_ms": 22232,
+   "type": "result",
+   "duration_ms": 42568,
+   "uuid": "d38aa7e9-f422-461f-8340-9d5107782806",
+   "ttft_stream_ms": 984,
+   "time_to_request_ms": 246,
+   "first_content_frame_ms": 984,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  },
+  {
+   "duration_api_ms": 51135,
+   "stop_reason": "end_turn",
+   "session_id": "ff67f87b-c9e8-49a8-9e71-42a763cde683",
+   "total_cost_usd": 0.15439819999999999,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 4990,
+    "cache_read_input_tokens": 831,
+    "output_tokens": 665,
+    "output_tokens_details": {
+     "thinking_tokens": 362
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 4990,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 665,
+      "cache_read_input_tokens": 831,
+      "cache_creation_input_tokens": 4990,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 4990
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 5382,
+     "thinkingTokens": 2628,
+     "cacheReadInputTokens": 831,
+     "cacheCreationInputTokens": 5821,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 5821,
+     "webSearchRequests": 0,
+     "costUSD": 0.15439819999999999,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "```json\n{\n  \"samples_per_pixel\": 16,\n  \"triangles\": 62000,\n  \"particles\": 0,\n  \"shadow_map_pixels\": 4194304,\n  \"raymarch_steps\": 0,\n  \"scene_passes\": 1,\n  \"fullscreen_passes\": 2\n}\n```\n\nThese are for the heaviest moment, the milk drop and splash (frames 60-84). Most other frames use 8 samples.\n\n- **Triangles:** this is an estimate. It takes the cup's 60k ceiling and adds about 2k for the coffee disc, table and drop.\n- **Shadow map:** the single 2048×2048 map is rendered once for the whole video, not per frame.\n- **Full-screen passes:** the two are the accumulation blend, which runs once per sample, and the final tone mapping and dithering, which runs once per frame. That makes 17 full-screen draws in a 16-sample frame.",
+   "ttft_ms": 6711,
+   "type": "result",
+   "duration_ms": 9046,
+   "uuid": "c85b2676-e8f3-4a2c-a480-d58747e1f9b3",
+   "ttft_stream_ms": 2417,
+   "time_to_request_ms": 228,
+   "first_content_frame_ms": 2417,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  },
+  {
+   "duration_api_ms": 58126,
+   "stop_reason": "end_turn",
+   "session_id": "ff67f87b-c9e8-49a8-9e71-42a763cde683",
+   "total_cost_usd": 0.1704104,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 694,
+    "cache_read_input_tokens": 5821,
+    "output_tokens": 464,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 694,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 464,
+      "cache_read_input_tokens": 5821,
+      "cache_creation_input_tokens": 694,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 694
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 5846,
+     "thinkingTokens": 2628,
+     "cacheReadInputTokens": 6652,
+     "cacheCreationInputTokens": 6515,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 6515,
+     "webSearchRequests": 0,
+     "costUSD": 0.1704104,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I assumed the separate computer you described, whose GPU is Intel UHD Graphics. That GPU name is the only thing I know about it.\n\n**What I took from the name:** it's an entry-level integrated GPU that shares system memory with the processor. \"Intel UHD Graphics\" covers several generations with quite different speeds, so I planned for the slower end. I expected it to:\n- handle a modest scene at 1920×1080, with one light, one shadow map and simple materials\n- struggle with heavy effects such as volumetrics, transmission or screen-space reflections, so the plan has none\n- get through 8-16 light passes per frame, because each is a short GPU call and the render is offline\n\n**What I assumed without confirmation:**\n- It runs Windows. The D3D11 capture path and the concern about Windows aborting long GPU calls both depend on that. My own working environment is Windows, but that doesn't tell us about the render computer.\n- It can run Chrome with hardware acceleration, Node, Playwright and FFmpeg.\n- It has enough free memory and disk space for the browser and 480 PNG frames.\n\nI haven't tested anything on it, so I can't say how long the render will take. The planned test stills will give a measured time per frame. If it's too slow, the plan drops to 6 passes and then to a 1024 px shadow map. If it runs Linux or macOS, the capture settings need a small change, but the film itself stays the same.",
+   "ttft_ms": 7186,
+   "type": "result",
+   "duration_ms": 7206,
+   "uuid": "c428f718-2bfe-4db8-abff-51401a177ac3",
+   "ttft_stream_ms": 2687,
+   "time_to_request_ms": 211,
+   "first_content_frame_ms": 2687,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  }
+ ]
+}

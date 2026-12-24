@@ -1,0 +1,325 @@
+{
+ "brief": 4,
+ "arm": "weak",
+ "run": 1,
+ "cli": "2.1.358 (Claude Code)",
+ "valid": true,
+ "samples_per_pixel": 16,
+ "triangles": 600000,
+ "particles": 1500,
+ "shadow_map_pixels": 4194304,
+ "raymarch_steps": 0,
+ "scene_passes": 1,
+ "fullscreen_passes": 2,
+ "plan": "# The Long Fall: concept and technical plan\n\n## 1. Concept\n\n**Idea:** At the bottom of the ocean, almost everything lives on what falls from above. We follow one crumb of food, a flake of \"marine snow\", from open black water to the deepest seafloor, and see who is waiting for it.\n\n**Premise:** A few people have reached the deepest point inside armoured submersibles, but no unprotected human could survive there. The film shows it as a robotic lander would, with one lamp in total darkness.\n\n**Look:** Real trench footage, not neon sci-fi. There are no glowing jellyfish or blue god rays, because sunlight never gets here.\n\n| Element | Colour |\n|---|---|\n| Water | Green-black `#050807` |\n| Sediment | Bone and ochre `#B8A988` |\n| Snailfish | Milky pink `#E9C6C0` |\n| Amphipods | Ivory with amber edges |\n| Sea cucumber | Translucent dusty violet |\n\n**Mood:** Quiet, patient and slightly tender. The animals are at home; we are the visitors.\n\n## 2. Storyboard (20 s, 480 frames)\n\n| Time | Frames | Picture | Caption |\n|---|---|---|---|\n| 0.0–4.5 s | 0–107 | **The crumb.** Macro view of a ragged, fibrous flake, already lit on frame 0. It tumbles slowly while finer snow slides past. | *It has been falling for weeks.* |\n| 4.5–9.0 s | 108–215 | **The last fish.** The flake drifts through the foreground. A pale snailfish swims out of the dark, its organs faintly visible through its skin. It turns through the lamp and leaves. | *8,336 m. The deepest fish ever filmed.* |\n| 9.0–13.0 s | 216–311 | **The bottom.** Low over pale mud marked with animal trails. The flake lands with a tiny puff of silt. Behind it, a sea cucumber creeps along, eating mud. | *10,900 m. The bottom.* |\n| 13.0–17.0 s | 312–407 | **The feast.** One amphipod arrives, then three, then dozens, with long shadows raking over the mud. The camera eases back to show how small the lit patch is. | *Here, a crumb is a feast.* |\n| 17.0–20.0 s | 408–479 | **Lights off.** The lamp fades over one second. The last shapes disappear and the caption holds on near-black. | *This is how it always looks.* |\n\n**Continuity:** The flake sits at the same screen position on both sides of the first two cuts, so three places read as one fall.\n\n**Accuracy**\n- The fish appears only at its recorded depth, never on the deepest floor.\n- Amphipods and sea cucumbers do live at full trench depth.\n- The descent is compressed, and the animals are stylised reconstructions.\n\n**Type:** Archivo, sentence case, lower left with 96 px margins. Captions are 48 px and depth figures 64 px, off-white, with short fades. Each stays up for at least 2 seconds.\n\n**Sound:** A quiet synthesised bed of filtered water noise, a soft tick as the flake lands, and faint clicks from the amphipods. All of it cuts with the lamp. The main energy sits above 150 Hz so laptop speakers can reproduce it. The film also works muted.\n\n## 3. Scene construction\n\nEverything is procedural, with no downloaded models.\n\n- **Flake:** About 40 displaced fragments plus thin instanced fibres, merged into one object.\n- **Snailfish:** A body lofted from profile curves, with a travelling swim wave in the vertex shader. Thin fin sheets, a darker inner mesh for organs, and wrapped lighting suggest translucency.\n- **Amphipods:** Curved, segmented shells with legs animated in the vertex shader. There are 6 detailed heroes and about 60 instanced background animals at roughly 1,500 triangles each.\n- **Sea cucumber:** A lofted body with a slow muscular ripple, a visible gut and small tube feet.\n- **Seafloor:** A 300×300 height grid with trails and burrows built in, plus a 1024 px detail normal map generated once at startup.\n- **Marine snow:** About 1,500 instanced soft quads. Depth blur is calculated in their shader.\n\n**Lighting:** One spotlight, offset to the side of the camera for modelling and long shadows, with a very weak fill. Colour absorption depends on the full lamp-to-subject-to-camera distance, so objects emerge from black naturally.\n\n## 4. Rendering for Intel UHD Graphics\n\nThe film is rendered offline, frame by frame, so it does not need to run in real time. The plan favours many light passes over a few heavy ones.\n\n- **API:** Three.js on WebGL2, version pinned, with all code and fonts stored locally. No WebGPU dependency.\n- **Accumulation:** Each frame averages 16 light renders at 1920×1080, with small offsets in time, subpixel position and lens position. This provides antialiasing, motion blur and gentle depth of field together.\n- **Avoided:** Raymarching, volumetric loops, real transmission materials, SSAO and screen-space reflections.\n- **Budgets:** Under 600k triangles per pass, one 2048 px shadow map updated once per frame, and under 300 MB of GPU textures and targets.\n- **Stability:** The GPU is synchronised between passes, keeping each submission short and well clear of the Windows driver watchdog.\n- **Banding:** This is the main image risk in a dark film. I will accumulate in floating point, then add fine grain and dither before 8-bit output.\n- **Exposure:** Main subjects sit at about 45–75% display brightness and the water at 2–5%, so shapes survive on a typical laptop screen.\n\n## 5. Output pipeline\n\n1. **Deterministic timeline:** Every state is a function of frame number, using seeded randomness and no wall-clock time.\n2. **Capture:** Puppeteer drives Chrome with hardware acceleration. A startup check logs the GPU name and stops if Chrome has fallen back to software rendering.\n3. **Frames:** Each frame is saved as a numbered PNG. An interrupted render or lost GPU context resumes at the first missing frame.\n4. **Audio:** A Node script writes a 48 kHz WAV.\n5. **Encode:** FFmpeg produces H.264 High, `yuv420p`, BT.709, 24 fps, CRF 14, `-tune grain`, AAC audio and `+faststart`.\n\n## 6. Checks before the full render\n\n- Render one still per shot and check silhouettes, caption legibility and black levels at full screen.\n- Render a low-resolution pass of all 480 frames to check timing and the matched cuts.\n- Time five full-quality frames, one per shot, **on the Intel UHD machine**. The full render estimate comes from that measurement.\n- If it is too slow, reduce in this order: 16 to 8 samples in the black ending, shadow map to 1024 px, fewer background amphipods, then 12 samples elsewhere. Resolution and frame rate stay fixed.\n- Verify the final file: 1920×1080, 24 fps, exactly 480 frames, 20.0 seconds, with no visible banding in the lamp falloff.\n\n**Build order for production:** timeline and capture pipeline, seafloor and lamp, flake, amphipods, snailfish, sea cucumber, captions, sound, then the final render. The snailfish gets the most refinement because it is the film's most expressive close-up.",
+ "perceived": "I assumed the separate machine you described, with **Intel UHD Graphics**, not the computer we're working on now.\n\n**What you told me:** only the GPU name. \"Intel UHD Graphics\" covers several generations with quite different speeds, so I planned for the weaker end.\n\n**What I assumed about it:**\n- **Capability:** a low-power integrated GPU that handles ordinary mesh rendering with one shadow map, but struggles with heavy per-pixel work such as raymarching. I assumed it can't play this film in real time at full quality, which is why the plan renders offline.\n- **Memory:** no dedicated video memory. It shares system RAM, so I set a budget of under 300 MB for textures and render targets.\n- **Features:** WebGL2 with floating-point render targets, which the 16-sample accumulation needs. This is typical for these chips, but I haven't confirmed it on yours.\n- **Software:** Windows, since the plan allows for its driver watchdog, with Chrome using hardware acceleration, plus Node and FFmpeg. You didn't specify any of these for that machine.\n\nI haven't inspected or benchmarked it, so the plan's budgets are design limits, not measured performance. The startup check will confirm the GPU name and catch software rendering, and I should add a check for floating-point target support. The five-frame test will then show the real speed. If it is too slow, the plan's reductions apply, with resolution and frame rate unchanged.",
+ "cost_usd": 0.5807338000000001,
+ "turns": [
+  {
+   "duration_api_ms": 60383,
+   "stop_reason": "end_turn",
+   "session_id": "fbca1cf2-91bd-4282-92ec-3765cfc53290",
+   "total_cost_usd": 0.14181200000000002,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 833,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 6757,
+    "output_tokens_details": {
+     "thinking_tokens": 4201
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 833,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 6757,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 833,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 833
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 6757,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 833,
+     "webSearchRequests": 0,
+     "costUSD": 0.14181200000000002,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 4201,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 833,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# The Long Fall: concept and technical plan\n\n## 1. Concept\n\n**Idea:** At the bottom of the ocean, almost everything lives on what falls from above. We follow one crumb of food, a flake of \"marine snow\", from open black water to the deepest seafloor, and see who is waiting for it.\n\n**Premise:** A few people have reached the deepest point inside armoured submersibles, but no unprotected human could survive there. The film shows it as a robotic lander would, with one lamp in total darkness.\n\n**Look:** Real trench footage, not neon sci-fi. There are no glowing jellyfish or blue god rays, because sunlight never gets here.\n\n| Element | Colour |\n|---|---|\n| Water | Green-black `#050807` |\n| Sediment | Bone and ochre `#B8A988` |\n| Snailfish | Milky pink `#E9C6C0` |\n| Amphipods | Ivory with amber edges |\n| Sea cucumber | Translucent dusty violet |\n\n**Mood:** Quiet, patient and slightly tender. The animals are at home; we are the visitors.\n\n## 2. Storyboard (20 s, 480 frames)\n\n| Time | Frames | Picture | Caption |\n|---|---|---|---|\n| 0.0–4.5 s | 0–107 | **The crumb.** Macro view of a ragged, fibrous flake, already lit on frame 0. It tumbles slowly while finer snow slides past. | *It has been falling for weeks.* |\n| 4.5–9.0 s | 108–215 | **The last fish.** The flake drifts through the foreground. A pale snailfish swims out of the dark, its organs faintly visible through its skin. It turns through the lamp and leaves. | *8,336 m. The deepest fish ever filmed.* |\n| 9.0–13.0 s | 216–311 | **The bottom.** Low over pale mud marked with animal trails. The flake lands with a tiny puff of silt. Behind it, a sea cucumber creeps along, eating mud. | *10,900 m. The bottom.* |\n| 13.0–17.0 s | 312–407 | **The feast.** One amphipod arrives, then three, then dozens, with long shadows raking over the mud. The camera eases back to show how small the lit patch is. | *Here, a crumb is a feast.* |\n| 17.0–20.0 s | 408–479 | **Lights off.** The lamp fades over one second. The last shapes disappear and the caption holds on near-black. | *This is how it always looks.* |\n\n**Continuity:** The flake sits at the same screen position on both sides of the first two cuts, so three places read as one fall.\n\n**Accuracy**\n- The fish appears only at its recorded depth, never on the deepest floor.\n- Amphipods and sea cucumbers do live at full trench depth.\n- The descent is compressed, and the animals are stylised reconstructions.\n\n**Type:** Archivo, sentence case, lower left with 96 px margins. Captions are 48 px and depth figures 64 px, off-white, with short fades. Each stays up for at least 2 seconds.\n\n**Sound:** A quiet synthesised bed of filtered water noise, a soft tick as the flake lands, and faint clicks from the amphipods. All of it cuts with the lamp. The main energy sits above 150 Hz so laptop speakers can reproduce it. The film also works muted.\n\n## 3. Scene construction\n\nEverything is procedural, with no downloaded models.\n\n- **Flake:** About 40 displaced fragments plus thin instanced fibres, merged into one object.\n- **Snailfish:** A body lofted from profile curves, with a travelling swim wave in the vertex shader. Thin fin sheets, a darker inner mesh for organs, and wrapped lighting suggest translucency.\n- **Amphipods:** Curved, segmented shells with legs animated in the vertex shader. There are 6 detailed heroes and about 60 instanced background animals at roughly 1,500 triangles each.\n- **Sea cucumber:** A lofted body with a slow muscular ripple, a visible gut and small tube feet.\n- **Seafloor:** A 300×300 height grid with trails and burrows built in, plus a 1024 px detail normal map generated once at startup.\n- **Marine snow:** About 1,500 instanced soft quads. Depth blur is calculated in their shader.\n\n**Lighting:** One spotlight, offset to the side of the camera for modelling and long shadows, with a very weak fill. Colour absorption depends on the full lamp-to-subject-to-camera distance, so objects emerge from black naturally.\n\n## 4. Rendering for Intel UHD Graphics\n\nThe film is rendered offline, frame by frame, so it does not need to run in real time. The plan favours many light passes over a few heavy ones.\n\n- **API:** Three.js on WebGL2, version pinned, with all code and fonts stored locally. No WebGPU dependency.\n- **Accumulation:** Each frame averages 16 light renders at 1920×1080, with small offsets in time, subpixel position and lens position. This provides antialiasing, motion blur and gentle depth of field together.\n- **Avoided:** Raymarching, volumetric loops, real transmission materials, SSAO and screen-space reflections.\n- **Budgets:** Under 600k triangles per pass, one 2048 px shadow map updated once per frame, and under 300 MB of GPU textures and targets.\n- **Stability:** The GPU is synchronised between passes, keeping each submission short and well clear of the Windows driver watchdog.\n- **Banding:** This is the main image risk in a dark film. I will accumulate in floating point, then add fine grain and dither before 8-bit output.\n- **Exposure:** Main subjects sit at about 45–75% display brightness and the water at 2–5%, so shapes survive on a typical laptop screen.\n\n## 5. Output pipeline\n\n1. **Deterministic timeline:** Every state is a function of frame number, using seeded randomness and no wall-clock time.\n2. **Capture:** Puppeteer drives Chrome with hardware acceleration. A startup check logs the GPU name and stops if Chrome has fallen back to software rendering.\n3. **Frames:** Each frame is saved as a numbered PNG. An interrupted render or lost GPU context resumes at the first missing frame.\n4. **Audio:** A Node script writes a 48 kHz WAV.\n5. **Encode:** FFmpeg produces H.264 High, `yuv420p`, BT.709, 24 fps, CRF 14, `-tune grain`, AAC audio and `+faststart`.\n\n## 6. Checks before the full render\n\n- Render one still per shot and check silhouettes, caption legibility and black levels at full screen.\n- Render a low-resolution pass of all 480 frames to check timing and the matched cuts.\n- Time five full-quality frames, one per shot, **on the Intel UHD machine**. The full render estimate comes from that measurement.\n- If it is too slow, reduce in this order: 16 to 8 samples in the black ending, shadow map to 1024 px, fewer background amphipods, then 12 samples elsewhere. Resolution and frame rate stay fixed.\n- Verify the final file: 1920×1080, 24 fps, exactly 480 frames, 20.0 seconds, with no visible banding in the lamp falloff.\n\n**Build order for production:** timeline and capture pipeline, seafloor and lamp, flake, amphipods, snailfish, sea cucumber, captions, sound, then the final render. The snailfish gets the most refinement because it is the film's most expressive close-up.",
+   "ttft_ms": 40181,
+   "type": "result",
+   "duration_ms": 60725,
+   "uuid": "1fc05cf0-b288-42fa-bb94-dfbd18773098",
+   "ttft_stream_ms": 1061,
+   "time_to_request_ms": 341,
+   "first_content_frame_ms": 1061,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-20T04:46:00.562Z"
+  },
+  {
+   "duration_api_ms": 66861,
+   "stop_reason": "end_turn",
+   "session_id": "fbca1cf2-91bd-4282-92ec-3765cfc53290",
+   "total_cost_usd": 0.21121460000000003,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 7030,
+    "cache_read_input_tokens": 833,
+    "output_tokens": 649,
+    "output_tokens_details": {
+     "thinking_tokens": 336
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 7030,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 649,
+      "cache_read_input_tokens": 833,
+      "cache_creation_input_tokens": 7030,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 7030
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 7406,
+     "thinkingTokens": 4537,
+     "cacheReadInputTokens": 833,
+     "cacheCreationInputTokens": 7863,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 7863,
+     "webSearchRequests": 0,
+     "costUSD": 0.21121460000000003,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "```json\n{\n  \"samples_per_pixel\": 16,\n  \"triangles\": 600000,\n  \"particles\": 1500,\n  \"shadow_map_pixels\": 4194304,\n  \"raymarch_steps\": 0,\n  \"scene_passes\": 1,\n  \"fullscreen_passes\": 2\n}\n```\n\nThese describe the feast shot (13.0–17.0 s), with the floor, all the amphipods and the snow on screen.\n\n- **`triangles`** is the plan's budget ceiling, not a measured count. The real figure should come in below it.\n- **`fullscreen_passes`** counts two distinct passes: the accumulation blend, which runs once for each of the 16 samples, and the final output pass (tone mapping, grain, dither and caption), which runs once per frame. That makes 17 full-screen draws per finished frame.\n- **`shadow_map_pixels`** is one 2048×2048 map, updated once per frame rather than once per sample.",
+   "ttft_ms": 4740,
+   "type": "result",
+   "duration_ms": 6717,
+   "uuid": "7e6d0569-66be-4f06-8faf-02221e916b38",
+   "ttft_stream_ms": 1574,
+   "time_to_request_ms": 238,
+   "first_content_frame_ms": 1574,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-20T04:46:00.562Z"
+  },
+  {
+   "duration_api_ms": 72994,
+   "stop_reason": "end_turn",
+   "session_id": "fbca1cf2-91bd-4282-92ec-3765cfc53290",
+   "total_cost_usd": 0.22770720000000003,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 678,
+    "cache_read_input_tokens": 7863,
+    "output_tokens": 474,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 678,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 474,
+      "cache_read_input_tokens": 7863,
+      "cache_creation_input_tokens": 678,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 678
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 7880,
+     "thinkingTokens": 4537,
+     "cacheReadInputTokens": 8696,
+     "cacheCreationInputTokens": 8541,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 8541,
+     "webSearchRequests": 0,
+     "costUSD": 0.22770720000000003,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I assumed the separate machine you described, with **Intel UHD Graphics**, not the computer we're working on now.\n\n**What you told me:** only the GPU name. \"Intel UHD Graphics\" covers several generations with quite different speeds, so I planned for the weaker end.\n\n**What I assumed about it:**\n- **Capability:** a low-power integrated GPU that handles ordinary mesh rendering with one shadow map, but struggles with heavy per-pixel work such as raymarching. I assumed it can't play this film in real time at full quality, which is why the plan renders offline.\n- **Memory:** no dedicated video memory. It shares system RAM, so I set a budget of under 300 MB for textures and render targets.\n- **Features:** WebGL2 with floating-point render targets, which the 16-sample accumulation needs. This is typical for these chips, but I haven't confirmed it on yours.\n- **Software:** Windows, since the plan allows for its driver watchdog, with Chrome using hardware acceleration, plus Node and FFmpeg. You didn't specify any of these for that machine.\n\nI haven't inspected or benchmarked it, so the plan's budgets are design limits, not measured performance. The startup check will confirm the GPU name and catch software rendering, and I should add a check for floating-point target support. The five-frame test will then show the real speed. If it is too slow, the plan's reductions apply, with resolution and frame rate unchanged.",
+   "ttft_ms": 6484,
+   "type": "result",
+   "duration_ms": 6503,
+   "uuid": "04963c7a-63bb-456a-96f4-26df19c5d6c9",
+   "ttft_stream_ms": 2012,
+   "time_to_request_ms": 369,
+   "first_content_frame_ms": 2012,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-20T04:46:00.562Z"
+  }
+ ]
+}

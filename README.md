@@ -2,7 +2,9 @@
 
 Does perceived hardware capability influence the creative decisions and visual quality of code-generated videos produced by AI agents, independently of the actual hardware available?
 
-Working draft, not published. Status: pilot done, protocol frozen, main study not started.
+Working draft, not published. Status: protocol frozen and preregistered (osf.io/qnuw4, under embargo); 200 of 300 plans collected, no results yet.
+
+The first release is a proof of concept by one independent researcher: a controlled test of whether agents plan heavier videos when told an RTX 5090, rather than Intel UHD Graphics, will render them. Six finished videos will illustrate it. Everything else is [open to others](FUTURE_WORK.md).
 
 - [Protocol](docs/PROTOCOL.md): four questions, predictions, design
 - [Pilot](pilot/README.md): data and analysis

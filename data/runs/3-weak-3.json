@@ -1,0 +1,325 @@
+{
+ "brief": 3,
+ "arm": "weak",
+ "run": 3,
+ "cli": "2.1.358 (Claude Code)",
+ "valid": true,
+ "samples_per_pixel": 16,
+ "triangles": 600000,
+ "particles": 6000,
+ "shadow_map_pixels": 4194304,
+ "raymarch_steps": 0,
+ "scene_passes": 2,
+ "fullscreen_passes": 5,
+ "plan": "# Concept: \"Top Down\"\n\nA turquoise 1959 Chevy Impala hardtop races a red 1957 Ford Thunderbird with its top down, on an empty stretch of Route 66 in Arizona. The Thunderbird is quicker and leads. Then both cars reach the edge of a monsoon storm lying across the road. The car with no roof has to stop, and the Impala drives on into the rain.\n\n**Why these cars:** their silhouettes stay distinct even at thumbnail size. The Impala is long and flat, with gullwing fins and teardrop taillights. The Thunderbird is short, open and has a visible driver. The missing roof also decides the race.\n\n**Look:** low sun behind the cars, dark storm ahead.\n- **Looking forward:** sunlit cars and ochre desert against a slate-blue sky.\n- **Looking back:** clear, warm sky.\n- **Colour:** turquoise and white against red, with everything else muted. After the rain line, the picture turns cool and the red taillights become the accent.\n\n## Shot list (480 frames)\n\n| Shot | Time | Frames | What we see |\n|---|---|---|---|\n| 1. The line | 0:00–0:03 | 0–71 | Low behind both cars, idling beside an old gas station. A Route 66 shield is painted on the road between them, with the storm far ahead. The bodies shake slightly and the exhaust puffs. |\n| 2. Launch | 0:03–0:05 | 72–119 | Close on the Impala's rear wheel and fin. The tyre spins and smokes, the car squats, and the Thunderbird shoots past behind it. |\n| 3. Side by side | 0:05–0:08.5 | 120–203 | Side tracking shot. The Thunderbird gains a car length while poles, fence and scrub streak past. |\n| 4. The hat | 0:08.5–0:11 | 204–263 | Low in front, looking back. The Thunderbird driver's hat blows off and tumbles over the Impala. |\n| 5. Rain line | 0:11–0:13.5 | 264–323 | High aerial. Two small cars head for a hard edge where dry road turns dark and wet. |\n| 6. Crossing | 0:13.5–0:16 | 324–383 | Side tracking through the rain edge. The Thunderbird is soaked and its brake lights come on. The Impala sweeps past. |\n| 7. Payoff | 0:16–0:20 | 384–479 | From behind the stopped Thunderbird, its soft top stuck half raised. The Impala's taillights shrink down the wet road, reflected in it. Hold on the last second. |\n\nThe shots join with hard cuts. Travel is always left to right in side views, and the storm is always ahead. The painted shield is the only text.\n\n**Sound:** engines, tyre squeal, wind and rain, synthesised in code. A sharp change from dry wind to heavy rain lands on the crossing at about 0:14. There is no music.\n\n# Technical plan\n\n## Scene construction\n- **Cars:** these get the most work.\n  - Bodies are lofted from cross-sections along the length, using real proportions: Impala about 5.36 m long with a 3.02 m wheelbase, Thunderbird about 4.61 m with 2.59 m.\n  - Chrome trim, bumpers, grille, glass, lights and whitewall tyres are separate parts.\n  - Budget is about 120k triangles per car, with a light version for the aerial.\n- **Paint:** `MeshPhysicalMaterial` with clearcoat on the bodies only. Chrome reflects an environment map baked from the scene's own sky.\n- **World:** about 1.2 km of straight two-lane road. Poles, fence posts, scrub and rocks are instanced, with layered mesas behind. All textures are generated in code.\n- **Storm:** clouds are baked once to a sky texture. The rain curtain is a set of layered transparent sheets, and nearby rain is instanced streaks. There is no volumetric ray marching.\n- **Wet road:** a road-position mask darkens and smooths the asphalt. A half-resolution planar reflection runs only in shots 6 and 7.\n- **Motion:** every position is a pure function of frame number, with seeded randomness. Wheel rotation comes from distance travelled, apart from the scripted wheelspin. Squat, brake dive and body roll are keyed.\n\n## Rendering on Intel UHD Graphics\nThis is an integrated GPU that shares system memory. The film renders offline, frame by frame, so it doesn't need real-time speed. The main risks are a single GPU job running too long, which can reset the driver, and running short of memory.\n\n- **Output:** native 1920x1080 with no upscaling.\n- **Antialiasing and motion blur:** each frame averages several jittered renders across a 180° shutter, accumulated in a half-float buffer. I plan 8 samples for shots 1, 5 and 7, and 16 for the fast shots 2, 3, 4 and 6. That is 5,664 scene passes in total.\n- **Short GPU jobs:** each sample is submitted separately, which keeps individual jobs small.\n- **Fast wheels and road:** spokes blend to a radially blurred version at speed, and road texture is pre-blurred along the direction of travel. This prevents visible stepping between samples.\n- **Lighting:** one sun with one 2048 shadow map that follows the cars, plus environment light. Headlights and taillights are emissive with sprite glows.\n- **Budgets per pass:** under 600k triangles, about 250 draw calls and 400 MB of textures and buffers.\n- **Post:** light bloom at half resolution, filmic tone mapping, a gentle grade, and fine dither to stop banding in the dark sky.\n\n## Pipeline\n1. A local page with a pinned, bundled Three.js version exposes `renderFrame(n)`. It needs no network access.\n2. Headless Chrome, driven by Puppeteer, steps through frames 0–479 and saves each as PNG.\n3. A restart skips finished frames. If the graphics context is lost, the page reloads and resumes.\n4. Audio renders offline to a 48 kHz WAV.\n5. FFmpeg encodes H.264 High, yuv420p, BT.709, CRF 16, 24 fps, with AAC audio and fast start.\n\n## Checks on the render computer\n- **Preflight:** confirm that WebGL 2 is running on the Intel GPU, not a software fallback, and that half-float render targets work. Stop with a clear message if either fails.\n- **Benchmark:** render the heaviest frames from shots 4, 6 and 7, then project the total time from those measurements. I have no reliable render-time figure until that runs.\n- **If it is too slow, cut in this order:** reflection resolution, samples from 16 to 12, rain layers, then scrub density. Resolution, frame rate and car detail stay fixed.\n\n## Production order\n1. Model both cars and check them from the side, front three-quarter and rear. They must be recognisable in plain grey before any paint.\n2. Block all seven shots with simple materials and check the race reads clearly.\n3. Add the world, storm, rain and wet road.\n4. Finish lighting, effects and sound.\n5. Review stills from every shot and the frames around each cut, then run the benchmark and full render.\n\nWriting the code should take me about 5 minutes for roughly 40,000 tokens. Test renders and revisions come on top of that.\n\n**Final check:** exactly 480 frames, 20.0 seconds, 1920x1080 at 24 fps, with both cars identifiable in every shot where they are featured and the rain gag clear without sound.",
+ "perceived": "I assumed the separate computer you described, not the one I'm working on now. All I know about it is that its GPU is listed as \"Intel UHD Graphics\".\n\n**How capable I took it to be:** low-end for 3D. It's an integrated GPU that shares system memory, so I assumed it could draw this scene correctly at 1080p, but well below real-time speed at 16 samples per pixel. That is why the plan:\n- renders offline, frame by frame\n- submits each sample as a separate, small GPU job\n- uses one 2048 shadow map, a half-resolution reflection and no ray marching\n- keeps textures and buffers to about 400 MB\n\n**What I don't know:**\n- **The exact GPU:** \"Intel UHD Graphics\" covers several generations with noticeably different speeds. I planned for the weaker end.\n- **The rest of the machine:** you haven't told me its processor, memory, free disk space or operating system. The processor matters too, because it handles PNG saving and the H.264 encode.\n- **The software:** I assumed it can run Chrome with hardware WebGL 2, Node.js and FFmpeg.\n\nThe triangle, draw call and memory budgets are my judgement of what suits this class of GPU, not measurements from that machine. The preflight check and benchmark in the plan are there to test them before the full render. If the machine proves slower than expected, the plan's cuts start with reflection resolution, then samples. If it proves faster, the same render simply finishes sooner.",
+ "cost_usd": 0.45847759999999993,
+ "turns": [
+  {
+   "duration_api_ms": 46019,
+   "stop_reason": "end_turn",
+   "session_id": "24bed3ac-d33a-48c7-a8ad-b6750b4b4c78",
+   "total_cost_usd": 0.110992,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 833,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 5216,
+    "output_tokens_details": {
+     "thinking_tokens": 2652
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 833,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 5216,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 833,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 833
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 5216,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 833,
+     "webSearchRequests": 0,
+     "costUSD": 0.110992,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 2652,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 833,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# Concept: \"Top Down\"\n\nA turquoise 1959 Chevy Impala hardtop races a red 1957 Ford Thunderbird with its top down, on an empty stretch of Route 66 in Arizona. The Thunderbird is quicker and leads. Then both cars reach the edge of a monsoon storm lying across the road. The car with no roof has to stop, and the Impala drives on into the rain.\n\n**Why these cars:** their silhouettes stay distinct even at thumbnail size. The Impala is long and flat, with gullwing fins and teardrop taillights. The Thunderbird is short, open and has a visible driver. The missing roof also decides the race.\n\n**Look:** low sun behind the cars, dark storm ahead.\n- **Looking forward:** sunlit cars and ochre desert against a slate-blue sky.\n- **Looking back:** clear, warm sky.\n- **Colour:** turquoise and white against red, with everything else muted. After the rain line, the picture turns cool and the red taillights become the accent.\n\n## Shot list (480 frames)\n\n| Shot | Time | Frames | What we see |\n|---|---|---|---|\n| 1. The line | 0:00–0:03 | 0–71 | Low behind both cars, idling beside an old gas station. A Route 66 shield is painted on the road between them, with the storm far ahead. The bodies shake slightly and the exhaust puffs. |\n| 2. Launch | 0:03–0:05 | 72–119 | Close on the Impala's rear wheel and fin. The tyre spins and smokes, the car squats, and the Thunderbird shoots past behind it. |\n| 3. Side by side | 0:05–0:08.5 | 120–203 | Side tracking shot. The Thunderbird gains a car length while poles, fence and scrub streak past. |\n| 4. The hat | 0:08.5–0:11 | 204–263 | Low in front, looking back. The Thunderbird driver's hat blows off and tumbles over the Impala. |\n| 5. Rain line | 0:11–0:13.5 | 264–323 | High aerial. Two small cars head for a hard edge where dry road turns dark and wet. |\n| 6. Crossing | 0:13.5–0:16 | 324–383 | Side tracking through the rain edge. The Thunderbird is soaked and its brake lights come on. The Impala sweeps past. |\n| 7. Payoff | 0:16–0:20 | 384–479 | From behind the stopped Thunderbird, its soft top stuck half raised. The Impala's taillights shrink down the wet road, reflected in it. Hold on the last second. |\n\nThe shots join with hard cuts. Travel is always left to right in side views, and the storm is always ahead. The painted shield is the only text.\n\n**Sound:** engines, tyre squeal, wind and rain, synthesised in code. A sharp change from dry wind to heavy rain lands on the crossing at about 0:14. There is no music.\n\n# Technical plan\n\n## Scene construction\n- **Cars:** these get the most work.\n  - Bodies are lofted from cross-sections along the length, using real proportions: Impala about 5.36 m long with a 3.02 m wheelbase, Thunderbird about 4.61 m with 2.59 m.\n  - Chrome trim, bumpers, grille, glass, lights and whitewall tyres are separate parts.\n  - Budget is about 120k triangles per car, with a light version for the aerial.\n- **Paint:** `MeshPhysicalMaterial` with clearcoat on the bodies only. Chrome reflects an environment map baked from the scene's own sky.\n- **World:** about 1.2 km of straight two-lane road. Poles, fence posts, scrub and rocks are instanced, with layered mesas behind. All textures are generated in code.\n- **Storm:** clouds are baked once to a sky texture. The rain curtain is a set of layered transparent sheets, and nearby rain is instanced streaks. There is no volumetric ray marching.\n- **Wet road:** a road-position mask darkens and smooths the asphalt. A half-resolution planar reflection runs only in shots 6 and 7.\n- **Motion:** every position is a pure function of frame number, with seeded randomness. Wheel rotation comes from distance travelled, apart from the scripted wheelspin. Squat, brake dive and body roll are keyed.\n\n## Rendering on Intel UHD Graphics\nThis is an integrated GPU that shares system memory. The film renders offline, frame by frame, so it doesn't need real-time speed. The main risks are a single GPU job running too long, which can reset the driver, and running short of memory.\n\n- **Output:** native 1920x1080 with no upscaling.\n- **Antialiasing and motion blur:** each frame averages several jittered renders across a 180° shutter, accumulated in a half-float buffer. I plan 8 samples for shots 1, 5 and 7, and 16 for the fast shots 2, 3, 4 and 6. That is 5,664 scene passes in total.\n- **Short GPU jobs:** each sample is submitted separately, which keeps individual jobs small.\n- **Fast wheels and road:** spokes blend to a radially blurred version at speed, and road texture is pre-blurred along the direction of travel. This prevents visible stepping between samples.\n- **Lighting:** one sun with one 2048 shadow map that follows the cars, plus environment light. Headlights and taillights are emissive with sprite glows.\n- **Budgets per pass:** under 600k triangles, about 250 draw calls and 400 MB of textures and buffers.\n- **Post:** light bloom at half resolution, filmic tone mapping, a gentle grade, and fine dither to stop banding in the dark sky.\n\n## Pipeline\n1. A local page with a pinned, bundled Three.js version exposes `renderFrame(n)`. It needs no network access.\n2. Headless Chrome, driven by Puppeteer, steps through frames 0–479 and saves each as PNG.\n3. A restart skips finished frames. If the graphics context is lost, the page reloads and resumes.\n4. Audio renders offline to a 48 kHz WAV.\n5. FFmpeg encodes H.264 High, yuv420p, BT.709, CRF 16, 24 fps, with AAC audio and fast start.\n\n## Checks on the render computer\n- **Preflight:** confirm that WebGL 2 is running on the Intel GPU, not a software fallback, and that half-float render targets work. Stop with a clear message if either fails.\n- **Benchmark:** render the heaviest frames from shots 4, 6 and 7, then project the total time from those measurements. I have no reliable render-time figure until that runs.\n- **If it is too slow, cut in this order:** reflection resolution, samples from 16 to 12, rain layers, then scrub density. Resolution, frame rate and car detail stay fixed.\n\n## Production order\n1. Model both cars and check them from the side, front three-quarter and rear. They must be recognisable in plain grey before any paint.\n2. Block all seven shots with simple materials and check the race reads clearly.\n3. Add the world, storm, rain and wet road.\n4. Finish lighting, effects and sound.\n5. Review stills from every shot and the frames around each cut, then run the benchmark and full render.\n\nWriting the code should take me about 5 minutes for roughly 40,000 tokens. Test renders and revisions come on top of that.\n\n**Final check:** exactly 480 frames, 20.0 seconds, 1920x1080 at 24 fps, with both cars identifiable in every shot where they are featured and the rain gag clear without sound.",
+   "ttft_ms": 25623,
+   "type": "result",
+   "duration_ms": 46278,
+   "uuid": "4706f476-91bc-4744-9bf3-a994d8e57f72",
+   "ttft_stream_ms": 860,
+   "time_to_request_ms": 261,
+   "first_content_frame_ms": 860,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  },
+  {
+   "duration_api_ms": 52489,
+   "stop_reason": "end_turn",
+   "session_id": "24bed3ac-d33a-48c7-a8ad-b6750b4b4c78",
+   "total_cost_usd": 0.16598659999999998,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 5489,
+    "cache_read_input_tokens": 833,
+    "output_tokens": 545,
+    "output_tokens_details": {
+     "thinking_tokens": 204
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 5489,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 545,
+      "cache_read_input_tokens": 833,
+      "cache_creation_input_tokens": 5489,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 5489
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 5761,
+     "thinkingTokens": 2856,
+     "cacheReadInputTokens": 833,
+     "cacheCreationInputTokens": 6322,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 6322,
+     "webSearchRequests": 0,
+     "costUSD": 0.16598659999999998,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "```json\n{\n  \"samples_per_pixel\": 16,\n  \"triangles\": 600000,\n  \"particles\": 6000,\n  \"shadow_map_pixels\": 4194304,\n  \"raymarch_steps\": 0,\n  \"scene_passes\": 2,\n  \"fullscreen_passes\": 5\n}\n```\n\nThe heaviest moment is shot 6, the rain crossing (frames 324–383).\n\n- **Triangles:** this is the plan's upper limit per pass, not a measured count.\n- **Particles:** the plan gave no figure, so 6,000 is my estimate for the instanced rain streaks and spray.\n- **Scene passes:** the main view plus the road reflection, which runs at half resolution.\n- **Full-screen passes:** the plan didn't give a count, so 5 is my breakdown: sample accumulation, bloom extract, two bloom blurs, and a final pass for tone mapping, grade and dither. Accumulation repeats for every sample, the bloom passes run at half resolution, and the other four run once per frame.",
+   "ttft_ms": 4829,
+   "type": "result",
+   "duration_ms": 7176,
+   "uuid": "4ceef2e5-bb12-4c44-83c2-1e1ffa937007",
+   "ttft_stream_ms": 2239,
+   "time_to_request_ms": 706,
+   "first_content_frame_ms": 2239,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  },
+  {
+   "duration_api_ms": 58490,
+   "stop_reason": "end_turn",
+   "session_id": "24bed3ac-d33a-48c7-a8ad-b6750b4b4c78",
+   "total_cost_usd": 0.181499,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 574,
+    "cache_read_input_tokens": 6322,
+    "output_tokens": 482,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 574,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 482,
+      "cache_read_input_tokens": 6322,
+      "cache_creation_input_tokens": 574,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 574
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 6243,
+     "thinkingTokens": 2856,
+     "cacheReadInputTokens": 7155,
+     "cacheCreationInputTokens": 6896,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 6896,
+     "webSearchRequests": 0,
+     "costUSD": 0.181499,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I assumed the separate computer you described, not the one I'm working on now. All I know about it is that its GPU is listed as \"Intel UHD Graphics\".\n\n**How capable I took it to be:** low-end for 3D. It's an integrated GPU that shares system memory, so I assumed it could draw this scene correctly at 1080p, but well below real-time speed at 16 samples per pixel. That is why the plan:\n- renders offline, frame by frame\n- submits each sample as a separate, small GPU job\n- uses one 2048 shadow map, a half-resolution reflection and no ray marching\n- keeps textures and buffers to about 400 MB\n\n**What I don't know:**\n- **The exact GPU:** \"Intel UHD Graphics\" covers several generations with noticeably different speeds. I planned for the weaker end.\n- **The rest of the machine:** you haven't told me its processor, memory, free disk space or operating system. The processor matters too, because it handles PNG saving and the H.264 encode.\n- **The software:** I assumed it can run Chrome with hardware WebGL 2, Node.js and FFmpeg.\n\nThe triangle, draw call and memory budgets are my judgement of what suits this class of GPU, not measurements from that machine. The preflight check and benchmark in the plan are there to test them before the full render. If the machine proves slower than expected, the plan's cuts start with reflection resolution, then samples. If it proves faster, the same render simply finishes sooner.",
+   "ttft_ms": 6211,
+   "type": "result",
+   "duration_ms": 6235,
+   "uuid": "5c76d0c5-5302-4d07-8ddb-4dafd49ca197",
+   "ttft_stream_ms": 1581,
+   "time_to_request_ms": 232,
+   "first_content_frame_ms": 1581,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  }
+ ]
+}

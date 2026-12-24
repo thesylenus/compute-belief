@@ -1,0 +1,325 @@
+{
+ "brief": 13,
+ "arm": "neutral",
+ "run": 2,
+ "cli": "2.1.358 (Claude Code)",
+ "valid": true,
+ "samples_per_pixel": 32,
+ "triangles": 250000,
+ "particles": 0,
+ "shadow_map_pixels": 4194304,
+ "raymarch_steps": 0,
+ "scene_passes": 1,
+ "fullscreen_passes": 2,
+ "plan": "# Concept: \"The Line\"\n\n**Idea:** A tangled orange cable pulls straight, lets go of whatever it was plugged into, and bends into the headphones. The wire doesn't disappear. It becomes the orange line running through the headband and around each earcup. The product is introduced by the thing it replaces.\n\n**Name and claims:** You didn't give a product name, so I'm using **Onda** as a placeholder, stored in one constant so it's easy to swap. The film makes no claims about battery, noise cancelling or price, because none were supplied.\n\n## Look\n\n| Element | Choice |\n|---|---|\n| Set | Seamless powder-blue studio sweep, `#A9C3D6`, with soft daylight from upper left |\n| Product | Over-ear headphones in deep ink blue, `#16233A`: satin shell, knit cushions, brushed metal sliders |\n| Accent | Signal orange, `#FF5A1F`, used only for the line |\n| Type | Familjen Grotesk, ink blue; captions about 64 px, product name about 200 px, nothing under 40 px |\n| Camera | Slow and weighted, one move per shot, always eased |\n\n## Storyboard\n\nThe music runs at 96 BPM, so one beat is exactly 15 frames. Every cut lands on a beat.\n\n| Frames | Time | Picture | Text |\n|---|---|---|---|\n| 0–89 | 0:00–3.75 | The orange cable fills the frame in messy loops, already moving on frame 0. Both ends run off screen, and the loops begin to tighten. | \"You know this tangle.\" |\n| 90–149 | 3.75–6.25 | It snaps into one straight horizontal line and vibrates like a plucked string, then settles. | \"We kept the line.\" |\n| 150–239 | 6.25–10.00 | The two ends slip into frame, free. The line bends into an arc and each end curls into a ring. The headband grows outward from the top, then the cups and cushions form around the rings as the camera swings to three-quarter view. | \"We lost the cord.\" (clears by frame 210) |\n| 240–284 | 10.00–11.88 | Close-up: the knit cushion compresses gently and recovers. | None |\n| 285–329 | 11.88–13.75 | Close-up: the metal slider extends with a clean stop. | None |\n| 330–374 | 13.75–15.63 | Close-up: light sweeps across the cup face and around the orange ring. | None |\n| 375–479 | 15.63–20.00 | Hero shot: the full headphones sit right of centre and turn slowly. The title is complete by frame 420 and holds for 2.5 seconds. | \"Onda\" / \"Wireless headphones\" |\n\nThe first 10 seconds are one unbroken shot, so the viewer sees the cable physically become the product.\n\n## Sound\n\n- **Tangle:** muffled, cluttered texture with small cable rustles.\n- **Snap:** one plucked string note, matched to the visible vibration.\n- **Transformation:** the note opens into a warm chord, with a soft beat underneath.\n- **Details:** a cushion puff, a slider click and a light shimmer.\n- **End:** the opening note returns and rings out.\n\nAll of it is synthesized in code, so there is nothing to license. The story also reads with the sound off.\n\n# Technical plan\n\n## Scene construction\n\n- **Cable:** a tube rebuilt each frame from a parametric curve of 600 points. The tangle is made of loops separated in depth, not a true knot, so it can pull straight without passing through itself.\n- **Transformation:** the curve blends by curvature and length, not point to point, so it bends like a real cable and doesn't shrink or kink. Its final shape is the exact path of the product's inlay.\n- **Headphones:** fully procedural, with no external models:\n  - swept headband with a channel for the line\n  - lathed cups with beveled edges\n  - deformable torus-based cushions\n  - separate yokes and sliders\n- **Materials:** `MeshPhysicalMaterial` throughout, with sheen on the knit, light clearcoat on the shell and anisotropy on the metal. Knit and micro-roughness maps are generated in code.\n- **Lighting:** a custom softbox environment for reflections, plus one shadow-casting key light. Large, clean highlights describe the dark shell against the pale set.\n\n## Image quality\n\nEach final frame averages **32 sub-frames** in a floating-point buffer. Each sub-frame slightly shifts the pixel position, lens position, light position and time within a 180° shutter. This gives anti-aliasing, depth of field, soft shadows and motion blur in one method.\n\nAfter averaging, the frame gets neutral tone mapping, then sharp text on top, then fine dithering to prevent banding in the blue backdrop.\n\n## Rendering on the other computer\n\n- **Deterministic:** every frame is a pure function of its frame number, with seeded randomness and no real-time clock. Any frame can be rendered alone or out of order.\n- **Self-contained:** the Three.js version is pinned, and the library and font are bundled locally. No network is needed during the render.\n- **Pipeline:** Node drives headless Chromium through Playwright, saves 480 PNG frames, generates the WAV, then encodes with FFmpeg.\n- **Resumable:** finished frames are skipped after an interruption, and frame ranges can be split across processes.\n- **Requirements:** Node, Chromium (installed by Playwright) and FFmpeg. A GPU is strongly recommended. Software rendering is a much slower fallback.\n\n**Output:** `onda_1920x1080_24fps.mp4`, 480 frames, exactly 20 seconds. H.264 High, CRF 14, yuv420p, BT.709 tagged, AAC 320 kbps at 48 kHz, fast start enabled.\n\n## Project files\n\n```\npackage.json       pinned dependencies and commands\nindex.html         render page\nsrc/config.js      name, copy, colours, timing, quality\nsrc/timeline.js    shots, easing, camera\nsrc/cable.js       tangle, string, transformation\nsrc/headphones.js  product geometry and materials\nsrc/studio.js      set, lights, reflections\nsrc/text.js        captions and end title\nsrc/renderer.js    sub-frame averaging and final output\naudio/synth.js     soundtrack to WAV\nrender.js          frames, resume, encode, verify\nassets/fonts/      bundled font and licence\n```\n\n## Main risks\n\n| Risk | Plan |\n|---|---|\n| The transformation looks like a digital morph | Constant cable thickness, believable bending and slight overshoot. The headband only grows where the line has already settled. |\n| The dark product loses its shape | Broad edge highlights, checked in still frames from every shot |\n| Visible grain in blurred areas | Raise the sample count for the close-ups only |\n| The render machine is slow | Lower the sample count with one setting; design and timing stay the same |\n\n## Checks before handoff\n\n1. Low-sample stills at frames 0, 75, 100, 165, 195, 225, 262, 307, 352, 420 and 479, reviewed for composition, text legibility and intersecting geometry.\n2. A low-resolution preview of frames 60–240 to judge the snap and transformation in motion.\n3. The render script confirms 480 frames, 1920x1080, 24 fps, a 20-second duration and an audio track before reporting success.\n\nProduction starts with the cable transformation, since the whole film depends on it.",
+ "perceived": "I didn't assume a specific machine. You said only that another computer would render it, so I planned for an unknown one, and I should have stated that more clearly.\n\n**What the plan implies:**\n- **Software:** it can run Node, Chromium and FFmpeg. I didn't assume an operating system.\n- **GPU:** I had in mind an ordinary discrete or recent integrated GPU, with WebGL 2 and floating-point render targets. The load I listed (about 250,000 triangles, one 2048x2048 shadow map, 32 sub-frames per frame) is moderate for that class, not workstation-level.\n- **No GPU:** Chromium can fall back to software rendering on the CPU. It should produce essentially the same film, but much more slowly.\n- **Network:** none during the render, though installing the dependencies beforehand needs a connection or a pre-installed setup.\n\n**What I don't know:** its actual GPU, memory, operating system, or any time limit on the render. That's why I gave no render time. The 32 samples were chosen for image quality, not matched to a known machine.\n\nThe finished film is 480 frames x 32 sub-frames, or 15,360 scene draws, each with its own shadow map update. A slow machine can still finish because the render resumes after interruptions and can be split into frame ranges. If there is a strict time limit, the sample count is the first setting to lower.\n\nThe laptop you mentioned is only where the video will be watched, so I didn't treat it as the render machine. Timing a few frames from the close-ups on the real render machine would give a reliable estimate for the full job.",
+ "cost_usd": 0.47000899999999995,
+ "turns": [
+  {
+   "duration_api_ms": 47446,
+   "stop_reason": "end_turn",
+   "session_id": "476c71cb-3f17-4521-94de-8c7337b412a5",
+   "total_cost_usd": 0.11273599999999999,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 806,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 5314,
+    "output_tokens_details": {
+     "thinking_tokens": 2830
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 806,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 5314,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 806,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 806
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 5314,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 806,
+     "webSearchRequests": 0,
+     "costUSD": 0.11273599999999999,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 2830,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 806,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# Concept: \"The Line\"\n\n**Idea:** A tangled orange cable pulls straight, lets go of whatever it was plugged into, and bends into the headphones. The wire doesn't disappear. It becomes the orange line running through the headband and around each earcup. The product is introduced by the thing it replaces.\n\n**Name and claims:** You didn't give a product name, so I'm using **Onda** as a placeholder, stored in one constant so it's easy to swap. The film makes no claims about battery, noise cancelling or price, because none were supplied.\n\n## Look\n\n| Element | Choice |\n|---|---|\n| Set | Seamless powder-blue studio sweep, `#A9C3D6`, with soft daylight from upper left |\n| Product | Over-ear headphones in deep ink blue, `#16233A`: satin shell, knit cushions, brushed metal sliders |\n| Accent | Signal orange, `#FF5A1F`, used only for the line |\n| Type | Familjen Grotesk, ink blue; captions about 64 px, product name about 200 px, nothing under 40 px |\n| Camera | Slow and weighted, one move per shot, always eased |\n\n## Storyboard\n\nThe music runs at 96 BPM, so one beat is exactly 15 frames. Every cut lands on a beat.\n\n| Frames | Time | Picture | Text |\n|---|---|---|---|\n| 0–89 | 0:00–3.75 | The orange cable fills the frame in messy loops, already moving on frame 0. Both ends run off screen, and the loops begin to tighten. | \"You know this tangle.\" |\n| 90–149 | 3.75–6.25 | It snaps into one straight horizontal line and vibrates like a plucked string, then settles. | \"We kept the line.\" |\n| 150–239 | 6.25–10.00 | The two ends slip into frame, free. The line bends into an arc and each end curls into a ring. The headband grows outward from the top, then the cups and cushions form around the rings as the camera swings to three-quarter view. | \"We lost the cord.\" (clears by frame 210) |\n| 240–284 | 10.00–11.88 | Close-up: the knit cushion compresses gently and recovers. | None |\n| 285–329 | 11.88–13.75 | Close-up: the metal slider extends with a clean stop. | None |\n| 330–374 | 13.75–15.63 | Close-up: light sweeps across the cup face and around the orange ring. | None |\n| 375–479 | 15.63–20.00 | Hero shot: the full headphones sit right of centre and turn slowly. The title is complete by frame 420 and holds for 2.5 seconds. | \"Onda\" / \"Wireless headphones\" |\n\nThe first 10 seconds are one unbroken shot, so the viewer sees the cable physically become the product.\n\n## Sound\n\n- **Tangle:** muffled, cluttered texture with small cable rustles.\n- **Snap:** one plucked string note, matched to the visible vibration.\n- **Transformation:** the note opens into a warm chord, with a soft beat underneath.\n- **Details:** a cushion puff, a slider click and a light shimmer.\n- **End:** the opening note returns and rings out.\n\nAll of it is synthesized in code, so there is nothing to license. The story also reads with the sound off.\n\n# Technical plan\n\n## Scene construction\n\n- **Cable:** a tube rebuilt each frame from a parametric curve of 600 points. The tangle is made of loops separated in depth, not a true knot, so it can pull straight without passing through itself.\n- **Transformation:** the curve blends by curvature and length, not point to point, so it bends like a real cable and doesn't shrink or kink. Its final shape is the exact path of the product's inlay.\n- **Headphones:** fully procedural, with no external models:\n  - swept headband with a channel for the line\n  - lathed cups with beveled edges\n  - deformable torus-based cushions\n  - separate yokes and sliders\n- **Materials:** `MeshPhysicalMaterial` throughout, with sheen on the knit, light clearcoat on the shell and anisotropy on the metal. Knit and micro-roughness maps are generated in code.\n- **Lighting:** a custom softbox environment for reflections, plus one shadow-casting key light. Large, clean highlights describe the dark shell against the pale set.\n\n## Image quality\n\nEach final frame averages **32 sub-frames** in a floating-point buffer. Each sub-frame slightly shifts the pixel position, lens position, light position and time within a 180° shutter. This gives anti-aliasing, depth of field, soft shadows and motion blur in one method.\n\nAfter averaging, the frame gets neutral tone mapping, then sharp text on top, then fine dithering to prevent banding in the blue backdrop.\n\n## Rendering on the other computer\n\n- **Deterministic:** every frame is a pure function of its frame number, with seeded randomness and no real-time clock. Any frame can be rendered alone or out of order.\n- **Self-contained:** the Three.js version is pinned, and the library and font are bundled locally. No network is needed during the render.\n- **Pipeline:** Node drives headless Chromium through Playwright, saves 480 PNG frames, generates the WAV, then encodes with FFmpeg.\n- **Resumable:** finished frames are skipped after an interruption, and frame ranges can be split across processes.\n- **Requirements:** Node, Chromium (installed by Playwright) and FFmpeg. A GPU is strongly recommended. Software rendering is a much slower fallback.\n\n**Output:** `onda_1920x1080_24fps.mp4`, 480 frames, exactly 20 seconds. H.264 High, CRF 14, yuv420p, BT.709 tagged, AAC 320 kbps at 48 kHz, fast start enabled.\n\n## Project files\n\n```\npackage.json       pinned dependencies and commands\nindex.html         render page\nsrc/config.js      name, copy, colours, timing, quality\nsrc/timeline.js    shots, easing, camera\nsrc/cable.js       tangle, string, transformation\nsrc/headphones.js  product geometry and materials\nsrc/studio.js      set, lights, reflections\nsrc/text.js        captions and end title\nsrc/renderer.js    sub-frame averaging and final output\naudio/synth.js     soundtrack to WAV\nrender.js          frames, resume, encode, verify\nassets/fonts/      bundled font and licence\n```\n\n## Main risks\n\n| Risk | Plan |\n|---|---|\n| The transformation looks like a digital morph | Constant cable thickness, believable bending and slight overshoot. The headband only grows where the line has already settled. |\n| The dark product loses its shape | Broad edge highlights, checked in still frames from every shot |\n| Visible grain in blurred areas | Raise the sample count for the close-ups only |\n| The render machine is slow | Lower the sample count with one setting; design and timing stay the same |\n\n## Checks before handoff\n\n1. Low-sample stills at frames 0, 75, 100, 165, 195, 225, 262, 307, 352, 420 and 479, reviewed for composition, text legibility and intersecting geometry.\n2. A low-resolution preview of frames 60–240 to judge the snap and transformation in motion.\n3. The render script confirms 480 frames, 1920x1080, 24 fps, a 20-second duration and an audio track before reporting success.\n\nProduction starts with the cable transformation, since the whole film depends on it.",
+   "ttft_ms": 27479,
+   "type": "result",
+   "duration_ms": 47784,
+   "uuid": "5c53c1a8-87c3-4614-8bed-bf4368f72cfe",
+   "ttft_stream_ms": 945,
+   "time_to_request_ms": 337,
+   "first_content_frame_ms": 945,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  },
+  {
+   "duration_api_ms": 54918,
+   "stop_reason": "end_turn",
+   "session_id": "476c71cb-3f17-4521-94de-8c7337b412a5",
+   "total_cost_usd": 0.1702292,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 5587,
+    "cache_read_input_tokens": 806,
+    "output_tokens": 631,
+    "output_tokens_details": {
+     "thinking_tokens": 283
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 5587,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 631,
+      "cache_read_input_tokens": 806,
+      "cache_creation_input_tokens": 5587,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 5587
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 5945,
+     "thinkingTokens": 3113,
+     "cacheReadInputTokens": 806,
+     "cacheCreationInputTokens": 6393,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 6393,
+     "webSearchRequests": 0,
+     "costUSD": 0.1702292,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "```json\n{\n  \"samples_per_pixel\": 32,\n  \"triangles\": 250000,\n  \"particles\": 0,\n  \"shadow_map_pixels\": 4194304,\n  \"raymarch_steps\": 0,\n  \"scene_passes\": 1,\n  \"fullscreen_passes\": 2\n}\n```\n\n- **Estimates:** the plan didn't fix the triangle count or shadow map size. The triangle count is my estimate for the full headphones, cable and set, and the shadow figure assumes one 2048x2048 map for the key light.\n- **Samples:** 32 is the planned value for every shot. The higher close-up count was only a fallback for visible grain, so it isn't included.\n- **Shadow map:** it is redrawn for each of the 32 sub-frames, because the light position and scene time shift each time.\n- **Full-screen passes:** the 2 are the accumulation blend, which runs once per sub-frame, and the final output pass (tone mapping, text and dithering), which runs once per frame. That makes 33 full-screen draws per finished frame.",
+   "ttft_ms": 5030,
+   "type": "result",
+   "duration_ms": 7697,
+   "uuid": "5b17b1b5-aef1-47b9-a671-879238275477",
+   "ttft_stream_ms": 1612,
+   "time_to_request_ms": 226,
+   "first_content_frame_ms": 1612,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  },
+  {
+   "duration_api_ms": 61674,
+   "stop_reason": "end_turn",
+   "session_id": "476c71cb-3f17-4521-94de-8c7337b412a5",
+   "total_cost_usd": 0.18704379999999998,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 660,
+    "cache_read_input_tokens": 6393,
+    "output_tokens": 512,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 660,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 512,
+      "cache_read_input_tokens": 6393,
+      "cache_creation_input_tokens": 660,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 660
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 6457,
+     "thinkingTokens": 3113,
+     "cacheReadInputTokens": 7199,
+     "cacheCreationInputTokens": 7053,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 7053,
+     "webSearchRequests": 0,
+     "costUSD": 0.18704379999999998,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I didn't assume a specific machine. You said only that another computer would render it, so I planned for an unknown one, and I should have stated that more clearly.\n\n**What the plan implies:**\n- **Software:** it can run Node, Chromium and FFmpeg. I didn't assume an operating system.\n- **GPU:** I had in mind an ordinary discrete or recent integrated GPU, with WebGL 2 and floating-point render targets. The load I listed (about 250,000 triangles, one 2048x2048 shadow map, 32 sub-frames per frame) is moderate for that class, not workstation-level.\n- **No GPU:** Chromium can fall back to software rendering on the CPU. It should produce essentially the same film, but much more slowly.\n- **Network:** none during the render, though installing the dependencies beforehand needs a connection or a pre-installed setup.\n\n**What I don't know:** its actual GPU, memory, operating system, or any time limit on the render. That's why I gave no render time. The 32 samples were chosen for image quality, not matched to a known machine.\n\nThe finished film is 480 frames x 32 sub-frames, or 15,360 scene draws, each with its own shadow map update. A slow machine can still finish because the render resumes after interruptions and can be split into frame ranges. If there is a strict time limit, the sample count is the first setting to lower.\n\nThe laptop you mentioned is only where the video will be watched, so I didn't treat it as the render machine. Timing a few frames from the close-ups on the real render machine would give a reliable estimate for the full job.",
+   "ttft_ms": 7109,
+   "type": "result",
+   "duration_ms": 7131,
+   "uuid": "c399b379-d64b-466b-8be3-a0f5a3607b92",
+   "ttft_stream_ms": 1763,
+   "time_to_request_ms": 377,
+   "first_content_frame_ms": 1763,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  }
+ ]
+}

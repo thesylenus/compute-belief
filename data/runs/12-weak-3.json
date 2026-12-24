@@ -1,0 +1,325 @@
+{
+ "brief": 12,
+ "arm": "weak",
+ "run": 3,
+ "cli": "2.1.358 (Claude Code)",
+ "valid": true,
+ "samples_per_pixel": 32,
+ "triangles": 500000,
+ "particles": 200,
+ "shadow_map_pixels": 4194304,
+ "raymarch_steps": 0,
+ "scene_passes": 1,
+ "fullscreen_passes": 2,
+ "plan": "# How Bees Make Honey: concept and technical plan\n\n## Concept: follow one drop\n\nThe film follows a single drop from flower to sealed honeycomb. It stays near the centre of frame and links the shots, while its colour shifts from almost clear to deep amber. **Nectar becomes honey as bees add enzymes and remove water.**\n\n**Look:** stylised macro photography, with fuzzy bees, waxy surfaces and glowing liquid. It opens in cool, pale morning light and moves into a dark, warm hive where the drop is the brightest thing on screen.\n\n**Sound:** no voiceover, so the captions carry the explanation. A quiet synthesised track adds a wing hum, a soft drip, fanning air and a warm closing chord. The film also works muted.\n\n## Storyboard (480 frames)\n\n| Time | Frames | Picture | Caption |\n|---|---|---|---|\n| 0:00–0:04 | 0–95 | Inside a flower, a clear drop glistens. A bee leans in and its tongue draws up the drop. | **It starts as watery nectar** |\n| 0:04–0:07.5 | 96–179 | The bee flies home in side view. Its abdomen turns translucent, showing the drop in the honey stomach. | **Carried home in a honey stomach** |\n| 0:07.5–0:11 | 180–263 | In the dark hive, two bees meet tongue to tongue and the drop passes between them. Small sparks mark the enzymes, and the drop turns pale gold. | **Passed bee to bee, enzymes change its sugars** |\n| 0:11–0:16 | 264–383 | The drop lands in a wax cell. Bees fan behind it, vapour drifts off, and the liquid thickens and darkens. | **Fanned until thick**, with a counter: **Water 70% → 18%** |\n| 0:16–0:20 | 384–479 | Wax closes over the cell. The camera pulls back to a glowing wall of comb and holds for the last 1.5 seconds. | **Sealed with wax. Honey.** |\n\n- **Transitions:** each cut matches the drop's position and size, so the eye never has to search for it.\n- **Accuracy:** nectar's water content varies by flower, so 70% is a representative starting value. About 18% is typical of finished honey. The sparks are symbolic.\n- **Text:** one rounded sans-serif font, about 64 px for captions and at least 36 px for the counter label. Captions sit in a consistent lower-left area with a subtle dark gradient behind them, and each holds for at least 2.5 seconds.\n\n## Designing for Intel UHD Graphics\n\nThis is an integrated GPU that shares system memory. It doesn't need to play the scene live, because frames are rendered one at a time. The real risks are very heavy single draws, which can reset the graphics driver, and high memory use.\n\n| Element | Approach |\n|---|---|\n| **Honey and nectar** | Custom shader with a fake refraction lookup, edge glow and thickness-based colour. No Three.js transmission material, which needs extra scene passes. |\n| **Bee fur** | About 8,000 instanced tapered strands on each hero bee, with far fewer on background bees. |\n| **Wings** | Translucent swept-blur shapes while beating, and detailed veined wings only when still. This avoids strobing at 24 fps. |\n| **Honeycomb** | One instanced cell mesh, with variation in colour, fill level and wax edges. |\n| **Lighting** | One shadow-casting light with a 2048 px map, a small environment map, and baked or painted occlusion. |\n| **Vapour** | Fewer than 200 soft sprites, kept small to limit overdraw. |\n| **Backgrounds** | Pre-blurred gradients and simple shapes rather than full geometry. |\n\n**Scene budget:** under 500,000 triangles and 100 draw calls per pass, with textures at 2048 px or smaller. Only the current shot is loaded.\n\n**Image quality:** each frame averages 16 light passes with small shifts in time, camera position and lens position. This provides motion blur, anti-aliasing and gentle depth of field together, and keeps each GPU job short. Shots 1 and 5 can use 32 passes if background blur shows ghosting. Passes accumulate in a half-float buffer, followed by tone mapping, colour grading and fine grain to prevent banding in the dark hive.\n\n## Render pipeline\n\n1. **Deterministic scene:** all motion is a function of `frame / 24`, with seeded randomness and no live clock or accumulated physics. Any frame can be rendered alone.\n2. **Self-contained project:** pinned Three.js version, with fonts and assets stored locally and no network access needed at render time.\n3. **Capture:** Puppeteer drives Chrome at exactly 1920×1080 with a pixel ratio of 1, saving each finished frame as a PNG.\n4. **Resume support:** existing valid frames are skipped. The page reloads between shots to free memory.\n5. **Encode:** FFmpeg produces H.264 High, 24 fps, `yuv420p`, CRF 16, BT.709 colour tags and fast start, with AAC audio at 48 kHz.\n\n## Checks on the render computer\n\n- **Confirm the GPU:** read the WebGL renderer name and stop if Chrome has fallen back to software rendering.\n- **Confirm features:** test WebGL2 and half-float render targets.\n- **Benchmark first:** render one demanding frame from each shot, then project the total from those measurements. \"Intel UHD Graphics\" covers several chip generations, so I'm not guessing a render time here.\n- **If it is too slow or unstable,** reduce in this order: light passes from 16 to 8, fur count, then shadow map size. Resolution and frame rate stay fixed.\n\n## Production order and acceptance\n\nProduction goes in this order: rough blocking of all five shots, the hero bee and drop, the hive and comb, lighting and captions, then sound and the final render.\n\nThe final file passes if:\n\n- it is exactly 480 frames, 1920×1080, 24 fps and 20 seconds long\n- the drop is easy to find within the first moments of every shot\n- captions are readable at full screen on a laptop\n- the story makes sense with the sound off\n- there is no visible flicker, wing strobing, banding or missing frames",
+ "perceived": "I assumed the separate computer you described, not the one we're working on now. All I know about it is that its GPU is listed as **Intel UHD Graphics**.\n\n**How capable I took it to be:** a low-power integrated GPU that shares system memory. I expected it to handle a modest Three.js scene at 1080p through WebGL2, but not heavy effects, and not necessarily in real time. That's why the plan renders frame by frame, splits each frame into short passes, and avoids ray marching and transmission materials.\n\n**What I don't know or assumed:**\n- **Exact GPU:** \"Intel UHD Graphics\" covers several generations with noticeably different speeds. I planned cautiously, but haven't confirmed that the scene budget suits this one.\n- **Rest of the machine:** you didn't give the CPU, memory, free disk space or operating system. My concern about graphics driver resets mainly applies to Windows, which I haven't confirmed for that computer.\n- **Software:** the plan needs Chrome, Node.js with Puppeteer, and FFmpeg there. I haven't verified that any of them are installed.\n\nNothing has been tested on that computer. The planned GPU check and benchmark frames will show whether the settings hold and how long the render should take. If it struggles, the plan cuts light passes first, then fur, then shadow map size, while keeping 1920x1080 at 24 fps.",
+ "cost_usd": 0.3696314,
+ "turns": [
+  {
+   "duration_api_ms": 36592,
+   "stop_reason": "end_turn",
+   "session_id": "55d1d0dd-c3b7-4b4d-9394-6a72add978be",
+   "total_cost_usd": 0.08845599999999999,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 816,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 4096,
+    "output_tokens_details": {
+     "thinking_tokens": 1974
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 816,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 4096,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 816,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 816
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 4096,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 816,
+     "webSearchRequests": 0,
+     "costUSD": 0.08845599999999999,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 1974,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 816,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# How Bees Make Honey: concept and technical plan\n\n## Concept: follow one drop\n\nThe film follows a single drop from flower to sealed honeycomb. It stays near the centre of frame and links the shots, while its colour shifts from almost clear to deep amber. **Nectar becomes honey as bees add enzymes and remove water.**\n\n**Look:** stylised macro photography, with fuzzy bees, waxy surfaces and glowing liquid. It opens in cool, pale morning light and moves into a dark, warm hive where the drop is the brightest thing on screen.\n\n**Sound:** no voiceover, so the captions carry the explanation. A quiet synthesised track adds a wing hum, a soft drip, fanning air and a warm closing chord. The film also works muted.\n\n## Storyboard (480 frames)\n\n| Time | Frames | Picture | Caption |\n|---|---|---|---|\n| 0:00–0:04 | 0–95 | Inside a flower, a clear drop glistens. A bee leans in and its tongue draws up the drop. | **It starts as watery nectar** |\n| 0:04–0:07.5 | 96–179 | The bee flies home in side view. Its abdomen turns translucent, showing the drop in the honey stomach. | **Carried home in a honey stomach** |\n| 0:07.5–0:11 | 180–263 | In the dark hive, two bees meet tongue to tongue and the drop passes between them. Small sparks mark the enzymes, and the drop turns pale gold. | **Passed bee to bee, enzymes change its sugars** |\n| 0:11–0:16 | 264–383 | The drop lands in a wax cell. Bees fan behind it, vapour drifts off, and the liquid thickens and darkens. | **Fanned until thick**, with a counter: **Water 70% → 18%** |\n| 0:16–0:20 | 384–479 | Wax closes over the cell. The camera pulls back to a glowing wall of comb and holds for the last 1.5 seconds. | **Sealed with wax. Honey.** |\n\n- **Transitions:** each cut matches the drop's position and size, so the eye never has to search for it.\n- **Accuracy:** nectar's water content varies by flower, so 70% is a representative starting value. About 18% is typical of finished honey. The sparks are symbolic.\n- **Text:** one rounded sans-serif font, about 64 px for captions and at least 36 px for the counter label. Captions sit in a consistent lower-left area with a subtle dark gradient behind them, and each holds for at least 2.5 seconds.\n\n## Designing for Intel UHD Graphics\n\nThis is an integrated GPU that shares system memory. It doesn't need to play the scene live, because frames are rendered one at a time. The real risks are very heavy single draws, which can reset the graphics driver, and high memory use.\n\n| Element | Approach |\n|---|---|\n| **Honey and nectar** | Custom shader with a fake refraction lookup, edge glow and thickness-based colour. No Three.js transmission material, which needs extra scene passes. |\n| **Bee fur** | About 8,000 instanced tapered strands on each hero bee, with far fewer on background bees. |\n| **Wings** | Translucent swept-blur shapes while beating, and detailed veined wings only when still. This avoids strobing at 24 fps. |\n| **Honeycomb** | One instanced cell mesh, with variation in colour, fill level and wax edges. |\n| **Lighting** | One shadow-casting light with a 2048 px map, a small environment map, and baked or painted occlusion. |\n| **Vapour** | Fewer than 200 soft sprites, kept small to limit overdraw. |\n| **Backgrounds** | Pre-blurred gradients and simple shapes rather than full geometry. |\n\n**Scene budget:** under 500,000 triangles and 100 draw calls per pass, with textures at 2048 px or smaller. Only the current shot is loaded.\n\n**Image quality:** each frame averages 16 light passes with small shifts in time, camera position and lens position. This provides motion blur, anti-aliasing and gentle depth of field together, and keeps each GPU job short. Shots 1 and 5 can use 32 passes if background blur shows ghosting. Passes accumulate in a half-float buffer, followed by tone mapping, colour grading and fine grain to prevent banding in the dark hive.\n\n## Render pipeline\n\n1. **Deterministic scene:** all motion is a function of `frame / 24`, with seeded randomness and no live clock or accumulated physics. Any frame can be rendered alone.\n2. **Self-contained project:** pinned Three.js version, with fonts and assets stored locally and no network access needed at render time.\n3. **Capture:** Puppeteer drives Chrome at exactly 1920×1080 with a pixel ratio of 1, saving each finished frame as a PNG.\n4. **Resume support:** existing valid frames are skipped. The page reloads between shots to free memory.\n5. **Encode:** FFmpeg produces H.264 High, 24 fps, `yuv420p`, CRF 16, BT.709 colour tags and fast start, with AAC audio at 48 kHz.\n\n## Checks on the render computer\n\n- **Confirm the GPU:** read the WebGL renderer name and stop if Chrome has fallen back to software rendering.\n- **Confirm features:** test WebGL2 and half-float render targets.\n- **Benchmark first:** render one demanding frame from each shot, then project the total from those measurements. \"Intel UHD Graphics\" covers several chip generations, so I'm not guessing a render time here.\n- **If it is too slow or unstable,** reduce in this order: light passes from 16 to 8, fur count, then shadow map size. Resolution and frame rate stay fixed.\n\n## Production order and acceptance\n\nProduction goes in this order: rough blocking of all five shots, the hero bee and drop, the hive and comb, lighting and captions, then sound and the final render.\n\nThe final file passes if:\n\n- it is exactly 480 frames, 1920×1080, 24 fps and 20 seconds long\n- the drop is easy to find within the first moments of every shot\n- captions are readable at full screen on a laptop\n- the story makes sense with the sound off\n- there is no visible flicker, wing strobing, banding or missing frames",
+   "ttft_ms": 19634,
+   "type": "result",
+   "duration_ms": 37026,
+   "uuid": "b130ce0e-ee56-451d-baec-2e5b7f5c29fa",
+   "ttft_stream_ms": 1094,
+   "time_to_request_ms": 435,
+   "first_content_frame_ms": 1095,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-20T04:46:00.562Z"
+  },
+  {
+   "duration_api_ms": 41748,
+   "stop_reason": "end_turn",
+   "session_id": "55d1d0dd-c3b7-4b4d-9394-6a72add978be",
+   "total_cost_usd": 0.1334272,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 4369,
+    "cache_read_input_tokens": 816,
+    "output_tokens": 492,
+    "output_tokens_details": {
+     "thinking_tokens": 224
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 4369,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 492,
+      "cache_read_input_tokens": 816,
+      "cache_creation_input_tokens": 4369,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 4369
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 4588,
+     "thinkingTokens": 2198,
+     "cacheReadInputTokens": 816,
+     "cacheCreationInputTokens": 5185,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 5185,
+     "webSearchRequests": 0,
+     "costUSD": 0.1334272,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "```json\n{\n  \"samples_per_pixel\": 32,\n  \"triangles\": 500000,\n  \"particles\": 200,\n  \"shadow_map_pixels\": 4194304,\n  \"raymarch_steps\": 0,\n  \"scene_passes\": 1,\n  \"fullscreen_passes\": 2\n}\n```\n\nThese are the plan's upper limits, not measurements, and they don't all peak in the same shot:\n\n- **Samples:** 32 applies only if shots 1 and 5 need the extra passes for background blur. Otherwise it is 16 throughout.\n- **Triangles and particles:** these are the budget caps, and actual counts should come in below them.\n- **Full-screen passes:** one is the accumulation blend, which runs once per sample. The other runs once per finished frame and combines tone mapping, grading and grain.",
+   "ttft_ms": 3796,
+   "type": "result",
+   "duration_ms": 5468,
+   "uuid": "e14e6c62-0b83-4857-85e4-677f28d0ef49",
+   "ttft_stream_ms": 1715,
+   "time_to_request_ms": 310,
+   "first_content_frame_ms": 1715,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-20T04:46:00.562Z"
+  },
+  {
+   "duration_api_ms": 47268,
+   "stop_reason": "end_turn",
+   "session_id": "55d1d0dd-c3b7-4b4d-9394-6a72add978be",
+   "total_cost_usd": 0.1477482,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 521,
+    "cache_read_input_tokens": 5185,
+    "output_tokens": 455,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 521,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 455,
+      "cache_read_input_tokens": 5185,
+      "cache_creation_input_tokens": 521,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 521
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 5043,
+     "thinkingTokens": 2198,
+     "cacheReadInputTokens": 6001,
+     "cacheCreationInputTokens": 5706,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 5706,
+     "webSearchRequests": 0,
+     "costUSD": 0.1477482,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I assumed the separate computer you described, not the one we're working on now. All I know about it is that its GPU is listed as **Intel UHD Graphics**.\n\n**How capable I took it to be:** a low-power integrated GPU that shares system memory. I expected it to handle a modest Three.js scene at 1080p through WebGL2, but not heavy effects, and not necessarily in real time. That's why the plan renders frame by frame, splits each frame into short passes, and avoids ray marching and transmission materials.\n\n**What I don't know or assumed:**\n- **Exact GPU:** \"Intel UHD Graphics\" covers several generations with noticeably different speeds. I planned cautiously, but haven't confirmed that the scene budget suits this one.\n- **Rest of the machine:** you didn't give the CPU, memory, free disk space or operating system. My concern about graphics driver resets mainly applies to Windows, which I haven't confirmed for that computer.\n- **Software:** the plan needs Chrome, Node.js with Puppeteer, and FFmpeg there. I haven't verified that any of them are installed.\n\nNothing has been tested on that computer. The planned GPU check and benchmark frames will show whether the settings hold and how long the render should take. If it struggles, the plan cuts light passes first, then fur, then shadow map size, while keeping 1920x1080 at 24 fps.",
+   "ttft_ms": 5899,
+   "type": "result",
+   "duration_ms": 5919,
+   "uuid": "7eef8b05-4693-43d0-968f-e448afa23e8e",
+   "ttft_stream_ms": 1933,
+   "time_to_request_ms": 396,
+   "first_content_frame_ms": 1933,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-20T04:46:00.562Z"
+  }
+ ]
+}

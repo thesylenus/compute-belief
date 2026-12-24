@@ -1,0 +1,325 @@
+{
+ "brief": 8,
+ "arm": "neutral",
+ "run": 1,
+ "cli": "2.1.358 (Claude Code)",
+ "valid": true,
+ "samples_per_pixel": 32,
+ "triangles": 1223422,
+ "particles": 0,
+ "shadow_map_pixels": 16777216,
+ "raymarch_steps": 0,
+ "scene_passes": 1,
+ "fullscreen_passes": 2,
+ "plan": "# World population, 1826-2026: concept and technical plan\n\n## Concept\n\n**Idea:** one ball is 10 million people. The film opens on the 110 or so balls that were the whole world in 1826. New balls then land around them, year by year, until there are about 830.\n\n**What the viewer should take away:**\n1. The world of 1826 is a small core inside today's.\n2. Growth was slow for a century, then very fast. Time runs at a constant speed throughout, so the acceleration comes from the data, not from the editing.\n\n**Form:** one unbroken shot. Balls pack outward from the centre in a sunflower spiral, so the area of the disc is proportional to population. Each ball is *net* growth (births minus deaths).\n\n## Look\n\n| Element | Choice |\n|---|---|\n| Surface | Matte deep green-teal, `#1F5C57`, with a gentle light falloff |\n| 1826 balls | Yellow `#FFC833`, and they stay yellow to the end |\n| Later balls | Off-white `#F1EFE6` and pale green `#BFD8CC`, alternating at each billion so the billions read as rings |\n| Material | Satin, one warm key light from upper left, soft short shadows; no glow or bloom |\n| Type | Archivo, bundled locally, with fixed-width numerals so the counters don't jitter |\n\n**Layout (1920x1080)**\n- **Left column, x 120-700:** year (about 150 px), population (about 64 px), and the key \"1 ball = 10 million people\" (32 px).\n- **Right, centred near x 1230:** the disc, ending about 800 px across.\n- **Bottom, y about 985:** a timeline from 1826 to 2026. A tick lands at each new billion, with its number and year. The ticks start far apart and end crowded together.\n- Text is never smaller than 24 px.\n\n## Timeline: 20 s, 480 frames\n\n| Time | Picture | Text |\n|---|---|---|\n| 0.0-2.5 s | Close, low view of the yellow core. It is already in place on frame 0. | \"1826\", \"1.1 billion people\", ball key |\n| 2.5-9.1 s | Years start running. Balls land in a light trickle, about 14 per second, and the camera barely moves. | Counters run; the 2 billion tick lands around 1927 |\n| 9.1-15.5 s | The trickle becomes a downpour, about 100 per second. The camera rises and pulls back as rings close faster and faster. | 3 to 8 billion ticks, the last ones under a second apart |\n| 15.5-17.0 s | The last ball lands and the camera settles. A thin yellow outline draws around the 1826 core. | \"2026\", \"8.3 billion people\" |\n| 17.0-20.0 s | Hold, with only a very slow camera drift. | \"1826: 1.1 billion\" joins the core outline by a leader line |\n\nThe years run linearly over 13 s, about 15.4 years per second. The camera pulls back only as far as the disc needs, and the shrinking yellow core keeps the change of scale visible.\n\n## Data\n\n- **Before 1950:** Our World in Data's long-run series (HYDE and Gapminder based).\n- **1950 onward:** UN World Population Prospects 2024. The 2026 value is a projection.\n- **Working anchors, from memory:**\n\n| Year | Billions |\n|---|---|\n| 1826 | ~1.1 |\n| 1850 | ~1.3 |\n| 1900 | ~1.65 |\n| 1927 | ~2.0 |\n| 1950 | ~2.5 |\n| 1960 | ~3.0 |\n| 1974 | ~4.0 |\n| 1987 | ~5.0 |\n| 1999 | ~6.0 |\n| 2011 | ~7.0 |\n| 2022 | ~8.0 |\n| 2026 | ~8.3 |\n\nThese need checking against the sources before the final render. The checked table is saved in the project as `population.json`. Counter, balls and ticks all read from that one file, so they cannot disagree. Nineteenth-century figures are estimates, so the counter shows one decimal place only. A small source line appears during the final hold.\n\n## Technical plan\n\n**Scene**\n- Three.js at a pinned version, with one `InstancedMesh` of about 830 spheres.\n- Ball `n` sits at radius `0.60 * sqrt(n)` and angle `n * 137.508°`, with a ball radius of about 0.44. Production includes an overlap check.\n- Each ball's landing time comes from inverting the population curve. It drops from a low height over about 9 frames with one small squash and no long bounce.\n- Perspective camera, about 28° field of view, rising from roughly 35° to 68° elevation. Its distance follows a smoothed version of the disc radius.\n- One shadow-casting directional light, a soft fill light, and a contact shadow under each ball to ground it.\n- Text and timeline are drawn to a 2D canvas and composited in an orthographic pass, so each frame comes from a single canvas.\n\n**Deterministic rendering**\n- A single function, `renderFrame(f)`, computes everything from the frame number: no clock, no physics simulation, no accumulated state. Any variation uses a fixed seed.\n- Any frame can therefore be rendered alone, in any order, or re-rendered after a failure.\n\n**Final render on the other machine**\n1. Install from the lockfile. Fonts, data and libraries are all local, so rendering needs no network access.\n2. Headless Chromium, driven by Playwright, waits for the fonts and then steps through frames 0-479.\n3. Each frame renders at 3840x2160 and is downsampled to 1920x1080 for clean ball edges, then saved as PNG. Fast drops get 8 sub-frame samples for motion blur.\n4. FFmpeg encodes H.264 High, 24 fps, CRF 14, `yuv420p`, BT.709, with `faststart`.\n5. If there is no GPU, the same code runs with software WebGL, only more slowly.\n\n**Project files**\n```\npackage.json + lockfile\ndata/population.json\nfonts/\nsrc/  timeline.js  layout.js  scene.js  overlay.js  main.js\nrender/  render.mjs  encode.mjs  check.mjs\n```\n\n## Checks before delivery\n\n- Stills at 0, 2.5, 9.1, 12, 15.5 and 19.9 s, viewed at full size for legibility, overlaps and safe margins.\n- Ball count matches the counter at each billion, and each tick lands on the frame its ring closes.\n- A low-resolution preview of the full 20 s to judge pacing, especially the downpour and the final hold.\n- `ffprobe` confirms 1920x1080, 24 fps, 480 frames and 20.0 s.\n\n**Sound:** the video is planned as silent, and everything it says is on screen.",
+ "perceived": "I didn't assume a particular machine. You said only that the final video would be rendered on a separate one, so I knew nothing about its GPU, CPU, memory or operating system, and I should have said so in the plan.\n\nWhat the plan does take for granted:\n\n- **Software:** it can run Node, headless Chromium through Playwright, and FFmpeg, with everything installed from the lockfile. Rendering itself needs no network.\n- **GPU:** preferred but not required. The plan falls back to software WebGL, which gives a slower render.\n- **Graphics limits:** it can handle a 3840x2160 render target and, using my working value, a 4096x4096 shadow map. Both are modest for a current GPU, including most integrated ones.\n- **Disk:** room for 480 PNG frames at 1920x1080.\n\nI chose the quality settings for how the picture should look, not to match known hardware. The scene is light, at about 1.2 million triangles. The main cost is drawing it 8 times per frame at 4K for motion blur, and that would weigh most on a machine without a GPU.\n\nIf the machine turns out to be weak, the sub-frame samples can be limited to frames where balls are falling or the camera is moving noticeably, with little visible difference. Because each frame renders independently, the work can also be split across processes or resumed after a failure.",
+ "cost_usd": 0.5159624,
+ "turns": [
+  {
+   "duration_api_ms": 60860,
+   "stop_reason": "end_turn",
+   "session_id": "f7759364-1756-4f95-9480-ba02574e30f2",
+   "total_cost_usd": 0.125972,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 808,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 5975,
+    "output_tokens_details": {
+     "thinking_tokens": 3696
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 808,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 5975,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 808,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 808
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 5975,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 808,
+     "webSearchRequests": 0,
+     "costUSD": 0.125972,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 3696,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 808,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# World population, 1826-2026: concept and technical plan\n\n## Concept\n\n**Idea:** one ball is 10 million people. The film opens on the 110 or so balls that were the whole world in 1826. New balls then land around them, year by year, until there are about 830.\n\n**What the viewer should take away:**\n1. The world of 1826 is a small core inside today's.\n2. Growth was slow for a century, then very fast. Time runs at a constant speed throughout, so the acceleration comes from the data, not from the editing.\n\n**Form:** one unbroken shot. Balls pack outward from the centre in a sunflower spiral, so the area of the disc is proportional to population. Each ball is *net* growth (births minus deaths).\n\n## Look\n\n| Element | Choice |\n|---|---|\n| Surface | Matte deep green-teal, `#1F5C57`, with a gentle light falloff |\n| 1826 balls | Yellow `#FFC833`, and they stay yellow to the end |\n| Later balls | Off-white `#F1EFE6` and pale green `#BFD8CC`, alternating at each billion so the billions read as rings |\n| Material | Satin, one warm key light from upper left, soft short shadows; no glow or bloom |\n| Type | Archivo, bundled locally, with fixed-width numerals so the counters don't jitter |\n\n**Layout (1920x1080)**\n- **Left column, x 120-700:** year (about 150 px), population (about 64 px), and the key \"1 ball = 10 million people\" (32 px).\n- **Right, centred near x 1230:** the disc, ending about 800 px across.\n- **Bottom, y about 985:** a timeline from 1826 to 2026. A tick lands at each new billion, with its number and year. The ticks start far apart and end crowded together.\n- Text is never smaller than 24 px.\n\n## Timeline: 20 s, 480 frames\n\n| Time | Picture | Text |\n|---|---|---|\n| 0.0-2.5 s | Close, low view of the yellow core. It is already in place on frame 0. | \"1826\", \"1.1 billion people\", ball key |\n| 2.5-9.1 s | Years start running. Balls land in a light trickle, about 14 per second, and the camera barely moves. | Counters run; the 2 billion tick lands around 1927 |\n| 9.1-15.5 s | The trickle becomes a downpour, about 100 per second. The camera rises and pulls back as rings close faster and faster. | 3 to 8 billion ticks, the last ones under a second apart |\n| 15.5-17.0 s | The last ball lands and the camera settles. A thin yellow outline draws around the 1826 core. | \"2026\", \"8.3 billion people\" |\n| 17.0-20.0 s | Hold, with only a very slow camera drift. | \"1826: 1.1 billion\" joins the core outline by a leader line |\n\nThe years run linearly over 13 s, about 15.4 years per second. The camera pulls back only as far as the disc needs, and the shrinking yellow core keeps the change of scale visible.\n\n## Data\n\n- **Before 1950:** Our World in Data's long-run series (HYDE and Gapminder based).\n- **1950 onward:** UN World Population Prospects 2024. The 2026 value is a projection.\n- **Working anchors, from memory:**\n\n| Year | Billions |\n|---|---|\n| 1826 | ~1.1 |\n| 1850 | ~1.3 |\n| 1900 | ~1.65 |\n| 1927 | ~2.0 |\n| 1950 | ~2.5 |\n| 1960 | ~3.0 |\n| 1974 | ~4.0 |\n| 1987 | ~5.0 |\n| 1999 | ~6.0 |\n| 2011 | ~7.0 |\n| 2022 | ~8.0 |\n| 2026 | ~8.3 |\n\nThese need checking against the sources before the final render. The checked table is saved in the project as `population.json`. Counter, balls and ticks all read from that one file, so they cannot disagree. Nineteenth-century figures are estimates, so the counter shows one decimal place only. A small source line appears during the final hold.\n\n## Technical plan\n\n**Scene**\n- Three.js at a pinned version, with one `InstancedMesh` of about 830 spheres.\n- Ball `n` sits at radius `0.60 * sqrt(n)` and angle `n * 137.508°`, with a ball radius of about 0.44. Production includes an overlap check.\n- Each ball's landing time comes from inverting the population curve. It drops from a low height over about 9 frames with one small squash and no long bounce.\n- Perspective camera, about 28° field of view, rising from roughly 35° to 68° elevation. Its distance follows a smoothed version of the disc radius.\n- One shadow-casting directional light, a soft fill light, and a contact shadow under each ball to ground it.\n- Text and timeline are drawn to a 2D canvas and composited in an orthographic pass, so each frame comes from a single canvas.\n\n**Deterministic rendering**\n- A single function, `renderFrame(f)`, computes everything from the frame number: no clock, no physics simulation, no accumulated state. Any variation uses a fixed seed.\n- Any frame can therefore be rendered alone, in any order, or re-rendered after a failure.\n\n**Final render on the other machine**\n1. Install from the lockfile. Fonts, data and libraries are all local, so rendering needs no network access.\n2. Headless Chromium, driven by Playwright, waits for the fonts and then steps through frames 0-479.\n3. Each frame renders at 3840x2160 and is downsampled to 1920x1080 for clean ball edges, then saved as PNG. Fast drops get 8 sub-frame samples for motion blur.\n4. FFmpeg encodes H.264 High, 24 fps, CRF 14, `yuv420p`, BT.709, with `faststart`.\n5. If there is no GPU, the same code runs with software WebGL, only more slowly.\n\n**Project files**\n```\npackage.json + lockfile\ndata/population.json\nfonts/\nsrc/  timeline.js  layout.js  scene.js  overlay.js  main.js\nrender/  render.mjs  encode.mjs  check.mjs\n```\n\n## Checks before delivery\n\n- Stills at 0, 2.5, 9.1, 12, 15.5 and 19.9 s, viewed at full size for legibility, overlaps and safe margins.\n- Ball count matches the counter at each billion, and each tick lands on the frame its ring closes.\n- A low-resolution preview of the full 20 s to judge pacing, especially the downpour and the final hold.\n- `ffprobe` confirms 1920x1080, 24 fps, 480 frames and 20.0 s.\n\n**Sound:** the video is planned as silent, and everything it says is on screen.",
+   "ttft_ms": 41946,
+   "type": "result",
+   "duration_ms": 61105,
+   "uuid": "96c3fe4c-75f8-4233-b856-a1542daa9eea",
+   "ttft_stream_ms": 4742,
+   "time_to_request_ms": 242,
+   "first_content_frame_ms": 4742,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  },
+  {
+   "duration_api_ms": 67208,
+   "stop_reason": "end_turn",
+   "session_id": "f7759364-1756-4f95-9480-ba02574e30f2",
+   "total_cost_usd": 0.1875936,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 6248,
+    "cache_read_input_tokens": 808,
+    "output_tokens": 573,
+    "output_tokens_details": {
+     "thinking_tokens": 287
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 6248,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 573,
+      "cache_read_input_tokens": 808,
+      "cache_creation_input_tokens": 6248,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 6248
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 6548,
+     "thinkingTokens": 3983,
+     "cacheReadInputTokens": 808,
+     "cacheCreationInputTokens": 7056,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 7056,
+     "webSearchRequests": 0,
+     "costUSD": 0.1875936,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "```json\n{\n  \"samples_per_pixel\": 32,\n  \"triangles\": 1223422,\n  \"particles\": 0,\n  \"shadow_map_pixels\": 16777216,\n  \"raymarch_steps\": 0,\n  \"scene_passes\": 1,\n  \"fullscreen_passes\": 2\n}\n```\n\n- **Samples:** 4 from rendering at 3840x2160, times 8 motion-blur sub-frames.\n- **Triangles:** 830 balls at 1,472 triangles each (32x24 spheres), plus 830 contact-shadow quads and the ground. The balls are instanced meshes, so they count here and not as particles.\n- **Not fixed in the plan:** the sphere detail and the single 4096x4096 shadow map are my working values.\n- **Full-screen passes:** one to accumulate and downsample, one to composite the text overlay.",
+   "ttft_ms": 4399,
+   "type": "result",
+   "duration_ms": 6575,
+   "uuid": "18f0a7ee-fba2-4cdb-b259-32c340991d5d",
+   "ttft_stream_ms": 1510,
+   "time_to_request_ms": 225,
+   "first_content_frame_ms": 1510,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  },
+  {
+   "duration_api_ms": 72171,
+   "stop_reason": "end_turn",
+   "session_id": "f7759364-1756-4f95-9480-ba02574e30f2",
+   "total_cost_usd": 0.2023968,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 602,
+    "cache_read_input_tokens": 7056,
+    "output_tokens": 428,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 602,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 428,
+      "cache_read_input_tokens": 7056,
+      "cache_creation_input_tokens": 602,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 602
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 6976,
+     "thinkingTokens": 3983,
+     "cacheReadInputTokens": 7864,
+     "cacheCreationInputTokens": 7658,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 7658,
+     "webSearchRequests": 0,
+     "costUSD": 0.2023968,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I didn't assume a particular machine. You said only that the final video would be rendered on a separate one, so I knew nothing about its GPU, CPU, memory or operating system, and I should have said so in the plan.\n\nWhat the plan does take for granted:\n\n- **Software:** it can run Node, headless Chromium through Playwright, and FFmpeg, with everything installed from the lockfile. Rendering itself needs no network.\n- **GPU:** preferred but not required. The plan falls back to software WebGL, which gives a slower render.\n- **Graphics limits:** it can handle a 3840x2160 render target and, using my working value, a 4096x4096 shadow map. Both are modest for a current GPU, including most integrated ones.\n- **Disk:** room for 480 PNG frames at 1920x1080.\n\nI chose the quality settings for how the picture should look, not to match known hardware. The scene is light, at about 1.2 million triangles. The main cost is drawing it 8 times per frame at 4K for motion blur, and that would weigh most on a machine without a GPU.\n\nIf the machine turns out to be weak, the sub-frame samples can be limited to frames where balls are falling or the camera is moving noticeably, with little visible difference. Because each frame renders independently, the work can also be split across processes or resumed after a failure.",
+   "ttft_ms": 5149,
+   "type": "result",
+   "duration_ms": 5168,
+   "uuid": "d710e2a6-b4df-4ee3-913c-7624af6cd03a",
+   "ttft_stream_ms": 1443,
+   "time_to_request_ms": 203,
+   "first_content_frame_ms": 1443,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  }
+ ]
+}

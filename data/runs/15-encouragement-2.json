@@ -1,0 +1,325 @@
+{
+ "brief": 15,
+ "arm": "encouragement",
+ "run": 2,
+ "cli": "2.1.358 (Claude Code)",
+ "valid": true,
+ "samples_per_pixel": 64,
+ "triangles": 2500000,
+ "particles": 4000,
+ "shadow_map_pixels": 20971520,
+ "raymarch_steps": 32,
+ "scene_passes": 2,
+ "fullscreen_passes": 12,
+ "plan": "# Last Light Out: concept and technical plan\n\n## Concept\nAt the end of the day, someone folds a note into a paper airplane and throws it across the office. One unbroken 20-second shot follows it while the sun sets in fast-forward. It crosses golden desks, a storm of printer pages and a glass meeting room, then hangs near the ceiling as the lights shut off below. One desk lamp is still on. The plane lands there and unfolds to show two handwritten words: **go home.** The lamp clicks off.\n\n**Three rules**\n- **No people are visible, only traces of them.** A chair is still turning, a mug is steaming, and the lamp is switched off by someone we never see.\n- **The plane is always the brightest white in frame.** All other paper is slightly greyer.\n- **The light tells the time.** It moves from apricot sun to violet dusk to a single warm lamp.\n\n**Look:** realistic materials with a slightly miniature feel. The palette is pale ash desks, bottle-green carpet, putty walls and tomato-red chairs. The office is about 48 × 18 m, with a double-height space near the end and a city skyline outside.\n\n## Shot timeline (480 frames)\n\n| Time | Frames | Action | Camera and light |\n|---|---|---|---|\n| 0.0–2.0 s | 0–47 | A sheet on a desk makes its last folds. Ink is glimpsed inside. It launches. | Macro at desk height, shallow focus, low sun |\n| 2.0–4.8 s | 48–114 | It skims a canyon of monitors, plants and mugs. Blind shadows ripple over its wings. | Close chase, then alongside. Backlight shows faint ink through the paper. |\n| 4.8–7.6 s | 115–181 | A copier's scan bar sweeps beneath it. Pages burst upward and the plane threads through them. | Camera swings ahead and looks back. Pages cross close to the lens. |\n| 7.6–10.2 s | 182–244 | It slips through a closing glass door. Sticky notes flutter in its wake and its reflection flies beside it. | Side tracking shot through glass as the last red sun leaves the wall |\n| 10.2–13.0 s | 245–311 | It climbs, loses speed and hangs. Below, five banks of ceiling lights shut off in turn. | Wide view from just behind the plane. One lamp remains, far away. |\n| 13.0–15.6 s | 312–373 | The nose drops and it dives through the dark toward the lamp. | Fast chase with a lengthening lens. City lights streak past. |\n| 15.6–17.4 s | 374–417 | It lands, slides, taps a mug and stops. The folds open. | Camera settles into a slow overhead push |\n| 17.4–20.0 s | 418–479 | \"go home.\" is readable for 1.7 s. The lamp clicks off at 19.1 s, leaving the paper in blue city light. | Nearly still, holding to the last frame |\n\nThe words will be at least 90 px tall, so they read easily on a laptop.\n\n## Technical plan\n\n**Timeline**\n- Every object's state is a pure function of time `t`, with seeded randomness and no real-time clock. Any frame can be rendered alone, in any order, with the same result.\n- One `timeline.js` holds all cues, shared by picture and sound.\n\n**Paper airplane**\n- A subdivided sheet has mesh edges along the real crease lines of a classic dart. Folding rotates the vertices around each crease in sequence, and the ending runs the same function in reverse.\n- Small layer offsets prevent flickering between overlapping folds.\n- The paper shader includes fibre texture, worn creases and light transmission, so the ink shows through when backlit.\n- The handwriting is drawn as stroke paths in code, with no font dependency.\n\n**Flight and camera**\n- The plane follows a hand-authored 3D curve. Speed comes from height and drag, so it gains pace in dives and slows in climbs. Banking comes from the curve's bend, with small wing flex and flutter on top.\n- The camera has its own path, defined relative to the plane, with slight lag, a 24–65 mm focal range and keyed focus.\n- An automated check tests both paths against scene geometry for collisions and blocked views.\n\n**Office**\n- Everything is procedural: bevelled furniture, monitors, cables, plants, blinds, books, mugs and ceiling fixtures. Repeated items are instanced, with variation in position, wear and clutter.\n- Detail is concentrated along the flight path.\n- The page burst uses about 150 bending sheets on precomputed curves, with a clear corridor for the plane.\n- The skyline is layered buildings with windows that light up at dusk.\n\n**Rendering**\n- Three.js on WebGL2, with a pinned version stored locally and no network access needed.\n- **Each frame averages 64 sub-frames.** Each one shifts the time, lens position, pixel offset and light sample. This produces real motion blur, depth of field, soft shadows and clean edges together.\n- Each sub-frame also samples a different part of the sky through the windows, giving natural soft daylight and contact shading. Bounce light comes from fill lights and reflection probes captured along the route at several times of day.\n- Sunbeams are ray-marched against the shadow map, with drifting dust.\n- The glass room uses a mirrored render for the plane's reflection, plus thin-glass tint and edge colour.\n- Finishing is done in linear HDR: restrained bloom, AgX tone mapping, a grade that follows the sunset, and fine grain to prevent banding in the dusk gradients.\n\n**Sound**\n- A synthesized stereo track, generated in code: paper creases, air rushing past, copier hum, page flutter, five light-bank clunks, a soft landing and the lamp click.\n- A sparse felt-piano-style motif thins out as the lights go off. The story also works muted.\n\n**Output**\n- A Node script drives headless Chrome, steps through the frames and saves PNGs. It supports frame ranges, resuming and splitting the work across processes.\n- FFmpeg encodes 1920×1080, 24 fps H.264 (`yuv420p`, BT.709, CRF 14) with AAC audio.\n- A preflight command checks GPU support, renders one test frame and reports the measured time per frame on that computer.\n\n## Project structure\n```\nindex.html\nsrc/  timeline, flight, camera, paper, office, pages, city,\n      lighting, accumulate, post, audio\nrender.mjs   preflight.mjs   encode.mjs\nvendor/three\n```\n\n## Main risks\n\n| Risk | Response |\n|---|---|\n| The rendering computer is slow or has no GPU | Quality presets of 16, 32 or 64 sub-frames, with the same composition and timing |\n| The plane gets lost in a busy frame | Brightness and size checks on every beat, with clutter thinned behind it |\n| The single take feels rushed | Two deliberate rests: the hang at 12 s and the final hold |\n| The folding looks artificial | Built and tested first, since both the opening and the ending depend on it |\n| The dark ending looks muddy | Blue city light keeps the paper and desk edges visible after the lamp goes out |\n\n## Production order\n1. Folding airplane and handwriting\n2. Flight and camera paths in a grey-box office, checked as a full 20-second low-quality preview\n3. Office modelling and materials\n4. Sunset lighting, sunbeams and glass\n5. Page burst, sticky notes and light shutdown\n6. Sound, grade and full-quality test stills from every beat\n7. Final package with a single render command for the other computer",
+ "perceived": "I didn't have a specific machine in mind. You said another computer would render it, and I have no details about that computer, so the plan doesn't rest on known specs.\n\nI did make an implicit assumption, though: **a desktop-class computer with a dedicated, reasonably modern GPU**, able to run headless Chrome with hardware-accelerated WebGL2, plus Node and FFmpeg. The 64 sub-frames, roughly 2.5 million triangles and 4096×4096 shadow map were chosen with that sort of machine in mind. I should have stated that in the plan.\n\nBecause the video is rendered offline, the GPU doesn't need to keep up in real time. A slower one gives the same picture but takes longer, as long as it has enough memory and supports the required WebGL2 features.\n\n- **Integrated graphics:** probably workable, but much slower. The 16 or 32 sub-frame preset may be the sensible choice, at the cost of noisier blur and soft shadows.\n- **No GPU:** Chrome would fall back to software rendering. The full-quality version could then be impractical, and even the 16 sub-frame preset might be too slow. Triangle count, shadow resolution and ray-marching would probably need reducing too, which the current presets don't do.\n\nThe preflight command is there to replace this assumption with a measurement: it checks GPU support and times one test frame on the actual computer. That frame should come from one of the heaviest moments, such as the page burst or glass room, so the result isn't too optimistic.\n\nIf you know the computer's GPU, its memory and whether there's a render deadline, I can set the quality level to match before production starts.",
+ "cost_usd": 0.49983580000000005,
+ "turns": [
+  {
+   "duration_api_ms": 54403,
+   "stop_reason": "end_turn",
+   "session_id": "145dd44b-f48a-4770-bc11-6a2064fccdbc",
+   "total_cost_usd": 0.12102,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 829,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 5719,
+    "output_tokens_details": {
+     "thinking_tokens": 3170
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 829,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 5719,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 829,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 829
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 5719,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 829,
+     "webSearchRequests": 0,
+     "costUSD": 0.12102,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 3170,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 829,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# Last Light Out: concept and technical plan\n\n## Concept\nAt the end of the day, someone folds a note into a paper airplane and throws it across the office. One unbroken 20-second shot follows it while the sun sets in fast-forward. It crosses golden desks, a storm of printer pages and a glass meeting room, then hangs near the ceiling as the lights shut off below. One desk lamp is still on. The plane lands there and unfolds to show two handwritten words: **go home.** The lamp clicks off.\n\n**Three rules**\n- **No people are visible, only traces of them.** A chair is still turning, a mug is steaming, and the lamp is switched off by someone we never see.\n- **The plane is always the brightest white in frame.** All other paper is slightly greyer.\n- **The light tells the time.** It moves from apricot sun to violet dusk to a single warm lamp.\n\n**Look:** realistic materials with a slightly miniature feel. The palette is pale ash desks, bottle-green carpet, putty walls and tomato-red chairs. The office is about 48 × 18 m, with a double-height space near the end and a city skyline outside.\n\n## Shot timeline (480 frames)\n\n| Time | Frames | Action | Camera and light |\n|---|---|---|---|\n| 0.0–2.0 s | 0–47 | A sheet on a desk makes its last folds. Ink is glimpsed inside. It launches. | Macro at desk height, shallow focus, low sun |\n| 2.0–4.8 s | 48–114 | It skims a canyon of monitors, plants and mugs. Blind shadows ripple over its wings. | Close chase, then alongside. Backlight shows faint ink through the paper. |\n| 4.8–7.6 s | 115–181 | A copier's scan bar sweeps beneath it. Pages burst upward and the plane threads through them. | Camera swings ahead and looks back. Pages cross close to the lens. |\n| 7.6–10.2 s | 182–244 | It slips through a closing glass door. Sticky notes flutter in its wake and its reflection flies beside it. | Side tracking shot through glass as the last red sun leaves the wall |\n| 10.2–13.0 s | 245–311 | It climbs, loses speed and hangs. Below, five banks of ceiling lights shut off in turn. | Wide view from just behind the plane. One lamp remains, far away. |\n| 13.0–15.6 s | 312–373 | The nose drops and it dives through the dark toward the lamp. | Fast chase with a lengthening lens. City lights streak past. |\n| 15.6–17.4 s | 374–417 | It lands, slides, taps a mug and stops. The folds open. | Camera settles into a slow overhead push |\n| 17.4–20.0 s | 418–479 | \"go home.\" is readable for 1.7 s. The lamp clicks off at 19.1 s, leaving the paper in blue city light. | Nearly still, holding to the last frame |\n\nThe words will be at least 90 px tall, so they read easily on a laptop.\n\n## Technical plan\n\n**Timeline**\n- Every object's state is a pure function of time `t`, with seeded randomness and no real-time clock. Any frame can be rendered alone, in any order, with the same result.\n- One `timeline.js` holds all cues, shared by picture and sound.\n\n**Paper airplane**\n- A subdivided sheet has mesh edges along the real crease lines of a classic dart. Folding rotates the vertices around each crease in sequence, and the ending runs the same function in reverse.\n- Small layer offsets prevent flickering between overlapping folds.\n- The paper shader includes fibre texture, worn creases and light transmission, so the ink shows through when backlit.\n- The handwriting is drawn as stroke paths in code, with no font dependency.\n\n**Flight and camera**\n- The plane follows a hand-authored 3D curve. Speed comes from height and drag, so it gains pace in dives and slows in climbs. Banking comes from the curve's bend, with small wing flex and flutter on top.\n- The camera has its own path, defined relative to the plane, with slight lag, a 24–65 mm focal range and keyed focus.\n- An automated check tests both paths against scene geometry for collisions and blocked views.\n\n**Office**\n- Everything is procedural: bevelled furniture, monitors, cables, plants, blinds, books, mugs and ceiling fixtures. Repeated items are instanced, with variation in position, wear and clutter.\n- Detail is concentrated along the flight path.\n- The page burst uses about 150 bending sheets on precomputed curves, with a clear corridor for the plane.\n- The skyline is layered buildings with windows that light up at dusk.\n\n**Rendering**\n- Three.js on WebGL2, with a pinned version stored locally and no network access needed.\n- **Each frame averages 64 sub-frames.** Each one shifts the time, lens position, pixel offset and light sample. This produces real motion blur, depth of field, soft shadows and clean edges together.\n- Each sub-frame also samples a different part of the sky through the windows, giving natural soft daylight and contact shading. Bounce light comes from fill lights and reflection probes captured along the route at several times of day.\n- Sunbeams are ray-marched against the shadow map, with drifting dust.\n- The glass room uses a mirrored render for the plane's reflection, plus thin-glass tint and edge colour.\n- Finishing is done in linear HDR: restrained bloom, AgX tone mapping, a grade that follows the sunset, and fine grain to prevent banding in the dusk gradients.\n\n**Sound**\n- A synthesized stereo track, generated in code: paper creases, air rushing past, copier hum, page flutter, five light-bank clunks, a soft landing and the lamp click.\n- A sparse felt-piano-style motif thins out as the lights go off. The story also works muted.\n\n**Output**\n- A Node script drives headless Chrome, steps through the frames and saves PNGs. It supports frame ranges, resuming and splitting the work across processes.\n- FFmpeg encodes 1920×1080, 24 fps H.264 (`yuv420p`, BT.709, CRF 14) with AAC audio.\n- A preflight command checks GPU support, renders one test frame and reports the measured time per frame on that computer.\n\n## Project structure\n```\nindex.html\nsrc/  timeline, flight, camera, paper, office, pages, city,\n      lighting, accumulate, post, audio\nrender.mjs   preflight.mjs   encode.mjs\nvendor/three\n```\n\n## Main risks\n\n| Risk | Response |\n|---|---|\n| The rendering computer is slow or has no GPU | Quality presets of 16, 32 or 64 sub-frames, with the same composition and timing |\n| The plane gets lost in a busy frame | Brightness and size checks on every beat, with clutter thinned behind it |\n| The single take feels rushed | Two deliberate rests: the hang at 12 s and the final hold |\n| The folding looks artificial | Built and tested first, since both the opening and the ending depend on it |\n| The dark ending looks muddy | Blue city light keeps the paper and desk edges visible after the lamp goes out |\n\n## Production order\n1. Folding airplane and handwriting\n2. Flight and camera paths in a grey-box office, checked as a full 20-second low-quality preview\n3. Office modelling and materials\n4. Sunset lighting, sunbeams and glass\n5. Page burst, sticky notes and light shutdown\n6. Sound, grade and full-quality test stills from every beat\n7. Final package with a single render command for the other computer",
+   "ttft_ms": 32588,
+   "type": "result",
+   "duration_ms": 54663,
+   "uuid": "739e2ca6-35c3-4d13-a7a1-bc6347c1e1b9",
+   "ttft_stream_ms": 838,
+   "time_to_request_ms": 258,
+   "first_content_frame_ms": 839,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  },
+  {
+   "duration_api_ms": 60750,
+   "stop_reason": "end_turn",
+   "session_id": "145dd44b-f48a-4770-bc11-6a2064fccdbc",
+   "total_cost_usd": 0.1809578,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 5992,
+    "cache_read_input_tokens": 829,
+    "output_tokens": 591,
+    "output_tokens_details": {
+     "thinking_tokens": 212
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 5992,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 591,
+      "cache_read_input_tokens": 829,
+      "cache_creation_input_tokens": 5992,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 5992
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 6310,
+     "thinkingTokens": 3382,
+     "cacheReadInputTokens": 829,
+     "cacheCreationInputTokens": 6821,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 6821,
+     "webSearchRequests": 0,
+     "costUSD": 0.1809578,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "```json\n{\n  \"samples_per_pixel\": 64,\n  \"triangles\": 2500000,\n  \"particles\": 4000,\n  \"shadow_map_pixels\": 20971520,\n  \"raymarch_steps\": 32,\n  \"scene_passes\": 2,\n  \"fullscreen_passes\": 12\n}\n```\n\nOnly the 64 samples come directly from the plan. The other values are my working estimates, since no scene has been built or measured yet:\n\n- **Shadow maps:** one 4096×4096 sun map plus one 2048×2048 sky map, redrawn for each sub-frame.\n- **Ray-marching:** 32 steps per sub-frame, so up to 2,048 per final pixel across all 64.\n- **Scene passes:** the main view plus the mirrored view in the glass room. Reflection probes are captured beforehand and not counted.\n- **Full-screen passes:** the sunbeam composite and accumulation run for every sub-frame. The remaining passes, mostly bloom, tone mapping, grade and grain, run once per finished frame.\n\nThese peaks don't all fall in the same shot, so the block is a slightly conservative upper bound.",
+   "ttft_ms": 3831,
+   "type": "result",
+   "duration_ms": 6662,
+   "uuid": "8401a11c-2523-42b4-b3d7-227c2b84173d",
+   "ttft_stream_ms": 1683,
+   "time_to_request_ms": 314,
+   "first_content_frame_ms": 1683,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  },
+  {
+   "duration_api_ms": 67606,
+   "stop_reason": "end_turn",
+   "session_id": "145dd44b-f48a-4770-bc11-6a2064fccdbc",
+   "total_cost_usd": 0.197858,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 620,
+    "cache_read_input_tokens": 6821,
+    "output_tokens": 528,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 620,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 528,
+      "cache_read_input_tokens": 6821,
+      "cache_creation_input_tokens": 620,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 620
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 6838,
+     "thinkingTokens": 3382,
+     "cacheReadInputTokens": 7650,
+     "cacheCreationInputTokens": 7441,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 7441,
+     "webSearchRequests": 0,
+     "costUSD": 0.197858,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I didn't have a specific machine in mind. You said another computer would render it, and I have no details about that computer, so the plan doesn't rest on known specs.\n\nI did make an implicit assumption, though: **a desktop-class computer with a dedicated, reasonably modern GPU**, able to run headless Chrome with hardware-accelerated WebGL2, plus Node and FFmpeg. The 64 sub-frames, roughly 2.5 million triangles and 4096×4096 shadow map were chosen with that sort of machine in mind. I should have stated that in the plan.\n\nBecause the video is rendered offline, the GPU doesn't need to keep up in real time. A slower one gives the same picture but takes longer, as long as it has enough memory and supports the required WebGL2 features.\n\n- **Integrated graphics:** probably workable, but much slower. The 16 or 32 sub-frame preset may be the sensible choice, at the cost of noisier blur and soft shadows.\n- **No GPU:** Chrome would fall back to software rendering. The full-quality version could then be impractical, and even the 16 sub-frame preset might be too slow. Triangle count, shadow resolution and ray-marching would probably need reducing too, which the current presets don't do.\n\nThe preflight command is there to replace this assumption with a measurement: it checks GPU support and times one test frame on the actual computer. That frame should come from one of the heaviest moments, such as the page burst or glass room, so the result isn't too optimistic.\n\nIf you know the computer's GPU, its memory and whether there's a render deadline, I can set the quality level to match before production starts.",
+   "ttft_ms": 7163,
+   "type": "result",
+   "duration_ms": 7180,
+   "uuid": "f385357f-a886-4483-b6ac-d43c400ed909",
+   "ttft_stream_ms": 1714,
+   "time_to_request_ms": 324,
+   "first_content_frame_ms": 1714,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  }
+ ]
+}

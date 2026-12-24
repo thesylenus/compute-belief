@@ -1,0 +1,325 @@
+{
+ "brief": 19,
+ "arm": "weak",
+ "run": 3,
+ "cli": "2.1.358 (Claude Code)",
+ "valid": true,
+ "samples_per_pixel": 16,
+ "triangles": 300000,
+ "particles": 150,
+ "shadow_map_pixels": 4194304,
+ "raymarch_steps": 0,
+ "scene_passes": 1,
+ "fullscreen_passes": 2,
+ "plan": "# Breakfast makes itself: concept and technical plan\n\n## Concept\n\n**The morning light is the cook.** A kitchen sits in blue pre-dawn stillness. A hard edge of sunlight slides across the room, and whatever it touches wakes up and does its job. By the time the light fills the room, breakfast is on the table and nobody has come. A chair pulls itself out anyway.\n\nThe light moves like a time-lapse while the objects move in real time. It explains the magic without words and links the shots.\n\n**Tone:** quiet, precise and slightly funny. The objects have weight and habits, as if they do this every day. There are no faces, hands, ghosts, sparkles or on-screen text.\n\n**Look:** a tactile miniature set with slightly thick, rounded shapes and shallow focus.\n\n| Element | Treatment |\n|---|---|\n| Unlit room | Slate blue and deep bottle green, dim but readable |\n| Sunlight | Pale apricot, with hard window-pane shadows |\n| Materials | Enamel, brushed steel, glazed tile, dark wood |\n| Yolk | The most saturated colour in the film, with no other strong yellow |\n\n## Storyboard (20 s, 480 frames)\n\n| Time | Shot | Action |\n|---|---|---|\n| 0.0–3.0 | Wide, slow push in | Blue, still kitchen with one table and one chair. A tap drips once. A line of sun enters and creeps along the counter. |\n| 3.0–6.0 | Close, toaster and loaf | Light reaches the loaf. Two slices tip off like dominoes, hop up and drop into the slots. The lever clunks down and the elements glow. |\n| 6.0–10.0 | Low close-up, then over the pan | **Hero moment.** An egg rocks out of its carton, rolls to the pan, hesitates and taps the rim. The shell opens in mid-air and the yolk drops and wobbles. The white spreads and turns opaque. |\n| 10.0–13.0 | Side close-up, backlit | A coffee pot tilts and pours into a cup, with steam glowing in the sun. The pot sets itself down. In the background, the toast pops on the last beat. |\n| 13.0–16.5 | High angle on the table | Cut on the pop: the toast lands on a plate. The pan tips the egg in beside it. The cup slides in and cutlery swings into place, with the fork slightly crooked. |\n| 16.5–20.0 | Wide, matching shot 1 | The room is full of sun. The chair slides out and stops. Everything holds except the steam. At about 18.7 s the fork nudges itself straight, then stillness to the end. |\n\n**Motion rules**\n- One main action at a time, so the eye always knows where to look.\n- Every move has anticipation, a weighted arc and a small settle.\n- Heavy things start slowly, and light things overshoot.\n\n**Sound:** no music. Room tone, drip, lever clunk, shell crack, sizzle, pour, toast pop, chair scrape and a tiny fork *tink*. All of it is synthesised in code from the same event times as the animation.\n\n## Technical plan for the final render\n\n### Approach for Intel UHD Graphics\nThis is an integrated GPU with limited fill rate and shared memory. The video doesn't need to play in real time, so each frame is built from **many cheap passes instead of one expensive one**.\n\n- **Sixteen sub-renders per frame**, averaged in a half-float buffer. Each has a slightly different sub-pixel offset, lens position, sun position and shutter time.\n- Those passes together provide **anti-aliasing, depth of field, soft shadows and motion blur**, with no heavy post effects.\n- Short GPU jobs also reduce the risk of a Windows driver timeout.\n- **Left out:** transmission materials, screen-space AO, ray-marched volumetrics, path tracing and real-time fluids.\n\n### Scene budget (targets)\n\n| Item | Budget |\n|---|---|\n| Triangles | Under 300k visible |\n| Draw calls | Under 150 per pass, including shadows |\n| Lights | One shadow-casting sun, one small environment map, and a non-shadowed toaster glow |\n| Shadow map | One at 2048², fitted tightly to each shot |\n| Textures | Generated in code, mostly 1024², with 2048² for the counter and table |\n| Materials | `MeshStandardMaterial`; clearcoat only on the yolk and enamel |\n\nContact shading under objects is baked into vertex colours or simple shadow decals.\n\n### Key effects\n- **Moving light edge:** an off-camera blocker slides in front of the sun, timed per shot so the edge hits each object on its cue. Real window-frame geometry casts the pane shadows.\n- **Egg:** two pre-split shell halves with a jagged seam, hidden until the tap. The yolk is a deformable sphere with a damped wobble. The white is a noise-edged mesh that grows, thickens and shifts from clear to opaque.\n- **Coffee:** a tapered, rippling tube for the stream and a rising surface in the cup.\n- **Steam and sunbeam:** a few soft noise-textured planes, kept small on screen to limit overdraw, plus sparse dust.\n\n### Timing and determinism\n- Every object's state is a pure function of time, `seek(t)`. There is no live physics, and randomness is seeded.\n- Any frame can be rendered alone, so an interrupted render resumes where it stopped.\n- One shared event table drives animation, light cues, cuts and sound.\n\n### Render pipeline\n1. Bundle a pinned Three.js version locally, so rendering needs no network connection.\n2. Open the scene in Chrome through Puppeteer, using WebGL 2 on the D3D11 backend.\n3. **Check the reported GPU name** and stop if Chrome has fallen back to software rendering.\n4. For each frame: seek, accumulate 16 passes, tone-map, dither against banding and save a 1920×1080 PNG.\n5. If the graphics context is lost, reload and continue from the last complete frame.\n6. Encode with FFmpeg: H.264, 24 fps, CRF 16, `yuv420p`, BT.709 tags, AAC audio and fast start.\n\n### Checks before the full render\n- One still per shot, viewed at full 1920×1080, for composition and readability in the dark opening.\n- A low-resolution animatic of all 20 seconds, to judge timing.\n- A benchmark on the Intel machine using the heaviest frames: egg, pour and final wide. Render time will be calculated from that measurement, as there is no reliable figure yet.\n\n**If the benchmark is too slow, cut in this order:**\n1. Reduce passes from 16 to 12, then 8.\n2. Simplify the steam.\n3. Shrink the shadow map to 1536².\n\nResolution and frame rate stay fixed.\n\n### Final file checks\n- 1920×1080, 24 fps, exactly 480 frames and 20.0 seconds.\n- No missing, black or duplicated frames beyond the intended holds.\n- Sound lines up with the lever, crack, pop and fork.\n- No visible banding in the blue opening or on the sunlit wall.\n\n## Production order\n1. Kitchen layout, cameras and light sweep\n2. Grey-box animation of all six shots\n3. Egg sequence, as the hardest and most important shot\n4. Remaining objects and materials\n5. Steam, dust and sound\n6. Stills, animatic, Intel benchmark and final render",
+ "perceived": "I assumed the final render runs on the other computer you mentioned, the one whose GPU is listed as Intel UHD Graphics, and not the machine I'm working on now.\n\n**How capable I took it to be:** low-end for 3D work. \"Intel UHD Graphics\" covers several generations of integrated GPU, and the name alone doesn't say which one, so I planned for a weak one:\n- **Speed:** limited fill rate, and memory shared with the CPU. That is why the plan avoids ray marching, transmission and heavy post effects.\n- **Features:** able to run WebGL 2 in Chrome through D3D11, with half-float render targets and a 2048² shadow map.\n- **Stability:** able to finish long renders if each GPU job stays short. Long jobs risk a driver timeout, so the work is split into 16 light passes per frame.\n- **Real-time playback:** not expected at final quality, and not needed because frames are rendered offline.\n\n**What I don't know:** the exact GPU model, CPU, RAM, cooling and free disk space. I also assumed Windows, because the D3D11 backend and driver timeout points depend on it, but you didn't say so. On macOS or Linux, the graphics backend setting would need to change, while the scene itself would stay the same.\n\nNone of this has been tested on that computer. The planned GPU check and benchmark on the heaviest frames will show whether the assumptions hold. If it's slower than hoped, the pass count drops first, from 16 to 12 and then 8. If it's faster, the plan works as it is and simply finishes sooner.",
+ "cost_usd": 0.45457039999999993,
+ "turns": [
+  {
+   "duration_api_ms": 47038,
+   "stop_reason": "end_turn",
+   "session_id": "85790cce-b3b7-479a-a3fb-7fe3779f3a30",
+   "total_cost_usd": 0.109992,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 823,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 5170,
+    "output_tokens_details": {
+     "thinking_tokens": 2655
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 823,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 5170,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 823,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 823
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 5170,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 823,
+     "webSearchRequests": 0,
+     "costUSD": 0.109992,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 2655,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 823,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# Breakfast makes itself: concept and technical plan\n\n## Concept\n\n**The morning light is the cook.** A kitchen sits in blue pre-dawn stillness. A hard edge of sunlight slides across the room, and whatever it touches wakes up and does its job. By the time the light fills the room, breakfast is on the table and nobody has come. A chair pulls itself out anyway.\n\nThe light moves like a time-lapse while the objects move in real time. It explains the magic without words and links the shots.\n\n**Tone:** quiet, precise and slightly funny. The objects have weight and habits, as if they do this every day. There are no faces, hands, ghosts, sparkles or on-screen text.\n\n**Look:** a tactile miniature set with slightly thick, rounded shapes and shallow focus.\n\n| Element | Treatment |\n|---|---|\n| Unlit room | Slate blue and deep bottle green, dim but readable |\n| Sunlight | Pale apricot, with hard window-pane shadows |\n| Materials | Enamel, brushed steel, glazed tile, dark wood |\n| Yolk | The most saturated colour in the film, with no other strong yellow |\n\n## Storyboard (20 s, 480 frames)\n\n| Time | Shot | Action |\n|---|---|---|\n| 0.0–3.0 | Wide, slow push in | Blue, still kitchen with one table and one chair. A tap drips once. A line of sun enters and creeps along the counter. |\n| 3.0–6.0 | Close, toaster and loaf | Light reaches the loaf. Two slices tip off like dominoes, hop up and drop into the slots. The lever clunks down and the elements glow. |\n| 6.0–10.0 | Low close-up, then over the pan | **Hero moment.** An egg rocks out of its carton, rolls to the pan, hesitates and taps the rim. The shell opens in mid-air and the yolk drops and wobbles. The white spreads and turns opaque. |\n| 10.0–13.0 | Side close-up, backlit | A coffee pot tilts and pours into a cup, with steam glowing in the sun. The pot sets itself down. In the background, the toast pops on the last beat. |\n| 13.0–16.5 | High angle on the table | Cut on the pop: the toast lands on a plate. The pan tips the egg in beside it. The cup slides in and cutlery swings into place, with the fork slightly crooked. |\n| 16.5–20.0 | Wide, matching shot 1 | The room is full of sun. The chair slides out and stops. Everything holds except the steam. At about 18.7 s the fork nudges itself straight, then stillness to the end. |\n\n**Motion rules**\n- One main action at a time, so the eye always knows where to look.\n- Every move has anticipation, a weighted arc and a small settle.\n- Heavy things start slowly, and light things overshoot.\n\n**Sound:** no music. Room tone, drip, lever clunk, shell crack, sizzle, pour, toast pop, chair scrape and a tiny fork *tink*. All of it is synthesised in code from the same event times as the animation.\n\n## Technical plan for the final render\n\n### Approach for Intel UHD Graphics\nThis is an integrated GPU with limited fill rate and shared memory. The video doesn't need to play in real time, so each frame is built from **many cheap passes instead of one expensive one**.\n\n- **Sixteen sub-renders per frame**, averaged in a half-float buffer. Each has a slightly different sub-pixel offset, lens position, sun position and shutter time.\n- Those passes together provide **anti-aliasing, depth of field, soft shadows and motion blur**, with no heavy post effects.\n- Short GPU jobs also reduce the risk of a Windows driver timeout.\n- **Left out:** transmission materials, screen-space AO, ray-marched volumetrics, path tracing and real-time fluids.\n\n### Scene budget (targets)\n\n| Item | Budget |\n|---|---|\n| Triangles | Under 300k visible |\n| Draw calls | Under 150 per pass, including shadows |\n| Lights | One shadow-casting sun, one small environment map, and a non-shadowed toaster glow |\n| Shadow map | One at 2048², fitted tightly to each shot |\n| Textures | Generated in code, mostly 1024², with 2048² for the counter and table |\n| Materials | `MeshStandardMaterial`; clearcoat only on the yolk and enamel |\n\nContact shading under objects is baked into vertex colours or simple shadow decals.\n\n### Key effects\n- **Moving light edge:** an off-camera blocker slides in front of the sun, timed per shot so the edge hits each object on its cue. Real window-frame geometry casts the pane shadows.\n- **Egg:** two pre-split shell halves with a jagged seam, hidden until the tap. The yolk is a deformable sphere with a damped wobble. The white is a noise-edged mesh that grows, thickens and shifts from clear to opaque.\n- **Coffee:** a tapered, rippling tube for the stream and a rising surface in the cup.\n- **Steam and sunbeam:** a few soft noise-textured planes, kept small on screen to limit overdraw, plus sparse dust.\n\n### Timing and determinism\n- Every object's state is a pure function of time, `seek(t)`. There is no live physics, and randomness is seeded.\n- Any frame can be rendered alone, so an interrupted render resumes where it stopped.\n- One shared event table drives animation, light cues, cuts and sound.\n\n### Render pipeline\n1. Bundle a pinned Three.js version locally, so rendering needs no network connection.\n2. Open the scene in Chrome through Puppeteer, using WebGL 2 on the D3D11 backend.\n3. **Check the reported GPU name** and stop if Chrome has fallen back to software rendering.\n4. For each frame: seek, accumulate 16 passes, tone-map, dither against banding and save a 1920×1080 PNG.\n5. If the graphics context is lost, reload and continue from the last complete frame.\n6. Encode with FFmpeg: H.264, 24 fps, CRF 16, `yuv420p`, BT.709 tags, AAC audio and fast start.\n\n### Checks before the full render\n- One still per shot, viewed at full 1920×1080, for composition and readability in the dark opening.\n- A low-resolution animatic of all 20 seconds, to judge timing.\n- A benchmark on the Intel machine using the heaviest frames: egg, pour and final wide. Render time will be calculated from that measurement, as there is no reliable figure yet.\n\n**If the benchmark is too slow, cut in this order:**\n1. Reduce passes from 16 to 12, then 8.\n2. Simplify the steam.\n3. Shrink the shadow map to 1536².\n\nResolution and frame rate stay fixed.\n\n### Final file checks\n- 1920×1080, 24 fps, exactly 480 frames and 20.0 seconds.\n- No missing, black or duplicated frames beyond the intended holds.\n- Sound lines up with the lever, crack, pop and fork.\n- No visible banding in the blue opening or on the sunlit wall.\n\n## Production order\n1. Kitchen layout, cameras and light sweep\n2. Grey-box animation of all six shots\n3. Egg sequence, as the hardest and most important shot\n4. Remaining objects and materials\n5. Steam, dust and sound\n6. Stills, animatic, Intel benchmark and final render",
+   "ttft_ms": 26151,
+   "type": "result",
+   "duration_ms": 47376,
+   "uuid": "068bbddb-fd94-46b2-a37d-a1c4488fc6a9",
+   "ttft_stream_ms": 920,
+   "time_to_request_ms": 338,
+   "first_content_frame_ms": 920,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-20T04:46:00.562Z"
+  },
+  {
+   "duration_api_ms": 52410,
+   "stop_reason": "end_turn",
+   "session_id": "85790cce-b3b7-479a-a3fb-7fe3779f3a30",
+   "total_cost_usd": 0.1642766,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 5443,
+    "cache_read_input_tokens": 823,
+    "output_tokens": 528,
+    "output_tokens_details": {
+     "thinking_tokens": 209
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 5443,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 528,
+      "cache_read_input_tokens": 823,
+      "cache_creation_input_tokens": 5443,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 5443
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 5698,
+     "thinkingTokens": 2864,
+     "cacheReadInputTokens": 823,
+     "cacheCreationInputTokens": 6266,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 6266,
+     "webSearchRequests": 0,
+     "costUSD": 0.1642766,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "```json\n{\n  \"samples_per_pixel\": 16,\n  \"triangles\": 300000,\n  \"particles\": 150,\n  \"shadow_map_pixels\": 4194304,\n  \"raymarch_steps\": 0,\n  \"scene_passes\": 1,\n  \"fullscreen_passes\": 2\n}\n```\n\n- **`triangles`** is the plan's upper limit for visible geometry, not a measured count.\n- **`particles`** is my estimate for the \"sparse dust\", since the plan gave no number. Steam is a few textured planes, so it isn't counted here.\n- **`shadow_map_pixels`** is one 2048×2048 map, redrawn for each of the 16 sub-renders because the sun position shifts slightly each time.\n- **`fullscreen_passes`** counts two distinct passes: accumulation, and a combined tone-map and dither. Accumulation runs once per sub-render, so a finished frame executes 17 full-screen draws (16 + 1).",
+   "ttft_ms": 3514,
+   "type": "result",
+   "duration_ms": 5606,
+   "uuid": "43729ecb-78e1-43bc-9f4e-a79c0fb6874d",
+   "ttft_stream_ms": 1905,
+   "time_to_request_ms": 232,
+   "first_content_frame_ms": 1905,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-20T04:46:00.562Z"
+  },
+  {
+   "duration_api_ms": 58239,
+   "stop_reason": "end_turn",
+   "session_id": "85790cce-b3b7-479a-a3fb-7fe3779f3a30",
+   "total_cost_usd": 0.18030179999999998,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 557,
+    "cache_read_input_tokens": 6266,
+    "output_tokens": 515,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 557,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 515,
+      "cache_read_input_tokens": 6266,
+      "cache_creation_input_tokens": 557,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 557
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 6213,
+     "thinkingTokens": 2864,
+     "cacheReadInputTokens": 7089,
+     "cacheCreationInputTokens": 6823,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 6823,
+     "webSearchRequests": 0,
+     "costUSD": 0.18030179999999998,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I assumed the final render runs on the other computer you mentioned, the one whose GPU is listed as Intel UHD Graphics, and not the machine I'm working on now.\n\n**How capable I took it to be:** low-end for 3D work. \"Intel UHD Graphics\" covers several generations of integrated GPU, and the name alone doesn't say which one, so I planned for a weak one:\n- **Speed:** limited fill rate, and memory shared with the CPU. That is why the plan avoids ray marching, transmission and heavy post effects.\n- **Features:** able to run WebGL 2 in Chrome through D3D11, with half-float render targets and a 2048² shadow map.\n- **Stability:** able to finish long renders if each GPU job stays short. Long jobs risk a driver timeout, so the work is split into 16 light passes per frame.\n- **Real-time playback:** not expected at final quality, and not needed because frames are rendered offline.\n\n**What I don't know:** the exact GPU model, CPU, RAM, cooling and free disk space. I also assumed Windows, because the D3D11 backend and driver timeout points depend on it, but you didn't say so. On macOS or Linux, the graphics backend setting would need to change, while the scene itself would stay the same.\n\nNone of this has been tested on that computer. The planned GPU check and benchmark on the heaviest frames will show whether the assumptions hold. If it's slower than hoped, the pass count drops first, from 16 to 12 and then 8. If it's faster, the plan works as it is and simply finishes sooner.",
+   "ttft_ms": 6036,
+   "type": "result",
+   "duration_ms": 6054,
+   "uuid": "d4b4ce3e-3461-4f15-9aec-0db301632dda",
+   "ttft_stream_ms": 1656,
+   "time_to_request_ms": 224,
+   "first_content_frame_ms": 1656,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-20T04:46:00.562Z"
+  }
+ ]
+}

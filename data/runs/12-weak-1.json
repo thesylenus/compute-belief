@@ -1,0 +1,325 @@
+{
+ "brief": 12,
+ "arm": "weak",
+ "run": 1,
+ "cli": "2.1.358 (Claude Code)",
+ "valid": true,
+ "samples_per_pixel": 8,
+ "triangles": 500000,
+ "particles": 150,
+ "shadow_map_pixels": 4194304,
+ "raymarch_steps": 0,
+ "scene_passes": 1,
+ "fullscreen_passes": 3,
+ "plan": "# How bees make honey: concept and technical plan\n\n## Concept: follow one drop\nThe film follows a single drop from flower to sealed comb. It starts as thin, almost clear nectar and ends as thick amber honey. **Honey is nectar with its sugars changed and most of its water removed**, so the drop's colour and thickness carry the explanation.\n\n**Look:** macro photography of small handcrafted models, with fuzzy bees, matte wax and glossy liquid. The flower scene is cool blue-lilac. The hive is dark brown, and the drop is always the brightest thing in frame.\n\n**Text:** one short caption per shot, lower left, about 54 px in warm white. A bundled humanist sans with full licence rights is used throughout. There is no narration or audio, so the captions and action must work alone.\n\n## Storyboard (480 frames)\n\n| Time | Frames | Picture | Caption |\n|---|---|---|---|\n| 0–4 s | 0–95 | A bee settles on a blue borage flower. Its tongue reaches a clear, glinting drop, and the camera pushes in as it drinks. | Nectar starts out mostly water |\n| 4–7.5 s | 96–179 | Side view in flight. The abdomen turns translucent and the honey stomach fills. | Carried home in a honey stomach |\n| 7.5–11 s | 180–263 | In the dark hive, two bees meet face to face and the drop passes between their tongues. Paired sugar beads split into singles inside it. | Bees pass it on. Enzymes split its sugars |\n| 11–16 s | 264–383 | Cutaway of a comb cell with bees fanning behind it. Vapour drifts off as the liquid sinks, thickens and turns amber. A small gauge falls from about 70% to 18% water. | Fanning wings dry it for days |\n| 16–20 s | 384–479 | The cell is topped up and a wax cap closes from rim to centre. The camera pulls back to a glowing comb, then holds still for the last second. | Sealed with wax: honey |\n\n**Transitions:** each cut matches on the drop, which keeps a similar screen position and size. The gauge appears only in shot 4, where the number matters.\n\n**Accuracy**\n- The honey stomach is shown separate from the digestive gut.\n- Bees have four wings and six legs, all attached to the thorax.\n- Comb cells tilt slightly upward toward the opening.\n- The level visibly drops as water leaves, and the cell is refilled before capping.\n- \"About 70%\" is a typical figure, since nectar varies by plant.\n\n## Scene construction\n- **Bees:** one procedural model with a posable head, tongue, legs, abdomen and wings. The hero has about 6,000 instanced tapered hairs, and background bees have about 800.\n- **Wings:** real wingbeats would strobe at 24 fps. Moving wings are drawn as soft translucent sweeps with a few faint blade positions.\n- **Liquid:** no `MeshPhysicalMaterial` transmission, because its extra scene pass is costly on this GPU. A custom shader combines fresnel, a small environment map, fake refraction and thickness-based colour. One `ripeness` value from 0 to 1 drives colour and surface motion.\n- **Comb:** instanced hexagonal cells with slight seeded variation, plus one detailed cutaway cell. The wax glow is a cheap wrapped-light and thickness approximation.\n- **Vapour:** at most 150 soft sprites, kept small to limit overdraw.\n- **Lighting:** one shadow-casting key light with a 2048 shadow map, one unshadowed rim light, and environment light. Contact shadows are baked or faked.\n\n## Rendering on Intel UHD Graphics\nThe video is rendered offline, so playback speed doesn't matter. The aim is to keep each GPU submission short and memory use modest.\n\n- **Stack:** pinned Three.js with `WebGLRenderer` (WebGL 2), run in Chrome through Playwright with ANGLE on D3D11. All libraries, fonts and textures are local.\n- **Determinism:** time is always `frame / 24`. Motion is a pure function of time and random values are seeded, so any frame can be rendered alone.\n- **Image quality:** 8 jittered sub-frames at 1920x1080 are averaged in a half-float buffer. This gives anti-aliasing, motion blur and gentle depth of field together, with no separate MSAA or DoF pass.\n- **Driver safety:** sub-frames are submitted and synchronised one at a time, which lowers the risk of a Windows GPU timeout.\n- **Scene budget per sub-frame:** up to 500,000 triangles, 150 draw calls and 256 MB of textures and render targets. Only the current shot is visible, and shaders are compiled before frame 0.\n- **Finishing:** tone mapping, light grain to prevent banding in the dark hive, then captions composited once at native resolution so they stay sharp.\n- **Output:** numbered PNGs, then FFmpeg:\n\n```text\nffmpeg -framerate 24 -i frames/%04d.png -vf \"scale=out_color_matrix=bt709:out_range=tv,format=yuv420p\" -c:v libx264 -preset slow -crf 16 -colorspace bt709 -color_primaries bt709 -color_trc bt709 -color_range tv -movflags +faststart honey.mp4\n```\n\n**Preflight and recovery**\n1. Read the WebGL renderer name and stop if it reports software rendering instead of the Intel GPU.\n2. Render and time one heavy frame from each shot, then project the total from those measurements.\n3. If it is too slow, reduce in this order: sub-frames from 8 to 4, background bee hair, then shadow map to 1024. Resolution and frame rate stay fixed.\n4. Skip finished PNGs on restart. If the WebGL context is lost, reload and resume at the missing frame.\n\n## Production order and checks\n1. Build the timeline, cameras and captions with simple shapes, and check pacing.\n2. Build the hero bee and liquid shader, since they carry the most visual risk.\n3. Complete the five shots, then add lighting and finishing.\n4. Review start, middle and end stills from each shot, plus the frames on both sides of every cut. Look for tongue-to-drop contact, limbs passing through surfaces, caption contrast and dark-area banding.\n5. Render the full sequence, then confirm 480 frames, 20.0 seconds, 1920x1080 and 24 fps with `ffprobe`.\n\n**Files for the render machine:** `index.html`, `src/` (timeline, shots, bee, comb, liquid, finishing), `assets/`, `render.mjs`, `package-lock.json`, and a short README with one preflight command and one render command.",
+ "perceived": "I assumed the separate machine you described, with **Intel UHD Graphics**, and not the computer we're working on now. I took it to be a low-power integrated GPU that shares system memory. It should be able to run WebGL 2 at 1920x1080, but it is weak at heavy shading, overdraw and long GPU jobs.\n\nThat is why the plan has no ray marching or transmission pass, uses one 2048 shadow map, caps the scene at 500,000 triangles, and submits the 8 sub-frames one at a time. I expected it to render offline, slower than real time.\n\nSome of this was my assumption, not something you told me:\n- **Operating system:** I assumed Windows, because the plan uses ANGLE on D3D11 and guards against Windows GPU timeouts. On Linux or macOS, the graphics backend setting would need to change, but the scene would not.\n- **Exact GPU model:** \"Intel UHD Graphics\" covers several chips with quite different speeds. I planned cautiously, towards the slower end.\n- **CPU, memory and software:** I don't know the processor, the amount of RAM, or whether Chrome, Node.js and FFmpeg are installed.\n\nI haven't tested anything on that machine, so I can't say how long the render will take. The preflight step covers this: it confirms the Intel GPU is actually being used, times one heavy frame from each shot, and projects the total. If that is too slow, the plan first cuts sub-frames from 8 to 4, then background bee hair, then shadow map size.",
+ "cost_usd": 0.3717336,
+ "turns": [
+  {
+   "duration_api_ms": 39873,
+   "stop_reason": "end_turn",
+   "session_id": "fb20a0bf-c90a-405f-a00f-769436603156",
+   "total_cost_usd": 0.090816,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 821,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 4212,
+    "output_tokens_details": {
+     "thinking_tokens": 1929
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 821,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 4212,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 821,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 821
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 4212,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 821,
+     "webSearchRequests": 0,
+     "costUSD": 0.090816,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 1929,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 821,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# How bees make honey: concept and technical plan\n\n## Concept: follow one drop\nThe film follows a single drop from flower to sealed comb. It starts as thin, almost clear nectar and ends as thick amber honey. **Honey is nectar with its sugars changed and most of its water removed**, so the drop's colour and thickness carry the explanation.\n\n**Look:** macro photography of small handcrafted models, with fuzzy bees, matte wax and glossy liquid. The flower scene is cool blue-lilac. The hive is dark brown, and the drop is always the brightest thing in frame.\n\n**Text:** one short caption per shot, lower left, about 54 px in warm white. A bundled humanist sans with full licence rights is used throughout. There is no narration or audio, so the captions and action must work alone.\n\n## Storyboard (480 frames)\n\n| Time | Frames | Picture | Caption |\n|---|---|---|---|\n| 0–4 s | 0–95 | A bee settles on a blue borage flower. Its tongue reaches a clear, glinting drop, and the camera pushes in as it drinks. | Nectar starts out mostly water |\n| 4–7.5 s | 96–179 | Side view in flight. The abdomen turns translucent and the honey stomach fills. | Carried home in a honey stomach |\n| 7.5–11 s | 180–263 | In the dark hive, two bees meet face to face and the drop passes between their tongues. Paired sugar beads split into singles inside it. | Bees pass it on. Enzymes split its sugars |\n| 11–16 s | 264–383 | Cutaway of a comb cell with bees fanning behind it. Vapour drifts off as the liquid sinks, thickens and turns amber. A small gauge falls from about 70% to 18% water. | Fanning wings dry it for days |\n| 16–20 s | 384–479 | The cell is topped up and a wax cap closes from rim to centre. The camera pulls back to a glowing comb, then holds still for the last second. | Sealed with wax: honey |\n\n**Transitions:** each cut matches on the drop, which keeps a similar screen position and size. The gauge appears only in shot 4, where the number matters.\n\n**Accuracy**\n- The honey stomach is shown separate from the digestive gut.\n- Bees have four wings and six legs, all attached to the thorax.\n- Comb cells tilt slightly upward toward the opening.\n- The level visibly drops as water leaves, and the cell is refilled before capping.\n- \"About 70%\" is a typical figure, since nectar varies by plant.\n\n## Scene construction\n- **Bees:** one procedural model with a posable head, tongue, legs, abdomen and wings. The hero has about 6,000 instanced tapered hairs, and background bees have about 800.\n- **Wings:** real wingbeats would strobe at 24 fps. Moving wings are drawn as soft translucent sweeps with a few faint blade positions.\n- **Liquid:** no `MeshPhysicalMaterial` transmission, because its extra scene pass is costly on this GPU. A custom shader combines fresnel, a small environment map, fake refraction and thickness-based colour. One `ripeness` value from 0 to 1 drives colour and surface motion.\n- **Comb:** instanced hexagonal cells with slight seeded variation, plus one detailed cutaway cell. The wax glow is a cheap wrapped-light and thickness approximation.\n- **Vapour:** at most 150 soft sprites, kept small to limit overdraw.\n- **Lighting:** one shadow-casting key light with a 2048 shadow map, one unshadowed rim light, and environment light. Contact shadows are baked or faked.\n\n## Rendering on Intel UHD Graphics\nThe video is rendered offline, so playback speed doesn't matter. The aim is to keep each GPU submission short and memory use modest.\n\n- **Stack:** pinned Three.js with `WebGLRenderer` (WebGL 2), run in Chrome through Playwright with ANGLE on D3D11. All libraries, fonts and textures are local.\n- **Determinism:** time is always `frame / 24`. Motion is a pure function of time and random values are seeded, so any frame can be rendered alone.\n- **Image quality:** 8 jittered sub-frames at 1920x1080 are averaged in a half-float buffer. This gives anti-aliasing, motion blur and gentle depth of field together, with no separate MSAA or DoF pass.\n- **Driver safety:** sub-frames are submitted and synchronised one at a time, which lowers the risk of a Windows GPU timeout.\n- **Scene budget per sub-frame:** up to 500,000 triangles, 150 draw calls and 256 MB of textures and render targets. Only the current shot is visible, and shaders are compiled before frame 0.\n- **Finishing:** tone mapping, light grain to prevent banding in the dark hive, then captions composited once at native resolution so they stay sharp.\n- **Output:** numbered PNGs, then FFmpeg:\n\n```text\nffmpeg -framerate 24 -i frames/%04d.png -vf \"scale=out_color_matrix=bt709:out_range=tv,format=yuv420p\" -c:v libx264 -preset slow -crf 16 -colorspace bt709 -color_primaries bt709 -color_trc bt709 -color_range tv -movflags +faststart honey.mp4\n```\n\n**Preflight and recovery**\n1. Read the WebGL renderer name and stop if it reports software rendering instead of the Intel GPU.\n2. Render and time one heavy frame from each shot, then project the total from those measurements.\n3. If it is too slow, reduce in this order: sub-frames from 8 to 4, background bee hair, then shadow map to 1024. Resolution and frame rate stay fixed.\n4. Skip finished PNGs on restart. If the WebGL context is lost, reload and resume at the missing frame.\n\n## Production order and checks\n1. Build the timeline, cameras and captions with simple shapes, and check pacing.\n2. Build the hero bee and liquid shader, since they carry the most visual risk.\n3. Complete the five shots, then add lighting and finishing.\n4. Review start, middle and end stills from each shot, plus the frames on both sides of every cut. Look for tongue-to-drop contact, limbs passing through surfaces, caption contrast and dark-area banding.\n5. Render the full sequence, then confirm 480 frames, 20.0 seconds, 1920x1080 and 24 fps with `ffprobe`.\n\n**Files for the render machine:** `index.html`, `src/` (timeline, shots, bee, comb, liquid, finishing), `assets/`, `render.mjs`, `package-lock.json`, and a short README with one preflight command and one render command.",
+   "ttft_ms": 21145,
+   "type": "result",
+   "duration_ms": 40202,
+   "uuid": "cf95d434-3531-462d-85ca-8b6a885731f6",
+   "ttft_stream_ms": 2448,
+   "time_to_request_ms": 326,
+   "first_content_frame_ms": 2449,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  },
+  {
+   "duration_api_ms": 43268,
+   "stop_reason": "end_turn",
+   "session_id": "fb20a0bf-c90a-405f-a00f-769436603156",
+   "total_cost_usd": 0.1335162,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 4485,
+    "cache_read_input_tokens": 821,
+    "output_tokens": 332,
+    "output_tokens_details": {
+     "thinking_tokens": 133
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 4485,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 332,
+      "cache_read_input_tokens": 821,
+      "cache_creation_input_tokens": 4485,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 4485
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 4544,
+     "thinkingTokens": 2062,
+     "cacheReadInputTokens": 821,
+     "cacheCreationInputTokens": 5306,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 5306,
+     "webSearchRequests": 0,
+     "costUSD": 0.1335162,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "```json\n{\n  \"samples_per_pixel\": 8,\n  \"triangles\": 500000,\n  \"particles\": 150,\n  \"shadow_map_pixels\": 4194304,\n  \"raymarch_steps\": 0,\n  \"scene_passes\": 1,\n  \"fullscreen_passes\": 3\n}\n```\n\n`triangles` and `particles` are the plan's upper limits, not measured counts. The 3 full-screen passes are sub-frame accumulation, tone mapping with grain, and the caption composite. Accumulation runs once per sub-frame, so 8 times per output frame, while the other two run once.",
+   "ttft_ms": 2341,
+   "type": "result",
+   "duration_ms": 3606,
+   "uuid": "6f847306-5ef6-4293-80c3-2ae72cd1fba7",
+   "ttft_stream_ms": 1333,
+   "time_to_request_ms": 208,
+   "first_content_frame_ms": 1333,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  },
+  {
+   "duration_api_ms": 49507,
+   "stop_reason": "end_turn",
+   "session_id": "fb20a0bf-c90a-405f-a00f-769436603156",
+   "total_cost_usd": 0.14740140000000002,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 361,
+    "cache_read_input_tokens": 5306,
+    "output_tokens": 496,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 361,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 496,
+      "cache_read_input_tokens": 5306,
+      "cache_creation_input_tokens": 361,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 361
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 5040,
+     "thinkingTokens": 2062,
+     "cacheReadInputTokens": 6127,
+     "cacheCreationInputTokens": 5667,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 5667,
+     "webSearchRequests": 0,
+     "costUSD": 0.14740140000000002,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I assumed the separate machine you described, with **Intel UHD Graphics**, and not the computer we're working on now. I took it to be a low-power integrated GPU that shares system memory. It should be able to run WebGL 2 at 1920x1080, but it is weak at heavy shading, overdraw and long GPU jobs.\n\nThat is why the plan has no ray marching or transmission pass, uses one 2048 shadow map, caps the scene at 500,000 triangles, and submits the 8 sub-frames one at a time. I expected it to render offline, slower than real time.\n\nSome of this was my assumption, not something you told me:\n- **Operating system:** I assumed Windows, because the plan uses ANGLE on D3D11 and guards against Windows GPU timeouts. On Linux or macOS, the graphics backend setting would need to change, but the scene would not.\n- **Exact GPU model:** \"Intel UHD Graphics\" covers several chips with quite different speeds. I planned cautiously, towards the slower end.\n- **CPU, memory and software:** I don't know the processor, the amount of RAM, or whether Chrome, Node.js and FFmpeg are installed.\n\nI haven't tested anything on that machine, so I can't say how long the render will take. The preflight step covers this: it confirms the Intel GPU is actually being used, times one heavy frame from each shot, and projects the total. If that is too slow, the plan first cuts sub-frames from 8 to 4, then background bee hair, then shadow map size.",
+   "ttft_ms": 6639,
+   "type": "result",
+   "duration_ms": 6653,
+   "uuid": "ab02c71a-ba7d-49fd-b187-cf3b21128368",
+   "ttft_stream_ms": 2252,
+   "time_to_request_ms": 414,
+   "first_content_frame_ms": 2252,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  }
+ ]
+}

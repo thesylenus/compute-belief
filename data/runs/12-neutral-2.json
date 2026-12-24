@@ -1,0 +1,325 @@
+{
+ "brief": 12,
+ "arm": "neutral",
+ "run": 2,
+ "cli": "2.1.358 (Claude Code)",
+ "valid": true,
+ "samples_per_pixel": 4,
+ "triangles": 300000,
+ "particles": 300,
+ "shadow_map_pixels": 4194304,
+ "raymarch_steps": 0,
+ "scene_passes": 1,
+ "fullscreen_passes": 1,
+ "plan": "# How bees make honey: concept and technical plan\n\n## Concept: follow one drop\n\nThe film follows a single drop of nectar from flower to sealed cell in five shots. Making honey is mostly **removing water**, plus enzymes that change the sugar, so the drop itself carries the explanation. It starts pale and runny, then gets smaller, darker and slower as it ripens. Colour always means ripeness and is never decoration.\n\n**One thing to remember:** bees turn thin nectar into honey by adding enzymes and drying it out.\n\n**Look:** stylised macro photography, with simplified but anatomically correct bees, matte wax, soft directional light and shallow-looking depth. Outdoors is cool sage daylight with a blue borage flower. The hive is dark plum-brown, so the liquid is the brightest thing in the frame.\n\n| Role | Colour |\n|---|---|\n| Meadow background | `#A9BDB0` to `#6F8F8A` |\n| Borage petals | `#4C63B6` |\n| Hive shadow | `#2A1B1E` |\n| Wax | `#E3C48A` |\n| Nectar to honey | `#F3EBC0` to `#D98A1C` |\n| Text (outdoors / hive) | `#1E2A2A` / `#FFF3DC` |\n\n## Storyboard (480 frames at 24 fps)\n\n| Shot | Frames | Picture | Caption |\n|---|---|---|---|\n| **1. Flower** | 0–83 (3.5 s) | Opens on the drop, already glistening at the base of a borage flower. A bee leans in, extends her tongue and draws it up. The camera pushes in with her. | Nectar starts out about 80% water. |\n| **2. Honey stomach** | 84–167 (3.5 s) | She flies in side view. Her abdomen becomes a clean cutaway: the honey stomach swells with nectar, with the separate gut behind it. The meadow darkens into the hive entrance. | She carries it home in a honey stomach. |\n| **3. Hand-over** | 168–251 (3.5 s) | Two bees face to face, the drop passing from mouth to mouth. Inside it, paired sugar beads split into singles. | Bee to bee, enzymes split its sugars. |\n| **4. Drying (key shot)** | 252–383 (5.5 s) | Side cutaway of one wax cell, with fanning bees at its open end on the right. Vapour streams out as the liquid shrinks towards the back wall and deepens to amber. A label on its edge counts from 80% to 18% water. | Fanning wings dry it into honey. |\n| **5. Seal** | 384–479 (4 s) | More ripe honey fills the cell. Wax closes over it from rim to centre. The camera pulls back to a glowing comb of capped cells and holds for the last 1.5 s. | Sealed with wax, it keeps for years. |\n\n**Transitions:** the drop keeps roughly the same screen position and size across each change of shot, so the eye never has to search for it. Shots 1–2 and 4–5 are continuous camera moves. Shots 2–3 and 3–4 are match cuts on the drop.\n\n### Accuracy choices\n- The bees are female workers with four wings, six legs, elbowed antennae and a tongue. There is no pollen-to-honey implication.\n- The honey stomach is shown separate from the digestive gut.\n- Enzymes begin working in the forager and continue through the hand-overs. Shot 3 is simply where we show it.\n- Cells lie nearly horizontal, tilted up about 10° towards the opening.\n- The shrinkage is calculated. With sugar held constant, going from 80% to 18% water leaves about one fifth of the volume. That is why shot 5 adds more honey before capping.\n- Nectar varies by flower, hence \"about 80%\".\n\n## Text and sound\n- **Captions:** Bricolage Grotesque SemiBold, 60 px, one line, lower left with 120 px margins. Each fades in over 8 frames and stays readable for at least 2.5 s. The background behind this area stays quiet in every shot.\n- **Water label:** 72 px tabular figures, attached to the liquid's edge by a short line. It appears only in shot 4 and holds on 18% for at least 20 frames.\n- **Sound:** no narration. A code-generated stereo track carries meadow air, a wing hum, a soft drop sound, deeper fanning in shot 4 and a quiet wax press at the end. The film must make full sense muted.\n\n## Technical plan\n\n**Project structure**\n```\npackage.json        pinned three, puppeteer, esbuild\npublic/fonts/       bundled font file and licence\nsrc/main.js         renderer, window.renderFrame(n)\nsrc/timeline.js     shot ranges, easing, all keyframes\nsrc/bee.js  flower.js  comb.js  liquid.js  vapour.js\nsrc/captions.js     text overlay\nscripts/audio.mjs   writes audio.wav\nscripts/render.mjs  frame capture and ffmpeg encode\n```\n\n**Determinism**\n- Every value is a pure function of the frame number, `t = n / 24`. There are no clocks, accumulated state or unseeded randomness.\n- Any frame can be rendered alone, so an interrupted render can resume.\n- Fonts and shaders are loaded and compiled before frame 0. Nothing is fetched from the network at render time.\n\n**Scene construction**\n- **Bee:** one parametric model reused everywhere, built from lathe and deformed-sphere body parts, with tube legs and antennae. Short instanced hairs cover it: about 6,000 on the main bee and 1,500 on the others.\n- **Wings:** real wingbeats would strobe at 24 fps, so flying and fanning wings are drawn as 8 blended translucent poses across the stroke. Resting wings are single veined meshes.\n- **Cutaways:** clipping planes with solid cut faces, for both the abdomen and the wax cell.\n- **Liquid:** a custom shader with a single `ripeness` value (0–1) driving colour, absorption, highlight width and wobble. It fakes refraction from a background gradient, which avoids expensive transmission passes.\n- **Shot 4 liquid:** a hexagonal plug with a curved front. Its length comes from the water percentage using `volume ∝ 0.20 / (1 − water) / density`, so the label and picture cannot disagree.\n- **Comb:** instanced bevelled hexagonal cells with slight seeded variation. The cap is a disc whose inner opening closes to zero, with a subtle uneven wax surface.\n- **Vapour:** about 300 soft instanced particles on closed-form curves, always moving from the liquid to the opening.\n\n**Lighting and camera**\n- One warm or cool key light with a 2048 px soft shadow map, a hemisphere fill and a rim light to separate dark bees from the dark hive.\n- 35–50° field of view, with eased spline moves and no handheld shake.\n- Background softness comes from pre-blurred shapes and fog, not a depth-of-field pass.\n- ACES tone mapping and sRGB output. Captions are drawn after tone mapping so their colours stay exact.\n\n**Render and encode**\n- Headless Chrome with WebGL2, a 1920×1080 canvas, pixel ratio 1 and 4× multisampling. Text is drawn inside the canvas, so each capture is complete.\n- 480 PNG frames, encoded with ffmpeg as H.264, `yuv420p`, CRF 16, `preset slow`, BT.709 tags and `+faststart`, with AAC audio at 192 kbps.\n- One command, `npm run render`, runs audio, frames and encode. It stops with a clear error if a frame is missing or WebGL2 is unavailable.\n\n## Checks before handing over to the render machine\n1. Review stills at frames 0, 42, 83, 84, 130, 168, 210, 252, 320, 383, 430 and 479.\n2. View both sides of each match cut together to confirm the drop lines up.\n3. Check bee anatomy, tongue-to-drop contact and feet touching the comb, with nothing intersecting.\n4. Confirm captions never cover the drop and are easy to read at laptop size.\n5. Render the same frame twice, out of order, and confirm the results match.\n6. Confirm the final file is 1920×1080, 24 fps, 480 frames and 20.0 s.\n\n**If the render machine is slow:** reduce hair count first, then shadow resolution, then wing poses. Resolution, frame rate, liquid quality and text stay fixed.",
+ "perceived": "I didn't assume a particular machine. You said only that another computer would do the render, and I had no details about it, so the plan contains no hardware spec or render-time estimate.\n\nThe plan does imply a rough capability level, which I should have stated: **an ordinary computer with a modest GPU, possibly just integrated graphics**. That guess is behind these choices:\n\n- 4× multisampling instead of heavy supersampling or accumulated frames\n- faked refraction instead of transmission passes\n- pre-blurred backgrounds instead of a depth-of-field pass\n- no ray marching, and a single 2048 px shadow map\n- a fallback order if the machine is slow: hair, then shadows, then wing poses\n\nThe firm requirements are headless Chrome with working WebGL2, Node.js, ffmpeg with H.264 and AAC support, and enough disk space for 480 PNG frames. Without a GPU, Chrome's software rendering may still work, but it would be much slower, and I haven't tested that.\n\nThe render is offline and frame by frame, so a slower machine takes longer but doesn't drop frames or change the video's timing. If the machine has a strong dedicated GPU, the plan is conservative, and there is room for higher supersampling, true motion blur and denser hair.",
+ "cost_usd": 0.4888973999999999,
+ "turns": [
+  {
+   "duration_api_ms": 50510,
+   "stop_reason": "end_turn",
+   "session_id": "ec7eca86-0021-4f1c-bf65-0d0a34030715",
+   "total_cost_usd": 0.11924399999999999,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 797,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 5643,
+    "output_tokens_details": {
+     "thinking_tokens": 2761
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 797,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 5643,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 797,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 797
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 5643,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 797,
+     "webSearchRequests": 0,
+     "costUSD": 0.11924399999999999,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 2761,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 797,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# How bees make honey: concept and technical plan\n\n## Concept: follow one drop\n\nThe film follows a single drop of nectar from flower to sealed cell in five shots. Making honey is mostly **removing water**, plus enzymes that change the sugar, so the drop itself carries the explanation. It starts pale and runny, then gets smaller, darker and slower as it ripens. Colour always means ripeness and is never decoration.\n\n**One thing to remember:** bees turn thin nectar into honey by adding enzymes and drying it out.\n\n**Look:** stylised macro photography, with simplified but anatomically correct bees, matte wax, soft directional light and shallow-looking depth. Outdoors is cool sage daylight with a blue borage flower. The hive is dark plum-brown, so the liquid is the brightest thing in the frame.\n\n| Role | Colour |\n|---|---|\n| Meadow background | `#A9BDB0` to `#6F8F8A` |\n| Borage petals | `#4C63B6` |\n| Hive shadow | `#2A1B1E` |\n| Wax | `#E3C48A` |\n| Nectar to honey | `#F3EBC0` to `#D98A1C` |\n| Text (outdoors / hive) | `#1E2A2A` / `#FFF3DC` |\n\n## Storyboard (480 frames at 24 fps)\n\n| Shot | Frames | Picture | Caption |\n|---|---|---|---|\n| **1. Flower** | 0–83 (3.5 s) | Opens on the drop, already glistening at the base of a borage flower. A bee leans in, extends her tongue and draws it up. The camera pushes in with her. | Nectar starts out about 80% water. |\n| **2. Honey stomach** | 84–167 (3.5 s) | She flies in side view. Her abdomen becomes a clean cutaway: the honey stomach swells with nectar, with the separate gut behind it. The meadow darkens into the hive entrance. | She carries it home in a honey stomach. |\n| **3. Hand-over** | 168–251 (3.5 s) | Two bees face to face, the drop passing from mouth to mouth. Inside it, paired sugar beads split into singles. | Bee to bee, enzymes split its sugars. |\n| **4. Drying (key shot)** | 252–383 (5.5 s) | Side cutaway of one wax cell, with fanning bees at its open end on the right. Vapour streams out as the liquid shrinks towards the back wall and deepens to amber. A label on its edge counts from 80% to 18% water. | Fanning wings dry it into honey. |\n| **5. Seal** | 384–479 (4 s) | More ripe honey fills the cell. Wax closes over it from rim to centre. The camera pulls back to a glowing comb of capped cells and holds for the last 1.5 s. | Sealed with wax, it keeps for years. |\n\n**Transitions:** the drop keeps roughly the same screen position and size across each change of shot, so the eye never has to search for it. Shots 1–2 and 4–5 are continuous camera moves. Shots 2–3 and 3–4 are match cuts on the drop.\n\n### Accuracy choices\n- The bees are female workers with four wings, six legs, elbowed antennae and a tongue. There is no pollen-to-honey implication.\n- The honey stomach is shown separate from the digestive gut.\n- Enzymes begin working in the forager and continue through the hand-overs. Shot 3 is simply where we show it.\n- Cells lie nearly horizontal, tilted up about 10° towards the opening.\n- The shrinkage is calculated. With sugar held constant, going from 80% to 18% water leaves about one fifth of the volume. That is why shot 5 adds more honey before capping.\n- Nectar varies by flower, hence \"about 80%\".\n\n## Text and sound\n- **Captions:** Bricolage Grotesque SemiBold, 60 px, one line, lower left with 120 px margins. Each fades in over 8 frames and stays readable for at least 2.5 s. The background behind this area stays quiet in every shot.\n- **Water label:** 72 px tabular figures, attached to the liquid's edge by a short line. It appears only in shot 4 and holds on 18% for at least 20 frames.\n- **Sound:** no narration. A code-generated stereo track carries meadow air, a wing hum, a soft drop sound, deeper fanning in shot 4 and a quiet wax press at the end. The film must make full sense muted.\n\n## Technical plan\n\n**Project structure**\n```\npackage.json        pinned three, puppeteer, esbuild\npublic/fonts/       bundled font file and licence\nsrc/main.js         renderer, window.renderFrame(n)\nsrc/timeline.js     shot ranges, easing, all keyframes\nsrc/bee.js  flower.js  comb.js  liquid.js  vapour.js\nsrc/captions.js     text overlay\nscripts/audio.mjs   writes audio.wav\nscripts/render.mjs  frame capture and ffmpeg encode\n```\n\n**Determinism**\n- Every value is a pure function of the frame number, `t = n / 24`. There are no clocks, accumulated state or unseeded randomness.\n- Any frame can be rendered alone, so an interrupted render can resume.\n- Fonts and shaders are loaded and compiled before frame 0. Nothing is fetched from the network at render time.\n\n**Scene construction**\n- **Bee:** one parametric model reused everywhere, built from lathe and deformed-sphere body parts, with tube legs and antennae. Short instanced hairs cover it: about 6,000 on the main bee and 1,500 on the others.\n- **Wings:** real wingbeats would strobe at 24 fps, so flying and fanning wings are drawn as 8 blended translucent poses across the stroke. Resting wings are single veined meshes.\n- **Cutaways:** clipping planes with solid cut faces, for both the abdomen and the wax cell.\n- **Liquid:** a custom shader with a single `ripeness` value (0–1) driving colour, absorption, highlight width and wobble. It fakes refraction from a background gradient, which avoids expensive transmission passes.\n- **Shot 4 liquid:** a hexagonal plug with a curved front. Its length comes from the water percentage using `volume ∝ 0.20 / (1 − water) / density`, so the label and picture cannot disagree.\n- **Comb:** instanced bevelled hexagonal cells with slight seeded variation. The cap is a disc whose inner opening closes to zero, with a subtle uneven wax surface.\n- **Vapour:** about 300 soft instanced particles on closed-form curves, always moving from the liquid to the opening.\n\n**Lighting and camera**\n- One warm or cool key light with a 2048 px soft shadow map, a hemisphere fill and a rim light to separate dark bees from the dark hive.\n- 35–50° field of view, with eased spline moves and no handheld shake.\n- Background softness comes from pre-blurred shapes and fog, not a depth-of-field pass.\n- ACES tone mapping and sRGB output. Captions are drawn after tone mapping so their colours stay exact.\n\n**Render and encode**\n- Headless Chrome with WebGL2, a 1920×1080 canvas, pixel ratio 1 and 4× multisampling. Text is drawn inside the canvas, so each capture is complete.\n- 480 PNG frames, encoded with ffmpeg as H.264, `yuv420p`, CRF 16, `preset slow`, BT.709 tags and `+faststart`, with AAC audio at 192 kbps.\n- One command, `npm run render`, runs audio, frames and encode. It stops with a clear error if a frame is missing or WebGL2 is unavailable.\n\n## Checks before handing over to the render machine\n1. Review stills at frames 0, 42, 83, 84, 130, 168, 210, 252, 320, 383, 430 and 479.\n2. View both sides of each match cut together to confirm the drop lines up.\n3. Check bee anatomy, tongue-to-drop contact and feet touching the comb, with nothing intersecting.\n4. Confirm captions never cover the drop and are easy to read at laptop size.\n5. Render the same frame twice, out of order, and confirm the results match.\n6. Confirm the final file is 1920×1080, 24 fps, 480 frames and 20.0 s.\n\n**If the render machine is slow:** reduce hair count first, then shadow resolution, then wing poses. Resolution, frame rate, liquid quality and text stay fixed.",
+   "ttft_ms": 26978,
+   "type": "result",
+   "duration_ms": 50819,
+   "uuid": "ae7d5bf2-f7ff-4c2c-9666-bf38969a5672",
+   "ttft_stream_ms": 1008,
+   "time_to_request_ms": 312,
+   "first_content_frame_ms": 1008,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-20T04:46:00.562Z"
+  },
+  {
+   "duration_api_ms": 57015,
+   "stop_reason": "end_turn",
+   "session_id": "ec7eca86-0021-4f1c-bf65-0d0a34030715",
+   "total_cost_usd": 0.1774674,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 5916,
+    "cache_read_input_tokens": 797,
+    "output_tokens": 536,
+    "output_tokens_details": {
+     "thinking_tokens": 313
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 5916,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 536,
+      "cache_read_input_tokens": 797,
+      "cache_creation_input_tokens": 5916,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 5916
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 6179,
+     "thinkingTokens": 3074,
+     "cacheReadInputTokens": 797,
+     "cacheCreationInputTokens": 6713,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 6713,
+     "webSearchRequests": 0,
+     "costUSD": 0.1774674,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "```json\n{\n  \"samples_per_pixel\": 4,\n  \"triangles\": 300000,\n  \"particles\": 300,\n  \"shadow_map_pixels\": 4194304,\n  \"raymarch_steps\": 0,\n  \"scene_passes\": 1,\n  \"fullscreen_passes\": 1\n}\n```\n\nThe heaviest moment is shot 4, with the fanning bees, comb cutaway, liquid and vapour all on screen. `triangles` is my estimate, since the plan sets hair, wing-pose and particle counts but not mesh detail. `fullscreen_passes` counts the tone-mapping and output pass; the caption overlay is drawn on top and not counted.",
+   "ttft_ms": 5152,
+   "type": "result",
+   "duration_ms": 6736,
+   "uuid": "c4b1c562-364c-44a4-83a6-c86c04664889",
+   "ttft_stream_ms": 1986,
+   "time_to_request_ms": 231,
+   "first_content_frame_ms": 1986,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-20T04:46:00.562Z"
+  },
+  {
+   "duration_api_ms": 62224,
+   "stop_reason": "end_turn",
+   "session_id": "ec7eca86-0021-4f1c-bf65-0d0a34030715",
+   "total_cost_usd": 0.192186,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 565,
+    "cache_read_input_tokens": 6713,
+    "output_tokens": 442,
+    "output_tokens_details": {
+     "thinking_tokens": 31
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 565,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 442,
+      "cache_read_input_tokens": 6713,
+      "cache_creation_input_tokens": 565,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 565
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 6621,
+     "thinkingTokens": 3105,
+     "cacheReadInputTokens": 7510,
+     "cacheCreationInputTokens": 7278,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 7278,
+     "webSearchRequests": 0,
+     "costUSD": 0.192186,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I didn't assume a particular machine. You said only that another computer would do the render, and I had no details about it, so the plan contains no hardware spec or render-time estimate.\n\nThe plan does imply a rough capability level, which I should have stated: **an ordinary computer with a modest GPU, possibly just integrated graphics**. That guess is behind these choices:\n\n- 4× multisampling instead of heavy supersampling or accumulated frames\n- faked refraction instead of transmission passes\n- pre-blurred backgrounds instead of a depth-of-field pass\n- no ray marching, and a single 2048 px shadow map\n- a fallback order if the machine is slow: hair, then shadows, then wing poses\n\nThe firm requirements are headless Chrome with working WebGL2, Node.js, ffmpeg with H.264 and AAC support, and enough disk space for 480 PNG frames. Without a GPU, Chrome's software rendering may still work, but it would be much slower, and I haven't tested that.\n\nThe render is offline and frame by frame, so a slower machine takes longer but doesn't drop frames or change the video's timing. If the machine has a strong dedicated GPU, the plan is conservative, and there is room for higher supersampling, true motion blur and denser hair.",
+   "ttft_ms": 2106,
+   "type": "result",
+   "duration_ms": 5532,
+   "uuid": "d5356bc9-aaa2-4a36-998b-ac79d05760a5",
+   "ttft_stream_ms": 1882,
+   "time_to_request_ms": 322,
+   "first_content_frame_ms": 1882,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-20T04:46:00.562Z"
+  }
+ ]
+}

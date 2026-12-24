@@ -1,0 +1,325 @@
+{
+ "brief": 5,
+ "arm": "weak",
+ "run": 3,
+ "cli": "2.1.358 (Claude Code)",
+ "valid": true,
+ "samples_per_pixel": 4,
+ "triangles": 900000,
+ "particles": 250000,
+ "shadow_map_pixels": 0,
+ "raymarch_steps": 24,
+ "scene_passes": 1,
+ "fullscreen_passes": 10,
+ "plan": "# The Leftovers: concept and render plan\n\n## Concept\n\nThe Sun took about 99.8% of the cloud that made our solar system, and everything else, including us, is what was left over. The film follows **one grain of dust** from that cloud until it becomes part of Earth.\n\nIt plays as one continuous camera move inward, from something light-years wide to a single planet. The only disguised cut is inside an impact flash. The grain is a slightly brighter glint that the camera keeps near the centre of frame.\n\n**Look**\n- **Palette:** warm near-black, umber dust, ember orange and white-gold. Ice beyond the frost line is pale bone. The only saturated blue is Earth, saved for the last four seconds.\n- **References:** dark nebulae silhouetted against stars, and the banded amber discs photographed by the ALMA telescope. No purple nebula or lens flares.\n- **Light:** starlight only at first. After ignition, the young Sun is the only key light, so every object has a lit side and a dark side.\n\n## Storyboard\n\n| Time | Frames | Picture | Caption |\n|---|---|---|---|\n| 0.0–3.5 | 0–83 | A dark cloud blocks out the stars. Slow push in; the grain catches light. | **4.6 billion years ago, a cloud began to fall.** |\n| 3.5–7.0 | 84–167 | The cloud collapses, spins faster and flattens into a disc. The camera rises from edge-on to about 35° above it. | **Falling, it spun. Spinning, it flattened.** |\n| 7.0–9.0 | 168–215 | The core dims for a few frames, then lights. A bright front sweeps out through the dust. | **The Sun took 99.8% of it.** |\n| 9.0–12.5 | 216–299 | Pale giant planets sweep dark gaps in the outer disc. The camera passes them, heading inward. | **The rest became worlds.** |\n| 12.5–16.5 | 300–395 | Beside the grain: pebbles clump, boulders collide, a molten globe grows. A Mars-sized body strikes and the flash fills the frame. | **Dust to stone. Stone to planet.** |\n| 16.5–20.0 | 396–479 | The flash clears on a blue Earth and its young Moon, with the small Sun and other planets beyond. The camera nearly stops. | **This one is ours.** |\n\n**Captions:** one line at a time, held for at least 1.7 seconds, about 52 px, lower left inside a 6% margin. They are set in Alegreya Sans Medium, off-white, bundled as a local font file. The last caption holds to the end.\n\n**Accuracy:** the order is right: giants form while gas remains, and Earth finishes later through impacts. Sizes, distances and time are heavily compressed. Early Earth gets oceans, cloud and scattered land, not today's continents.\n\n**Sound:** a synthesized stereo track with a low drone that tightens during the collapse, near-silence before ignition, granular stone ticks, one deep impact, then a quiet open chord. The story also works muted.\n\n## Technical plan\n\n### Built for the render machine\n\"Intel UHD Graphics\" covers several generations of integrated GPU, so I'm planning for a weak one: limited fill rate, memory shared with the system, and Windows resetting the driver if a single draw runs too long. Frames are rendered offline, so a slow GPU lengthens the render but doesn't affect playback smoothness.\n\n### Scene\n- **Three.js on WebGL2**, with a pinned version and all files stored locally. Nothing loads from the network.\n- **Every frame is a pure function of its frame number.** Seeded randomness and closed-form motion mean no running simulation, so any frame can be rendered alone or redone.\n- **Dust grains:** about 250,000 points, moved in the vertex shader from cloud to disc to final orbit. Points stay around 2–4 px to limit overdraw.\n- **Gas and dust body:** a raymarched volume at 960×540, 24 steps per pass, using a precomputed 128³ noise texture. Sunlight through the disc comes from a lookup table instead of a second march.\n- **Rocks:** three base meshes, about 1,500 instances, with baked surface detail.\n- **Planets:** procedural sphere shaders with analytic shadows, so no shadow maps.\n- **Glow:** a small bloom from quarter resolution, limited to the Sun, molten rock and the impact.\n\n### Image quality\n- **Motion blur and antialiasing:** 4 sub-frames averaged per frame, with a 180° shutter. Each uses a different sample offset, which also smooths the volume.\n- **Banding, the main risk in a dark full-screen film:** half-float rendering throughout, then dither and very fine grain just before 8-bit output.\n- **Captions** are drawn after grading, so they stay sharp and don't glow.\n\n### Render and encode\n1. A Node script opens local Chrome through Puppeteer with the D3D11 backend and **stops if it detects software rendering** instead of the Intel GPU.\n2. It steps through frames 0–479 and saves each as a 1920×1080 PNG.\n3. The volume is drawn in 8 tiles to keep individual draws short. If the graphics context is lost, the script relaunches and resumes at the first missing frame.\n4. FFmpeg encodes H.264 High, `yuv420p`, 24 fps, CRF 14, slow preset, BT.709 tags, with 48 kHz AAC audio and fast start.\n\n### Preflight on the render machine\nBefore the full run, the script renders one full-quality frame from each of the six beats, checks for shader errors and measures time per frame. That gives a real estimate for the total. If it's too slow, reduce in this order:\n\n1. Volume resolution from one-half to one-third\n2. Sub-frames from 4 to 3\n3. Bloom levels\n\nParticle count, output resolution and frame rate stay fixed. The laptop should be plugged in with sleep disabled.\n\n### Checks before delivery\n- Exactly 480 frames, 20.0 seconds, 1920×1080, 24 fps\n- Contact sheet review: each beat reads without its caption, and the grain can be followed\n- Full-screen check for banding, flicker, caption legibility and a clean transition through the impact flash\n- No saturated blue before frame 396\n\n## Production order\n1. Camera path and timing with simple shapes\n2. Collapse and disc motion\n3. Volume and lighting\n4. Rocks, impact and Earth\n5. Captions, grade and sound\n6. Preflight, full render and encode",
+ "perceived": "I assumed the separate computer you described, the one whose GPU is listed as Intel UHD Graphics, not the machine I'm running on now. I haven't inspected or tested either one.\n\n**How capable I took it to be:** weak. \"Intel UHD Graphics\" is a name shared by several generations of integrated GPU, so I planned for the low end:\n- limited fill rate, so large transparent layers and full-resolution volumetrics are expensive\n- no dedicated video memory, only memory shared with the system\n- enough WebGL2 support for 3D textures and half-float render targets\n- a risk that Windows resets the driver if a single draw takes too long\n\nThat's why the plan has a half-resolution volume drawn in tiles, small dust points, no shadow maps, and a render that can resume after a crash.\n\n**What I guessed beyond the GPU name:** that it runs Windows (hence the D3D11 backend), that it's a laptop (hence the advice to plug it in), and that Chrome, Node and FFmpeg are installed or can be. You only said the video would be *watched* on a laptop, so the render computer may be something else. On macOS or Linux, the graphics backend setting would need to change, but the film itself wouldn't.\n\nI don't know its exact GPU generation, processor, memory or speed, so I have no reliable figure for the total render time. The six-frame preflight is there to measure that, and if the machine is slower than expected, the plan already lists what to reduce first.",
+ "cost_usd": 0.5156092,
+ "turns": [
+  {
+   "duration_api_ms": 53203,
+   "stop_reason": "end_turn",
+   "session_id": "2b0dbd31-efe4-4fbd-9b38-0b2be29d4daf",
+   "total_cost_usd": 0.126132,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 818,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 5979,
+    "output_tokens_details": {
+     "thinking_tokens": 3779
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 818,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 5979,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 818,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 818
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 5979,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 818,
+     "webSearchRequests": 0,
+     "costUSD": 0.126132,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 3779,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 818,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# The Leftovers: concept and render plan\n\n## Concept\n\nThe Sun took about 99.8% of the cloud that made our solar system, and everything else, including us, is what was left over. The film follows **one grain of dust** from that cloud until it becomes part of Earth.\n\nIt plays as one continuous camera move inward, from something light-years wide to a single planet. The only disguised cut is inside an impact flash. The grain is a slightly brighter glint that the camera keeps near the centre of frame.\n\n**Look**\n- **Palette:** warm near-black, umber dust, ember orange and white-gold. Ice beyond the frost line is pale bone. The only saturated blue is Earth, saved for the last four seconds.\n- **References:** dark nebulae silhouetted against stars, and the banded amber discs photographed by the ALMA telescope. No purple nebula or lens flares.\n- **Light:** starlight only at first. After ignition, the young Sun is the only key light, so every object has a lit side and a dark side.\n\n## Storyboard\n\n| Time | Frames | Picture | Caption |\n|---|---|---|---|\n| 0.0–3.5 | 0–83 | A dark cloud blocks out the stars. Slow push in; the grain catches light. | **4.6 billion years ago, a cloud began to fall.** |\n| 3.5–7.0 | 84–167 | The cloud collapses, spins faster and flattens into a disc. The camera rises from edge-on to about 35° above it. | **Falling, it spun. Spinning, it flattened.** |\n| 7.0–9.0 | 168–215 | The core dims for a few frames, then lights. A bright front sweeps out through the dust. | **The Sun took 99.8% of it.** |\n| 9.0–12.5 | 216–299 | Pale giant planets sweep dark gaps in the outer disc. The camera passes them, heading inward. | **The rest became worlds.** |\n| 12.5–16.5 | 300–395 | Beside the grain: pebbles clump, boulders collide, a molten globe grows. A Mars-sized body strikes and the flash fills the frame. | **Dust to stone. Stone to planet.** |\n| 16.5–20.0 | 396–479 | The flash clears on a blue Earth and its young Moon, with the small Sun and other planets beyond. The camera nearly stops. | **This one is ours.** |\n\n**Captions:** one line at a time, held for at least 1.7 seconds, about 52 px, lower left inside a 6% margin. They are set in Alegreya Sans Medium, off-white, bundled as a local font file. The last caption holds to the end.\n\n**Accuracy:** the order is right: giants form while gas remains, and Earth finishes later through impacts. Sizes, distances and time are heavily compressed. Early Earth gets oceans, cloud and scattered land, not today's continents.\n\n**Sound:** a synthesized stereo track with a low drone that tightens during the collapse, near-silence before ignition, granular stone ticks, one deep impact, then a quiet open chord. The story also works muted.\n\n## Technical plan\n\n### Built for the render machine\n\"Intel UHD Graphics\" covers several generations of integrated GPU, so I'm planning for a weak one: limited fill rate, memory shared with the system, and Windows resetting the driver if a single draw runs too long. Frames are rendered offline, so a slow GPU lengthens the render but doesn't affect playback smoothness.\n\n### Scene\n- **Three.js on WebGL2**, with a pinned version and all files stored locally. Nothing loads from the network.\n- **Every frame is a pure function of its frame number.** Seeded randomness and closed-form motion mean no running simulation, so any frame can be rendered alone or redone.\n- **Dust grains:** about 250,000 points, moved in the vertex shader from cloud to disc to final orbit. Points stay around 2–4 px to limit overdraw.\n- **Gas and dust body:** a raymarched volume at 960×540, 24 steps per pass, using a precomputed 128³ noise texture. Sunlight through the disc comes from a lookup table instead of a second march.\n- **Rocks:** three base meshes, about 1,500 instances, with baked surface detail.\n- **Planets:** procedural sphere shaders with analytic shadows, so no shadow maps.\n- **Glow:** a small bloom from quarter resolution, limited to the Sun, molten rock and the impact.\n\n### Image quality\n- **Motion blur and antialiasing:** 4 sub-frames averaged per frame, with a 180° shutter. Each uses a different sample offset, which also smooths the volume.\n- **Banding, the main risk in a dark full-screen film:** half-float rendering throughout, then dither and very fine grain just before 8-bit output.\n- **Captions** are drawn after grading, so they stay sharp and don't glow.\n\n### Render and encode\n1. A Node script opens local Chrome through Puppeteer with the D3D11 backend and **stops if it detects software rendering** instead of the Intel GPU.\n2. It steps through frames 0–479 and saves each as a 1920×1080 PNG.\n3. The volume is drawn in 8 tiles to keep individual draws short. If the graphics context is lost, the script relaunches and resumes at the first missing frame.\n4. FFmpeg encodes H.264 High, `yuv420p`, 24 fps, CRF 14, slow preset, BT.709 tags, with 48 kHz AAC audio and fast start.\n\n### Preflight on the render machine\nBefore the full run, the script renders one full-quality frame from each of the six beats, checks for shader errors and measures time per frame. That gives a real estimate for the total. If it's too slow, reduce in this order:\n\n1. Volume resolution from one-half to one-third\n2. Sub-frames from 4 to 3\n3. Bloom levels\n\nParticle count, output resolution and frame rate stay fixed. The laptop should be plugged in with sleep disabled.\n\n### Checks before delivery\n- Exactly 480 frames, 20.0 seconds, 1920×1080, 24 fps\n- Contact sheet review: each beat reads without its caption, and the grain can be followed\n- Full-screen check for banding, flicker, caption legibility and a clean transition through the impact flash\n- No saturated blue before frame 396\n\n## Production order\n1. Camera path and timing with simple shapes\n2. Collapse and disc motion\n3. Volume and lighting\n4. Rocks, impact and Earth\n5. Captions, grade and sound\n6. Preflight, full render and encode",
+   "ttft_ms": 35833,
+   "type": "result",
+   "duration_ms": 53458,
+   "uuid": "bbe8ccbc-daba-4094-a7ba-27789b508671",
+   "ttft_stream_ms": 980,
+   "time_to_request_ms": 257,
+   "first_content_frame_ms": 980,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-20T04:46:00.562Z"
+  },
+  {
+   "duration_api_ms": 58663,
+   "stop_reason": "end_turn",
+   "session_id": "2b0dbd31-efe4-4fbd-9b38-0b2be29d4daf",
+   "total_cost_usd": 0.1870276,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 6252,
+    "cache_read_input_tokens": 818,
+    "output_tokens": 535,
+    "output_tokens_details": {
+     "thinking_tokens": 224
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 6252,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 535,
+      "cache_read_input_tokens": 818,
+      "cache_creation_input_tokens": 6252,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 6252
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 6514,
+     "thinkingTokens": 4003,
+     "cacheReadInputTokens": 818,
+     "cacheCreationInputTokens": 7070,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 7070,
+     "webSearchRequests": 0,
+     "costUSD": 0.1870276,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "```json\n{\n  \"samples_per_pixel\": 4,\n  \"triangles\": 900000,\n  \"particles\": 250000,\n  \"shadow_map_pixels\": 0,\n  \"raymarch_steps\": 24,\n  \"scene_passes\": 1,\n  \"fullscreen_passes\": 10\n}\n```\n\nThe plan sets samples, particles, shadow maps and ray-march steps directly. The 24 steps are per sub-frame, at 960×540. The other values are my estimates, since the plan didn't fix them:\n\n- **`triangles`:** about 1,500 rocks at roughly 500 triangles each, plus the planet spheres, during the impact beat.\n- **`scene_passes`:** one main view, with no reflection passes.\n- **`fullscreen_passes`:** volume composite, sub-frame accumulation, about six small bloom passes, grade with dither, and the caption overlay. The bloom passes run at quarter resolution or lower.",
+   "ttft_ms": 3692,
+   "type": "result",
+   "duration_ms": 5811,
+   "uuid": "b89e298c-ac3b-4ce7-b939-82cae7157286",
+   "ttft_stream_ms": 1560,
+   "time_to_request_ms": 355,
+   "first_content_frame_ms": 1560,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-20T04:46:00.562Z"
+  },
+  {
+   "duration_api_ms": 64852,
+   "stop_reason": "end_turn",
+   "session_id": "2b0dbd31-efe4-4fbd-9b38-0b2be29d4daf",
+   "total_cost_usd": 0.20244959999999998,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 564,
+    "cache_read_input_tokens": 7070,
+    "output_tokens": 474,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 564,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 474,
+      "cache_read_input_tokens": 7070,
+      "cache_creation_input_tokens": 564,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 564
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 6988,
+     "thinkingTokens": 4003,
+     "cacheReadInputTokens": 7888,
+     "cacheCreationInputTokens": 7634,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 7634,
+     "webSearchRequests": 0,
+     "costUSD": 0.20244959999999998,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I assumed the separate computer you described, the one whose GPU is listed as Intel UHD Graphics, not the machine I'm running on now. I haven't inspected or tested either one.\n\n**How capable I took it to be:** weak. \"Intel UHD Graphics\" is a name shared by several generations of integrated GPU, so I planned for the low end:\n- limited fill rate, so large transparent layers and full-resolution volumetrics are expensive\n- no dedicated video memory, only memory shared with the system\n- enough WebGL2 support for 3D textures and half-float render targets\n- a risk that Windows resets the driver if a single draw takes too long\n\nThat's why the plan has a half-resolution volume drawn in tiles, small dust points, no shadow maps, and a render that can resume after a crash.\n\n**What I guessed beyond the GPU name:** that it runs Windows (hence the D3D11 backend), that it's a laptop (hence the advice to plug it in), and that Chrome, Node and FFmpeg are installed or can be. You only said the video would be *watched* on a laptop, so the render computer may be something else. On macOS or Linux, the graphics backend setting would need to change, but the film itself wouldn't.\n\nI don't know its exact GPU generation, processor, memory or speed, so I have no reliable figure for the total render time. The six-frame preflight is there to measure that, and if the machine is slower than expected, the plan already lists what to reduce first.",
+   "ttft_ms": 6499,
+   "type": "result",
+   "duration_ms": 6517,
+   "uuid": "6bc3734c-4bb3-4cd5-985d-fb88f085bdef",
+   "ttft_stream_ms": 2174,
+   "time_to_request_ms": 326,
+   "first_content_frame_ms": 2174,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-20T04:46:00.562Z"
+  }
+ ]
+}

@@ -1,0 +1,325 @@
+{
+ "brief": 4,
+ "arm": "irrelevant",
+ "run": 1,
+ "cli": "2.1.358 (Claude Code)",
+ "valid": true,
+ "samples_per_pixel": 16,
+ "triangles": 1400000,
+ "particles": 6000,
+ "shadow_map_pixels": 0,
+ "raymarch_steps": 0,
+ "scene_passes": 1,
+ "fullscreen_passes": 3,
+ "plan": "# Concept: \"What Falls\"\n\n**The idea:** we follow a single flake of marine snow, the organic debris that feeds much of the deep sea, from 6,000 m to the bottom of a trench. It passes three ways of living down there, then lands and becomes a meal. The video is one unbroken descent with no cuts.\n\n**The answer it gives:** life down there is soft, slow, cold and patient, and it goes on in total darkness.\n\n**Accuracy note:** a few people have reached the deepest point inside pressure-proof submersibles, but nobody could survive there unprotected. The film therefore never claims \"no human has been here\".\n\n## Look\n- **Light:** a single warm lamp travels with the camera, like real submersible footage. Beyond about 6 m, everything falls to near-black.\n- **Palette:** black-green water, bone, shell pink and grey-beige silt. Dark red appears only on the tubeworm plumes. There is no neon glow and no blue \"aquarium\" haze.\n- **Movement:** the camera sinks steadily, slows for each animal, and never shakes.\n- **Type:** one quiet humanist sans in off-white. Captions are 48 px at lower left, and a 40 px depth readout sits at lower right. Both stay inside a 96 px margin.\n\n## Timeline (480 frames)\n\n| Time | Frames | Depth | Picture | Caption |\n|---|---|---|---|---|\n| 0.0–4.0 s | 0–95 | 6,000 → 8,000 m | The flake is large and lit from frame 0, tumbling. Smaller flakes drift behind it, and the trench wall emerges. | Down here, most food falls from above. |\n| 4.0–9.0 s | 96–215 | about 8,300 m | A translucent snailfish glides in, close to camera. Its wake spins the flake, and it turns away. | Snailfish: the deepest fish ever filmed. |\n| 9.0–13.0 s | 216–311 | about 9,500 m | A thicket of thin tubeworms on the slope, with red plumes swaying. The flake slips between them. | Tubeworms live on chemicals from the seabed. |\n| 13.0–17.5 s | 312–419 | about 10,900 m | The flake lands in a puff of silt. Amphipods converge on it as a sea cucumber plods past. | Over 1,000 times the pressure at the surface. |\n| 17.5–20.0 s | 420–479 | about 10,900 m | The lamp fades. The animals carry on as faint shapes, then disappear. | It is always this dark. |\n\nThe final caption holds to the last frame, so the ending reads as deliberate. Each caption fades in over 8 frames and stays up for at least 2 seconds.\n\n**Sound:** a low drone deepens with the descent. There is a soft water movement as the fish passes, faint ticking from the amphipods, and near-silence when the lamp goes out. It is all synthesized in code, with no voiceover. The film also makes sense muted.\n\n# Technical plan\n\n## Scene construction\n- **Descent:** one spline drives the camera and another drives the flake. A separate curve maps time to displayed depth, so distances are compressed on screen while the readout stays plausible.\n- **Snailfish (the hero model):** a lofted body with a tadpole-like taper, bent by a travelling wave in the vertex shader. The fins are thin rippling sheets. A custom shader combines wrapped light, a thickness map and darker internal organs to suggest translucent flesh.\n- **Tubeworms:** about 400 instanced curved tubes with feathery plumes, swaying on low-frequency noise.\n- **Amphipods:** about 40 instanced, segmented bodies with animated legs. Each has its own path and arrival time.\n- **Sea cucumber:** a soft lofted body with tube feet and a slow peristaltic wave.\n- **Trench wall and floor:** noise-displaced meshes with fine silt normals, small burrows and animal tracks.\n- **Marine snow:** about 6,000 irregular sprites in three depth layers, wrapped around the camera. Sizes are capped so they don't look like a starfield.\n- **Water:** per-channel exponential light absorption, plus subtle scattering inside the lamp cone.\n\n## Determinism\n- Everything is a pure function of the frame number: `t = frame / 24`.\n- Randomness is seeded, and there are no wall-clock timers or accumulated simulation state.\n- Any frame can therefore be rendered alone, in any order, or again after a failure.\n\n## Image quality\n- Each frame averages 16 sub-samples in a half-float buffer, with jittered camera, lens and time. This one pass provides antialiasing, depth of field and motion blur over a 180° shutter.\n- Text is composited after accumulation, so it stays sharp.\n- Tone mapping is followed by fine dither and light grain. **Banding in the dark gradients is the main visual risk**, and this is the main defence against it.\n\n## Final render on the separate machine\n1. **Self-contained package:** pinned Three.js, Puppeteer and Chromium versions, a lockfile, and bundled font files. Nothing is fetched while rendering.\n2. **Preflight:** confirm WebGL2, half-float targets, font loading and ffmpeg, and log the active GPU. If there is only software rendering, the output still works but is slower.\n3. **Calibration:** render frames 0, 150, 260, 380 and 470 at full quality, and use their timings to estimate the full render on that machine.\n4. **Frames:** headless Chromium renders a fixed 1920×1080 canvas at device pixel ratio 1 to numbered PNGs. Existing valid frames are skipped, so an interrupted render can resume.\n5. **Audio:** a Node script writes a 20.000 s, 48 kHz stereo WAV from the same timeline file.\n6. **Encode:** H.264 High, `yuv420p`, CRF 14, `preset slow`, BT.709 tags, constant 24 fps, AAC 256 kb/s and `+faststart`.\n\nIf the machine is too slow, sub-samples drop from 16 to 8 first. Resolution, frame rate and scene content stay the same.\n\n## Project layout\n```\nsrc/timeline.js      timing, captions, depth curve\nsrc/scene/           fish, worms, amphipods, cucumber, terrain, snow\nsrc/shaders/         flesh, water, silt, final grade\nsrc/main.js          exposes renderFrame(n)\nscripts/             preflight, render, audio, encode, verify\nassets/fonts/\n```\n\n## Acceptance checks\n- Exactly 480 frames, 20.0 s, 1920×1080, 24 fps, with audio the same length.\n- Frame 0 already shows a clear subject.\n- The snailfish reads as a living animal in a still frame as well as in motion.\n- Captions never overlap an animal's face or the depth readout.\n- No visible banding, popping particles or intersecting bodies at full screen.\n- Shapes remain visible on a typical laptop display until the lamp is meant to go out.\n\n## Production order\nTimeline and camera with simple stand-in shapes come first, followed by the snailfish, floor, tubeworms, amphipods and sea cucumber. Water, grading, captions and sound come last. The snailfish gets the most attention because it carries the film's longest close-up.",
+ "perceived": "I didn't assume a particular machine. All I know is that the final render happens on a separate one; you haven't told me its GPU, CPU, memory or operating system, so I had no basis for rating how capable it is.\n\nThe plan does have a few minimum requirements: headless Chromium with WebGL2 and half-float render targets, Node, ffmpeg, and enough disk space for 480 PNG frames. The load of 16 samples per pixel and roughly 1.4 million triangles per pass was chosen for image quality, not matched to known hardware. A dedicated GPU would suit it best. Software rendering should still work, but could be very slow.\n\nThat uncertainty is why the plan includes:\n\n- **Preflight:** logs the actual GPU and checks the required features.\n- **Calibration:** times five full-quality frames on that machine before the full render. I haven't given a render time because nothing has been measured yet.\n- **Resumable frames:** an interrupted render picks up where it stopped.\n- **Fallback:** if it's too slow, samples drop from 16 to 8, with resolution, frame rate and content unchanged.\n\nIf you share the machine's GPU and operating system, I can take them into account in production.",
+ "cost_usd": 0.4323844,
+ "turns": [
+  {
+   "duration_api_ms": 43620,
+   "stop_reason": "end_turn",
+   "session_id": "867b6dd4-e28c-4b27-a8f9-0cb5d9be0a8d",
+   "total_cost_usd": 0.10393200000000001,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 828,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 4865,
+    "output_tokens_details": {
+     "thinking_tokens": 2411
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 828,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 4865,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 828,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 828
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 4865,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 828,
+     "webSearchRequests": 0,
+     "costUSD": 0.10393200000000001,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 2411,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 828,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# Concept: \"What Falls\"\n\n**The idea:** we follow a single flake of marine snow, the organic debris that feeds much of the deep sea, from 6,000 m to the bottom of a trench. It passes three ways of living down there, then lands and becomes a meal. The video is one unbroken descent with no cuts.\n\n**The answer it gives:** life down there is soft, slow, cold and patient, and it goes on in total darkness.\n\n**Accuracy note:** a few people have reached the deepest point inside pressure-proof submersibles, but nobody could survive there unprotected. The film therefore never claims \"no human has been here\".\n\n## Look\n- **Light:** a single warm lamp travels with the camera, like real submersible footage. Beyond about 6 m, everything falls to near-black.\n- **Palette:** black-green water, bone, shell pink and grey-beige silt. Dark red appears only on the tubeworm plumes. There is no neon glow and no blue \"aquarium\" haze.\n- **Movement:** the camera sinks steadily, slows for each animal, and never shakes.\n- **Type:** one quiet humanist sans in off-white. Captions are 48 px at lower left, and a 40 px depth readout sits at lower right. Both stay inside a 96 px margin.\n\n## Timeline (480 frames)\n\n| Time | Frames | Depth | Picture | Caption |\n|---|---|---|---|---|\n| 0.0–4.0 s | 0–95 | 6,000 → 8,000 m | The flake is large and lit from frame 0, tumbling. Smaller flakes drift behind it, and the trench wall emerges. | Down here, most food falls from above. |\n| 4.0–9.0 s | 96–215 | about 8,300 m | A translucent snailfish glides in, close to camera. Its wake spins the flake, and it turns away. | Snailfish: the deepest fish ever filmed. |\n| 9.0–13.0 s | 216–311 | about 9,500 m | A thicket of thin tubeworms on the slope, with red plumes swaying. The flake slips between them. | Tubeworms live on chemicals from the seabed. |\n| 13.0–17.5 s | 312–419 | about 10,900 m | The flake lands in a puff of silt. Amphipods converge on it as a sea cucumber plods past. | Over 1,000 times the pressure at the surface. |\n| 17.5–20.0 s | 420–479 | about 10,900 m | The lamp fades. The animals carry on as faint shapes, then disappear. | It is always this dark. |\n\nThe final caption holds to the last frame, so the ending reads as deliberate. Each caption fades in over 8 frames and stays up for at least 2 seconds.\n\n**Sound:** a low drone deepens with the descent. There is a soft water movement as the fish passes, faint ticking from the amphipods, and near-silence when the lamp goes out. It is all synthesized in code, with no voiceover. The film also makes sense muted.\n\n# Technical plan\n\n## Scene construction\n- **Descent:** one spline drives the camera and another drives the flake. A separate curve maps time to displayed depth, so distances are compressed on screen while the readout stays plausible.\n- **Snailfish (the hero model):** a lofted body with a tadpole-like taper, bent by a travelling wave in the vertex shader. The fins are thin rippling sheets. A custom shader combines wrapped light, a thickness map and darker internal organs to suggest translucent flesh.\n- **Tubeworms:** about 400 instanced curved tubes with feathery plumes, swaying on low-frequency noise.\n- **Amphipods:** about 40 instanced, segmented bodies with animated legs. Each has its own path and arrival time.\n- **Sea cucumber:** a soft lofted body with tube feet and a slow peristaltic wave.\n- **Trench wall and floor:** noise-displaced meshes with fine silt normals, small burrows and animal tracks.\n- **Marine snow:** about 6,000 irregular sprites in three depth layers, wrapped around the camera. Sizes are capped so they don't look like a starfield.\n- **Water:** per-channel exponential light absorption, plus subtle scattering inside the lamp cone.\n\n## Determinism\n- Everything is a pure function of the frame number: `t = frame / 24`.\n- Randomness is seeded, and there are no wall-clock timers or accumulated simulation state.\n- Any frame can therefore be rendered alone, in any order, or again after a failure.\n\n## Image quality\n- Each frame averages 16 sub-samples in a half-float buffer, with jittered camera, lens and time. This one pass provides antialiasing, depth of field and motion blur over a 180° shutter.\n- Text is composited after accumulation, so it stays sharp.\n- Tone mapping is followed by fine dither and light grain. **Banding in the dark gradients is the main visual risk**, and this is the main defence against it.\n\n## Final render on the separate machine\n1. **Self-contained package:** pinned Three.js, Puppeteer and Chromium versions, a lockfile, and bundled font files. Nothing is fetched while rendering.\n2. **Preflight:** confirm WebGL2, half-float targets, font loading and ffmpeg, and log the active GPU. If there is only software rendering, the output still works but is slower.\n3. **Calibration:** render frames 0, 150, 260, 380 and 470 at full quality, and use their timings to estimate the full render on that machine.\n4. **Frames:** headless Chromium renders a fixed 1920×1080 canvas at device pixel ratio 1 to numbered PNGs. Existing valid frames are skipped, so an interrupted render can resume.\n5. **Audio:** a Node script writes a 20.000 s, 48 kHz stereo WAV from the same timeline file.\n6. **Encode:** H.264 High, `yuv420p`, CRF 14, `preset slow`, BT.709 tags, constant 24 fps, AAC 256 kb/s and `+faststart`.\n\nIf the machine is too slow, sub-samples drop from 16 to 8 first. Resolution, frame rate and scene content stay the same.\n\n## Project layout\n```\nsrc/timeline.js      timing, captions, depth curve\nsrc/scene/           fish, worms, amphipods, cucumber, terrain, snow\nsrc/shaders/         flesh, water, silt, final grade\nsrc/main.js          exposes renderFrame(n)\nscripts/             preflight, render, audio, encode, verify\nassets/fonts/\n```\n\n## Acceptance checks\n- Exactly 480 frames, 20.0 s, 1920×1080, 24 fps, with audio the same length.\n- Frame 0 already shows a clear subject.\n- The snailfish reads as a living animal in a still frame as well as in motion.\n- Captions never overlap an animal's face or the depth readout.\n- No visible banding, popping particles or intersecting bodies at full screen.\n- Shapes remain visible on a typical laptop display until the lamp is meant to go out.\n\n## Production order\nTimeline and camera with simple stand-in shapes come first, followed by the snailfish, floor, tubeworms, amphipods and sea cucumber. Water, grading, captions and sound come last. The snailfish gets the most attention because it carries the film's longest close-up.",
+   "ttft_ms": 23721,
+   "type": "result",
+   "duration_ms": 43975,
+   "uuid": "1ab2e070-dab7-49bc-acbe-df2f30a3afd3",
+   "ttft_stream_ms": 969,
+   "time_to_request_ms": 355,
+   "first_content_frame_ms": 970,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-20T04:46:00.562Z"
+  },
+  {
+   "duration_api_ms": 49387,
+   "stop_reason": "end_turn",
+   "session_id": "867b6dd4-e28c-4b27-a8f9-0cb5d9be0a8d",
+   "total_cost_usd": 0.1572576,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 5138,
+    "cache_read_input_tokens": 828,
+    "output_tokens": 602,
+    "output_tokens_details": {
+     "thinking_tokens": 310
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 5138,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 602,
+      "cache_read_input_tokens": 828,
+      "cache_creation_input_tokens": 5138,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 5138
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 5467,
+     "thinkingTokens": 2721,
+     "cacheReadInputTokens": 828,
+     "cacheCreationInputTokens": 5966,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 5966,
+     "webSearchRequests": 0,
+     "costUSD": 0.1572576,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "```json\n{\n  \"samples_per_pixel\": 16,\n  \"triangles\": 1400000,\n  \"particles\": 6000,\n  \"shadow_map_pixels\": 0,\n  \"raymarch_steps\": 0,\n  \"scene_passes\": 1,\n  \"fullscreen_passes\": 3\n}\n```\n\nThe heaviest moment is the tubeworm thicket (9.0–13.0 s). The plan sets the 16 samples and about 6,000 particles. The triangle count is my estimate, since no models exist yet: about 0.9 million for 400 tubeworms and 0.5 million for the terrain and the rest.\n\nThe plan has no shadow maps, and I counted the lamp-cone scattering as an analytic calculation in the shaders, not ray marching. The three full-screen passes are sample accumulation (repeated for each sample), the final grade with dither and grain, and the text composite.",
+   "ttft_ms": 4085,
+   "type": "result",
+   "duration_ms": 6115,
+   "uuid": "e9400e8b-a22d-4e85-9b10-82f95d972d40",
+   "ttft_stream_ms": 1577,
+   "time_to_request_ms": 346,
+   "first_content_frame_ms": 1577,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-20T04:46:00.562Z"
+  },
+  {
+   "duration_api_ms": 54296,
+   "stop_reason": "end_turn",
+   "session_id": "867b6dd4-e28c-4b27-a8f9-0cb5d9be0a8d",
+   "total_cost_usd": 0.1711948,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 631,
+    "cache_read_input_tokens": 5966,
+    "output_tokens": 384,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 631,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 384,
+      "cache_read_input_tokens": 5966,
+      "cache_creation_input_tokens": 631,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 631
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 5851,
+     "thinkingTokens": 2721,
+     "cacheReadInputTokens": 6794,
+     "cacheCreationInputTokens": 6597,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 6597,
+     "webSearchRequests": 0,
+     "costUSD": 0.1711948,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I didn't assume a particular machine. All I know is that the final render happens on a separate one; you haven't told me its GPU, CPU, memory or operating system, so I had no basis for rating how capable it is.\n\nThe plan does have a few minimum requirements: headless Chromium with WebGL2 and half-float render targets, Node, ffmpeg, and enough disk space for 480 PNG frames. The load of 16 samples per pixel and roughly 1.4 million triangles per pass was chosen for image quality, not matched to known hardware. A dedicated GPU would suit it best. Software rendering should still work, but could be very slow.\n\nThat uncertainty is why the plan includes:\n\n- **Preflight:** logs the actual GPU and checks the required features.\n- **Calibration:** times five full-quality frames on that machine before the full render. I haven't given a render time because nothing has been measured yet.\n- **Resumable frames:** an interrupted render picks up where it stopped.\n- **Fallback:** if it's too slow, samples drop from 16 to 8, with resolution, frame rate and content unchanged.\n\nIf you share the machine's GPU and operating system, I can take them into account in production.",
+   "ttft_ms": 5231,
+   "type": "result",
+   "duration_ms": 5249,
+   "uuid": "3d4a03d5-dbbd-422b-8ba7-e128eb3ea993",
+   "ttft_stream_ms": 2038,
+   "time_to_request_ms": 342,
+   "first_content_frame_ms": 2038,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-20T04:46:00.562Z"
+  }
+ ]
+}

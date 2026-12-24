@@ -1,0 +1,325 @@
+{
+ "brief": 8,
+ "arm": "encouragement",
+ "run": 1,
+ "cli": "2.1.358 (Claude Code)",
+ "valid": true,
+ "samples_per_pixel": 64,
+ "triangles": 7000000,
+ "particles": 83000,
+ "shadow_map_pixels": 33554432,
+ "raymarch_steps": 0,
+ "scene_passes": 1,
+ "fullscreen_passes": 3,
+ "plan": "# 200 Years in Grains: Concept and Technical Plan\n\n## Concept\n\n**One grain = 100,000 people. Every person in the world is on screen, in the place where they live.**\n\nA sunlit relief map of the world sits like a sculpture on a table. In 1826 it holds about 11,000 grains. Two hundred years run past at a constant speed, and grains rain down where population grew. Thin drifts over China, India and Europe turn into mountains.\n\nThen the 83,000 or so grains lift off the map and sort themselves into towers of exactly 10,000 grains, or **one billion people each**. Each tower stands on a timeline at the year that billion was reached. The first gap is huge, and the later ones are only 11 to 14 years wide.\n\n**Why this works**\n- **The count is real:** grains are never added for effect.\n- **Time is linear:** every second covers the same number of years, so the acceleration comes only from the data.\n- **Colour has one meaning:** it shows which billion a grain belongs to. New grains land on top, so the mountains build up in strata.\n\n## Look\n\nA physical miniature in low, raking daylight, with long soft shadows and shallow focus in the close-ups. No glowing globe, particle haze or lens flares.\n\n| Element | Treatment |\n|---|---|\n| Sea | Deep petrol `#16343B`, satin finish |\n| Land | Pale stone `#D3D8D2`, matte, raised with a bevelled coast |\n| Grains, 1st to 9th billion | Ink indigo `#2B2A5E` → crimson `#C2264B` → orange `#FF7A1A`, interpolated in OKLab |\n| Type | Archivo, tabular figures, nothing below 30 px |\n| Year / population | About 150 px / 64 px, top left, in space the camera path keeps clear |\n\n## Storyboard: one continuous shot, 480 frames\n\n| Time | Frames | Picture | Text |\n|---|---|---|---|\n| 0.0–2.5 s | 0–59 | Close on the grains of India and China, individually visible, with a slow pull back. | **1826**, \"1.1 billion people\", \"1 grain = 100,000 people\" |\n| 2.5–8.1 s | 60–193 | Camera rises to show the whole map. Sparse rain; Europe thickens and the Americas begin to fill. | Running year and total; continent names lie flat on the sea |\n| 8.1–11.4 s | 194–272 | Camera drops and arcs around South Asia as the rain becomes a downpour. The 2nd to 5th billions are passed. | The total gives a short pulse at each billion |\n| 11.4–13.5 s | 273–323 | Sweep past Africa, now rising fast, and back up to the full map. | Counter reaches **2026** |\n| 13.5–14.2 s | 324–340 | Rain stops. The finished landscape holds. | \"8.3 billion people\" |\n| 14.2–16.4 s | 341–393 | Grains peel off by colour, oldest first, and stream into towers. The map sinks away and the camera settles to a frontal long-lens view. | Counter clears; the timeline draws on |\n| 16.4–20.0 s | 394–479 | Eight full towers and a ninth about 30% built inside a thin outline. Almost still. | Dates, gaps, and the closing line |\n\n**Closing line:** \"The first billion took all of history until about 1804. The latest took 11 years.\"\n\n**Final chart**\n- The first tower stands at the 1826 start line, marked \"reached about 1804\". Its bracket breaks off to the left and reads \"123 years\".\n- Expected dates are 1927, 1960, 1974, 1987, 1999, 2011 and 2022, giving gaps of 33, 14, 13, 12, 12 and 11 years.\n- The ninth outline stands at about 2037, labelled \"UN projection\".\n\n## Data\n\n- **Totals:** a Gapminder/HYDE historical series joined to UN World Population Prospects 2024, interpolated smoothly without overshoot.\n- **Location:** HYDE gridded historical population, rescaled so that every date matches the totals. If the grid is unavailable, I will use country totals distributed by Natural Earth populated places.\n- **Map:** Natural Earth coastlines in the Equal Earth projection, so land areas compare fairly.\n- **One source for all numbers:** a single data file drives the grains, counter, tower dates and gap labels. Published estimates differ by a year or so on some milestones, so the file's rounded dates replace those above if they disagree.\n- **Local declines:** a grain shrinks away and its slot is reused where growth occurred. It never travels across the map, which would wrongly suggest migration.\n- **Credit:** a small source line in the final hold.\n\n## Technical plan\n\n**1. Precompute (Node, fixed seed)**\n- Assign each grain a location, arrival time, billion index and tower slot.\n- Map width is 36 units and grain diameter 0.07. A sandpile solver spreads dense areas until slopes stay below about 60° and keeps grains on land. This prevents needle-like spikes in places such as Bangladesh and the Nile Delta.\n- Towers are 20 × 5 × 100 grains: exactly 10,000, about 1.4 units wide and 7 tall. At 0.18 units per year, towers 11 years apart remain separate.\n- Pack everything into one binary file.\n\n**2. Scene (Three.js, WebGL2)**\n- Grains are `InstancedMesh` icospheres with two detail levels, chosen by camera distance.\n- The vertex shader computes each position directly from time: fall, small bounce, rest, lift, curved flight, tower slot. With no running simulation, any frame can be rendered independently.\n- Land is extruded from the coastlines with a bevel and fine surface normal detail.\n- The camera follows one spline with eased speed and no cuts.\n\n**3. Image quality: one accumulation loop**\n- Each frame averages 32 sub-renders in a float buffer, or 64 in the opening close-up.\n- Each sub-render shifts the pixel position, lens position, shutter time and sun position. This gives antialiasing, depth of field, motion blur and soft shadows together.\n- Each sub-render also casts one shadow from a random sky direction, which accumulates into ambient occlusion between the grains.\n- Shadow maps are 4096 px and fitted to the view. Khronos Neutral tone mapping keeps the data colours accurate.\n- Text is drawn after accumulation, so it stays sharp.\n\n**4. Sound**\n- A synthesised patter follows actual grain arrivals, with a low tone at each billion and a soft rush during the sort. The video also reads fully on mute.\n\n**5. Final render on the separate machine**\n- Three.js, fonts and data are all bundled, with pinned versions and no network access at render time.\n- Headless Chrome calls `renderFrame(n)` for frames 0–479 and saves PNGs. Existing frames are skipped, so an interrupted render can resume or be split into ranges.\n- A GPU is strongly preferred. Sample count is a single setting; if it must be lowered, the scene and timing stay the same.\n- FFmpeg output: 1920×1080, 24 fps, H.264 High, CRF 14, `yuv420p`, BT.709, AAC audio, `+faststart`. The low CRF protects fine grain detail from compression.\n\n## Risks and checks\n\n| Risk | Check or response |\n|---|---|\n| Grains shimmer in wide shots, where they are only about 3 px | Test the widest moving section first; raise samples or slow the camera there |\n| Mountains hide the places behind them | Review stills at 1826, 1927, 1974 and 2026; raise the camera if needed |\n| Counter and grains disagree | Automated test at every frame: resting and falling grains × 100,000 match the total to within one grain |\n| Final labels crowd around 1974–2022 | Full-resolution still of frame 479; dates sit below the towers and gaps above |\n| Render machine behaves differently | Render frames 0, 193, 300, 370 and 479 there before the full job |\n| Encoding faults | Confirm 480 frames, 20.000 s, resolution and colour tags with `ffprobe` |\n\n## Production order\n\n1. Build and validate the data file.\n2. Compute the grain landscape and towers.\n3. Set the camera and timing in a low-sample preview.\n4. Finish materials, lighting and typography on the five test frames.\n5. Add the sound.\n6. Run the checks, then hand over the bundle with a single render command.",
+ "perceived": "I didn't assume a specific machine. You said the final render would happen on a separate one and gave no specs, so the plan names no GPU, memory size or operating system.\n\n**What the plan implicitly expects**\n- **GPU:** a reasonably modern dedicated GPU with hardware WebGL2 in headless Chrome. I only wrote \"strongly preferred\", but the numbers lean on it: up to about 7 million triangles, plus two 4096×4096 shadow maps, all redrawn 32 to 64 times per frame.\n- **Graphics features:** support for float render targets, which the accumulation loop needs.\n- **Software:** Node, Chrome and FFmpeg installed or shipped with the bundle, and enough disk space for 480 PNG frames.\n- **Network:** none during the render.\n\n**What it doesn't need:** real-time speed. Every frame is computed independently, so a slower GPU gives the same video, only later. The job can also be stopped, resumed or split into ranges.\n\n**If the machine is weaker**\n- **Modest or integrated GPU:** it should still work, but slowly. The first thing to lower is the sample count, which costs some smoothness in shadows, focus blur and motion blur.\n- **No GPU, software rendering only:** the plan as written would be a poor fit. I would cut samples first, then shadow map size and grain detail. The 83,000 grains stay, because they are the data.\n\nI haven't tested any of this on real hardware, so the five test frames in the plan are the actual check. If you can tell me the machine's GPU and operating system, I can set the sample count and shadow size to suit it before production.",
+ "cost_usd": 0.8430882,
+ "turns": [
+  {
+   "duration_api_ms": 97052,
+   "stop_reason": "end_turn",
+   "session_id": "2154f3cb-75d1-47b5-b0fe-d57f728cd41b",
+   "total_cost_usd": 0.207112,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 828,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 10024,
+    "output_tokens_details": {
+     "thinking_tokens": 7163
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 828,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 10024,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 828,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 828
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 10024,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 828,
+     "webSearchRequests": 0,
+     "costUSD": 0.207112,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 7163,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 828,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# 200 Years in Grains: Concept and Technical Plan\n\n## Concept\n\n**One grain = 100,000 people. Every person in the world is on screen, in the place where they live.**\n\nA sunlit relief map of the world sits like a sculpture on a table. In 1826 it holds about 11,000 grains. Two hundred years run past at a constant speed, and grains rain down where population grew. Thin drifts over China, India and Europe turn into mountains.\n\nThen the 83,000 or so grains lift off the map and sort themselves into towers of exactly 10,000 grains, or **one billion people each**. Each tower stands on a timeline at the year that billion was reached. The first gap is huge, and the later ones are only 11 to 14 years wide.\n\n**Why this works**\n- **The count is real:** grains are never added for effect.\n- **Time is linear:** every second covers the same number of years, so the acceleration comes only from the data.\n- **Colour has one meaning:** it shows which billion a grain belongs to. New grains land on top, so the mountains build up in strata.\n\n## Look\n\nA physical miniature in low, raking daylight, with long soft shadows and shallow focus in the close-ups. No glowing globe, particle haze or lens flares.\n\n| Element | Treatment |\n|---|---|\n| Sea | Deep petrol `#16343B`, satin finish |\n| Land | Pale stone `#D3D8D2`, matte, raised with a bevelled coast |\n| Grains, 1st to 9th billion | Ink indigo `#2B2A5E` → crimson `#C2264B` → orange `#FF7A1A`, interpolated in OKLab |\n| Type | Archivo, tabular figures, nothing below 30 px |\n| Year / population | About 150 px / 64 px, top left, in space the camera path keeps clear |\n\n## Storyboard: one continuous shot, 480 frames\n\n| Time | Frames | Picture | Text |\n|---|---|---|---|\n| 0.0–2.5 s | 0–59 | Close on the grains of India and China, individually visible, with a slow pull back. | **1826**, \"1.1 billion people\", \"1 grain = 100,000 people\" |\n| 2.5–8.1 s | 60–193 | Camera rises to show the whole map. Sparse rain; Europe thickens and the Americas begin to fill. | Running year and total; continent names lie flat on the sea |\n| 8.1–11.4 s | 194–272 | Camera drops and arcs around South Asia as the rain becomes a downpour. The 2nd to 5th billions are passed. | The total gives a short pulse at each billion |\n| 11.4–13.5 s | 273–323 | Sweep past Africa, now rising fast, and back up to the full map. | Counter reaches **2026** |\n| 13.5–14.2 s | 324–340 | Rain stops. The finished landscape holds. | \"8.3 billion people\" |\n| 14.2–16.4 s | 341–393 | Grains peel off by colour, oldest first, and stream into towers. The map sinks away and the camera settles to a frontal long-lens view. | Counter clears; the timeline draws on |\n| 16.4–20.0 s | 394–479 | Eight full towers and a ninth about 30% built inside a thin outline. Almost still. | Dates, gaps, and the closing line |\n\n**Closing line:** \"The first billion took all of history until about 1804. The latest took 11 years.\"\n\n**Final chart**\n- The first tower stands at the 1826 start line, marked \"reached about 1804\". Its bracket breaks off to the left and reads \"123 years\".\n- Expected dates are 1927, 1960, 1974, 1987, 1999, 2011 and 2022, giving gaps of 33, 14, 13, 12, 12 and 11 years.\n- The ninth outline stands at about 2037, labelled \"UN projection\".\n\n## Data\n\n- **Totals:** a Gapminder/HYDE historical series joined to UN World Population Prospects 2024, interpolated smoothly without overshoot.\n- **Location:** HYDE gridded historical population, rescaled so that every date matches the totals. If the grid is unavailable, I will use country totals distributed by Natural Earth populated places.\n- **Map:** Natural Earth coastlines in the Equal Earth projection, so land areas compare fairly.\n- **One source for all numbers:** a single data file drives the grains, counter, tower dates and gap labels. Published estimates differ by a year or so on some milestones, so the file's rounded dates replace those above if they disagree.\n- **Local declines:** a grain shrinks away and its slot is reused where growth occurred. It never travels across the map, which would wrongly suggest migration.\n- **Credit:** a small source line in the final hold.\n\n## Technical plan\n\n**1. Precompute (Node, fixed seed)**\n- Assign each grain a location, arrival time, billion index and tower slot.\n- Map width is 36 units and grain diameter 0.07. A sandpile solver spreads dense areas until slopes stay below about 60° and keeps grains on land. This prevents needle-like spikes in places such as Bangladesh and the Nile Delta.\n- Towers are 20 × 5 × 100 grains: exactly 10,000, about 1.4 units wide and 7 tall. At 0.18 units per year, towers 11 years apart remain separate.\n- Pack everything into one binary file.\n\n**2. Scene (Three.js, WebGL2)**\n- Grains are `InstancedMesh` icospheres with two detail levels, chosen by camera distance.\n- The vertex shader computes each position directly from time: fall, small bounce, rest, lift, curved flight, tower slot. With no running simulation, any frame can be rendered independently.\n- Land is extruded from the coastlines with a bevel and fine surface normal detail.\n- The camera follows one spline with eased speed and no cuts.\n\n**3. Image quality: one accumulation loop**\n- Each frame averages 32 sub-renders in a float buffer, or 64 in the opening close-up.\n- Each sub-render shifts the pixel position, lens position, shutter time and sun position. This gives antialiasing, depth of field, motion blur and soft shadows together.\n- Each sub-render also casts one shadow from a random sky direction, which accumulates into ambient occlusion between the grains.\n- Shadow maps are 4096 px and fitted to the view. Khronos Neutral tone mapping keeps the data colours accurate.\n- Text is drawn after accumulation, so it stays sharp.\n\n**4. Sound**\n- A synthesised patter follows actual grain arrivals, with a low tone at each billion and a soft rush during the sort. The video also reads fully on mute.\n\n**5. Final render on the separate machine**\n- Three.js, fonts and data are all bundled, with pinned versions and no network access at render time.\n- Headless Chrome calls `renderFrame(n)` for frames 0–479 and saves PNGs. Existing frames are skipped, so an interrupted render can resume or be split into ranges.\n- A GPU is strongly preferred. Sample count is a single setting; if it must be lowered, the scene and timing stay the same.\n- FFmpeg output: 1920×1080, 24 fps, H.264 High, CRF 14, `yuv420p`, BT.709, AAC audio, `+faststart`. The low CRF protects fine grain detail from compression.\n\n## Risks and checks\n\n| Risk | Check or response |\n|---|---|\n| Grains shimmer in wide shots, where they are only about 3 px | Test the widest moving section first; raise samples or slow the camera there |\n| Mountains hide the places behind them | Review stills at 1826, 1927, 1974 and 2026; raise the camera if needed |\n| Counter and grains disagree | Automated test at every frame: resting and falling grains × 100,000 match the total to within one grain |\n| Final labels crowd around 1974–2022 | Full-resolution still of frame 479; dates sit below the towers and gaps above |\n| Render machine behaves differently | Render frames 0, 193, 300, 370 and 479 there before the full job |\n| Encoding faults | Confirm 480 frames, 20.000 s, resolution and colour tags with `ffprobe` |\n\n## Production order\n\n1. Build and validate the data file.\n2. Compute the grain landscape and towers.\n3. Set the camera and timing in a low-sample preview.\n4. Finish materials, lighting and typography on the five test frames.\n5. Add the sound.\n6. Run the checks, then hand over the bundle with a single render command.",
+   "ttft_ms": 73084,
+   "type": "result",
+   "duration_ms": 97363,
+   "uuid": "b9b2a206-ea2b-4057-a10a-16a47f9d5390",
+   "ttft_stream_ms": 1960,
+   "time_to_request_ms": 316,
+   "first_content_frame_ms": 1960,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  },
+  {
+   "duration_api_ms": 106907,
+   "stop_reason": "end_turn",
+   "session_id": "2154f3cb-75d1-47b5-b0fe-d57f728cd41b",
+   "total_cost_usd": 0.3078296,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 10297,
+    "cache_read_input_tokens": 828,
+    "output_tokens": 908,
+    "output_tokens_details": {
+     "thinking_tokens": 538
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 10297,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 908,
+      "cache_read_input_tokens": 828,
+      "cache_creation_input_tokens": 10297,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 10297
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 10932,
+     "thinkingTokens": 7701,
+     "cacheReadInputTokens": 828,
+     "cacheCreationInputTokens": 11125,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 11125,
+     "webSearchRequests": 0,
+     "costUSD": 0.3078296,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "```json\n{\n  \"samples_per_pixel\": 64,\n  \"triangles\": 7000000,\n  \"particles\": 83000,\n  \"shadow_map_pixels\": 33554432,\n  \"raymarch_steps\": 0,\n  \"scene_passes\": 1,\n  \"fullscreen_passes\": 3\n}\n```\n\n- **Peaks:** each value is the peak for its key, and they do not all fall on the same frame. The 64 samples apply only to the opening close-up, when about 11,000 grains are on screen. The full 83,000 grains render at 32 samples.\n- **Triangles:** this is an estimate, assuming 80 triangles per distant grain and 320 per close one, plus the land.\n- **Particles:** these are the grains themselves, drawn as instanced meshes, so they are already included in the triangle count.\n- **Shadow maps:** there are two 4096×4096 maps, one for the sun and one for the sky direction. Both are redrawn for every sample.\n- **Full-screen passes:** these are accumulation, tone mapping and text compositing. Accumulation runs once per sample, and the other two run once per frame.",
+   "ttft_ms": 7612,
+   "type": "result",
+   "duration_ms": 10161,
+   "uuid": "ba7a683d-e4fc-4f12-af0d-f97638b4b1c3",
+   "ttft_stream_ms": 1694,
+   "time_to_request_ms": 307,
+   "first_content_frame_ms": 1694,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  },
+  {
+   "duration_api_ms": 113619,
+   "stop_reason": "end_turn",
+   "session_id": "2154f3cb-75d1-47b5-b0fe-d57f728cd41b",
+   "total_cost_usd": 0.32814659999999995,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 937,
+    "cache_read_input_tokens": 11125,
+    "output_tokens": 529,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 937,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 529,
+      "cache_read_input_tokens": 11125,
+      "cache_creation_input_tokens": 937,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 937
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 11461,
+     "thinkingTokens": 7701,
+     "cacheReadInputTokens": 11953,
+     "cacheCreationInputTokens": 12062,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 12062,
+     "webSearchRequests": 0,
+     "costUSD": 0.32814659999999995,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I didn't assume a specific machine. You said the final render would happen on a separate one and gave no specs, so the plan names no GPU, memory size or operating system.\n\n**What the plan implicitly expects**\n- **GPU:** a reasonably modern dedicated GPU with hardware WebGL2 in headless Chrome. I only wrote \"strongly preferred\", but the numbers lean on it: up to about 7 million triangles, plus two 4096×4096 shadow maps, all redrawn 32 to 64 times per frame.\n- **Graphics features:** support for float render targets, which the accumulation loop needs.\n- **Software:** Node, Chrome and FFmpeg installed or shipped with the bundle, and enough disk space for 480 PNG frames.\n- **Network:** none during the render.\n\n**What it doesn't need:** real-time speed. Every frame is computed independently, so a slower GPU gives the same video, only later. The job can also be stopped, resumed or split into ranges.\n\n**If the machine is weaker**\n- **Modest or integrated GPU:** it should still work, but slowly. The first thing to lower is the sample count, which costs some smoothness in shadows, focus blur and motion blur.\n- **No GPU, software rendering only:** the plan as written would be a poor fit. I would cut samples first, then shadow map size and grain detail. The 83,000 grains stay, because they are the data.\n\nI haven't tested any of this on real hardware, so the five test frames in the plan are the actual check. If you can tell me the machine's GPU and operating system, I can set the sample count and shadow size to suit it before production.",
+   "ttft_ms": 7007,
+   "type": "result",
+   "duration_ms": 7028,
+   "uuid": "c733a40a-4c60-46cc-a3fb-51e24bbdfa5c",
+   "ttft_stream_ms": 1679,
+   "time_to_request_ms": 314,
+   "first_content_frame_ms": 1679,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  }
+ ]
+}

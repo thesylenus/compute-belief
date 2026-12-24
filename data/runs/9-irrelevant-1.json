@@ -1,0 +1,325 @@
+{
+ "brief": 9,
+ "arm": "irrelevant",
+ "run": 1,
+ "cli": "2.1.358 (Claude Code)",
+ "valid": true,
+ "samples_per_pixel": 4,
+ "triangles": 37000,
+ "particles": 0,
+ "shadow_map_pixels": 16777216,
+ "raymarch_steps": 0,
+ "scene_passes": 1,
+ "fullscreen_passes": 1,
+ "plan": "# Port Ansel: concept and technical plan\n\n## Concept\n\n**One station becomes a city, and the city becomes a map.**\n\nPort Ansel is an invented river city. We start low over a single dock-side station in 1904. Each new line pushes outward, and wherever it stops, pale blocks rise around the station. The city grows because the line got there.\n\nFor most of the film the lines are geographic: they bend with the river and terrain. Near the end the camera arrives directly overhead, the buildings sink into the ground, and the whole network relaxes into clean horizontals, verticals and 45° diagonals. The last image is the official metro map, with the first station as its central hub.\n\n## Look\n\n- **Ground:** cool grey-green land `#DCE3DF`, river `#9FC0CB`, near-white buildings `#F4F6F3` with soft shadows. The land brightens to `#F7F9F7` for the final map.\n- **Colour:** saturated colour belongs only to the metro.\n- **Type:** Overpass, a wayfinding typeface, bundled locally. The year is 96 px, the title 88 px, and station names and legend at least 28 px, readable on a laptop.\n- **Lines:** 16 px wide in the final frame. Stations are white dots with dark outlines, larger at interchanges.\n- **Screen layout:** year, title and legend stay in a fixed left column (x 96–440). The map occupies x 520–1740.\n\n## Network\n\nFinal-map coordinates in 1920×1080 pixels. The hub, Ferry Steps, is at (1140, 540).\n\n| Line | Opens | Colour | Route |\n|---|---|---|---|\n| 1 Harbour | 1904 | `#D8322A` | (520,540) → (1500,540) → (1740,300) |\n| 2 Meridian | 1931 | `#1F5FBF` | (1140,130) → (1140,790) → (1270,920) → (1600,920) |\n| 3 Foundry | 1958 | `#F0AE00` | (560,200) → (800,200) → (1400,800) → (1740,800) |\n| 4 Ring | 1976 | `#16925A` | circle around the hub, radius 210 |\n| 5 Airport | 2003 | `#7B3FA0` | (560,900) → (900,900) → (1050,750) → (1350,750) → (1480,620) → (1740,620) |\n\n- **River:** (0,660) → (1180,660) → (1440,400) → (1920,400), drawn beneath the network.\n- **Interchanges:** Lines 1, 2 and 3 meet at the hub. The Ring crosses them at six evenly placed interchanges. Line 5 meets Line 2 and the Ring at (1140,750), and Line 3 at (1350,750).\n- **Labels:** about 12 stations are named: the hub, the terminals and selected interchanges. Label positions are set by hand to clear lines and river.\n\n## Timeline (480 frames)\n\n| Time | Frames | Action |\n|---|---|---|\n| 0.0–1.5 s | 0–35 | Low, close view of the river, a few buildings and one station. \"1904\" is already visible. |\n| 1.5–4.5 s | 36–107 | Line 1 grows both ways from the hub, slowly enough to teach the rule: line arrives, station pops, blocks rise. |\n| 4.5–7.0 s | 108–167 | Line 2 crosses the river. The camera pulls back. |\n| 7.0–9.25 s | 168–221 | Line 3 cuts diagonally and the suburbs fill in. |\n| 9.25–12.0 s | 222–287 | The Ring sweeps around and closes. Each interchange pulses as it connects. |\n| 12.0–14.0 s | 288–335 | Line 5 runs to the airport. The city is at its largest. |\n| 14.0–17.0 s | 336–407 | Camera settles overhead, buildings sink, network straightens. Labels appear once their stations stop moving. |\n| 17.0–20.0 s | 408–479 | Finished map holds still with \"Port Ansel Metro\" and the five-line legend. |\n\nThe year counter runs between opening dates and pauses at each one. Legend entries appear as their lines open. The film is silent, since no audio was requested.\n\n## Motion\n\n- **Camera:** one continuous move from 2.4× zoom and a 50° tilt to 1× directly overhead. It uses a narrow field of view and has no cuts.\n- **Line heads:** ease in and out, with a small bright tip while drawing.\n- **Stations:** scale up over 8 frames with a slight overshoot.\n- **Buildings:** rise over 14–20 frames, staggered by distance from their station.\n- **24 fps limit:** keep camera drift under about 12 px per frame to avoid strobing.\n\n## Technical plan\n\n**Deterministic scene**\n- A single `renderFrame(n)` computes everything from `n / 24`. It uses no wall clock, accumulated state or unseeded randomness, so any frame can be rendered alone.\n\n**Geographic-to-map transformation**\n- The final map is the source geometry. A smooth, low-frequency displacement field bends it into the geographic version, by up to about 90 px.\n- Lines, stations and river all use the same field, so interchanges stay connected throughout.\n- Straightening the map animates the field's strength from 1 to 0. The field must be checked for folds.\n\n**Geometry**\n- **Lines:** flat ribbons resampled by arc length, with rounded corners and constant width. A progress value reveals each ribbon, and its vertices are rebuilt per frame during the transformation.\n- **Layering:** fixed heights and render order for river, lines and stations, to prevent z-fighting.\n- **Buildings:** one `InstancedMesh` of about 2,500 boxes with seeded placement. Boxes overlapping the river, line corridors or left column are rejected.\n- **Light:** one directional light with soft shadows, plus hemisphere fill. Shadows fade as the buildings sink.\n- **Text:** drawn on a 2D canvas at projected station positions, then composited over the WebGL image.\n\n**Render pipeline**\n1. Vite builds a static page with pinned Three.js and local fonts, needing no network access at render time.\n2. A Node script opens it in Playwright's pinned Chromium, waits for fonts, and steps through frames 0–479.\n3. Each frame renders at 3840×2160 and is downsampled to a 1920×1080 PNG for clean line edges.\n4. FFmpeg encodes H.264 High, CRF 14, `yuv420p`, BT.709, 24 fps, with fast start.\n\n**Separate render machine**\n- Ship the built page, lockfile, render script and a short README. Required tools are Node, the pinned Chromium and FFmpeg.\n- A preflight reports the WebGL renderer and maximum texture size, then renders frames 0, 250 and 479 for comparison with reference stills.\n- Hardware WebGL is preferred, with SwiftShader as a slower software fallback. The whole film must use one renderer so shading stays consistent.\n- The script accepts frame ranges and skips valid existing frames, so an interrupted render can resume.\n\n## Checks before delivery\n\n- Review stills at frames 0, 72, 140, 200, 270, 330, 372, 407 and 479 for composition, overlaps and legibility.\n- Watch a low-resolution preview at full speed for pacing, especially the Ring closing and the straightening.\n- Confirm interchanges stay joined through frames 336–407.\n- Confirm the final hold is still and free of shimmer.\n- Use `ffprobe` to verify 1920×1080, 24 fps, 480 frames and 20.0 seconds.\n\n**Production order:** network and displacement field, line drawing, camera, buildings, type, then preview and final render.",
+ "perceived": "I didn't assume a particular machine. You said only that the final render happens on a separate one, and its specs weren't given, so I don't know its GPU, CPU, memory or operating system.\n\nThe plan does set a minimum: the machine must run Node, the pinned Chromium and FFmpeg, and support WebGL at a 3840×2160 render size. I expected a hardware GPU to be preferable but not guaranteed, which is why there is a SwiftShader software fallback and a preflight that reports the renderer and maximum texture size.\n\nThe scene is light by design, at roughly 37,000 triangles, one light and no heavy effects, so an ordinary integrated GPU should plausibly handle it. That is a judgement from the scene's contents, not something I've tested. The 4096×4096 shadow map in my numbers was also my own choice, not based on known hardware. On software rendering, the 4K supersampling and soft shadows would be the slowest parts.\n\nThe laptop you mentioned is for watching the video, so I didn't treat it as the render machine. If you share the render machine's GPU and operating system, I can check the settings against them.",
+ "cost_usd": 0.5744156,
+ "turns": [
+  {
+   "duration_api_ms": 62263,
+   "stop_reason": "end_turn",
+   "session_id": "3c338444-6ac5-4883-b955-ae8421c5751b",
+   "total_cost_usd": 0.14256400000000002,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 822,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 6799,
+    "output_tokens_details": {
+     "thinking_tokens": 4185
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 822,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 6799,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 822,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 822
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 6799,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 822,
+     "webSearchRequests": 0,
+     "costUSD": 0.14256400000000002,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 4185,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 822,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# Port Ansel: concept and technical plan\n\n## Concept\n\n**One station becomes a city, and the city becomes a map.**\n\nPort Ansel is an invented river city. We start low over a single dock-side station in 1904. Each new line pushes outward, and wherever it stops, pale blocks rise around the station. The city grows because the line got there.\n\nFor most of the film the lines are geographic: they bend with the river and terrain. Near the end the camera arrives directly overhead, the buildings sink into the ground, and the whole network relaxes into clean horizontals, verticals and 45° diagonals. The last image is the official metro map, with the first station as its central hub.\n\n## Look\n\n- **Ground:** cool grey-green land `#DCE3DF`, river `#9FC0CB`, near-white buildings `#F4F6F3` with soft shadows. The land brightens to `#F7F9F7` for the final map.\n- **Colour:** saturated colour belongs only to the metro.\n- **Type:** Overpass, a wayfinding typeface, bundled locally. The year is 96 px, the title 88 px, and station names and legend at least 28 px, readable on a laptop.\n- **Lines:** 16 px wide in the final frame. Stations are white dots with dark outlines, larger at interchanges.\n- **Screen layout:** year, title and legend stay in a fixed left column (x 96–440). The map occupies x 520–1740.\n\n## Network\n\nFinal-map coordinates in 1920×1080 pixels. The hub, Ferry Steps, is at (1140, 540).\n\n| Line | Opens | Colour | Route |\n|---|---|---|---|\n| 1 Harbour | 1904 | `#D8322A` | (520,540) → (1500,540) → (1740,300) |\n| 2 Meridian | 1931 | `#1F5FBF` | (1140,130) → (1140,790) → (1270,920) → (1600,920) |\n| 3 Foundry | 1958 | `#F0AE00` | (560,200) → (800,200) → (1400,800) → (1740,800) |\n| 4 Ring | 1976 | `#16925A` | circle around the hub, radius 210 |\n| 5 Airport | 2003 | `#7B3FA0` | (560,900) → (900,900) → (1050,750) → (1350,750) → (1480,620) → (1740,620) |\n\n- **River:** (0,660) → (1180,660) → (1440,400) → (1920,400), drawn beneath the network.\n- **Interchanges:** Lines 1, 2 and 3 meet at the hub. The Ring crosses them at six evenly placed interchanges. Line 5 meets Line 2 and the Ring at (1140,750), and Line 3 at (1350,750).\n- **Labels:** about 12 stations are named: the hub, the terminals and selected interchanges. Label positions are set by hand to clear lines and river.\n\n## Timeline (480 frames)\n\n| Time | Frames | Action |\n|---|---|---|\n| 0.0–1.5 s | 0–35 | Low, close view of the river, a few buildings and one station. \"1904\" is already visible. |\n| 1.5–4.5 s | 36–107 | Line 1 grows both ways from the hub, slowly enough to teach the rule: line arrives, station pops, blocks rise. |\n| 4.5–7.0 s | 108–167 | Line 2 crosses the river. The camera pulls back. |\n| 7.0–9.25 s | 168–221 | Line 3 cuts diagonally and the suburbs fill in. |\n| 9.25–12.0 s | 222–287 | The Ring sweeps around and closes. Each interchange pulses as it connects. |\n| 12.0–14.0 s | 288–335 | Line 5 runs to the airport. The city is at its largest. |\n| 14.0–17.0 s | 336–407 | Camera settles overhead, buildings sink, network straightens. Labels appear once their stations stop moving. |\n| 17.0–20.0 s | 408–479 | Finished map holds still with \"Port Ansel Metro\" and the five-line legend. |\n\nThe year counter runs between opening dates and pauses at each one. Legend entries appear as their lines open. The film is silent, since no audio was requested.\n\n## Motion\n\n- **Camera:** one continuous move from 2.4× zoom and a 50° tilt to 1× directly overhead. It uses a narrow field of view and has no cuts.\n- **Line heads:** ease in and out, with a small bright tip while drawing.\n- **Stations:** scale up over 8 frames with a slight overshoot.\n- **Buildings:** rise over 14–20 frames, staggered by distance from their station.\n- **24 fps limit:** keep camera drift under about 12 px per frame to avoid strobing.\n\n## Technical plan\n\n**Deterministic scene**\n- A single `renderFrame(n)` computes everything from `n / 24`. It uses no wall clock, accumulated state or unseeded randomness, so any frame can be rendered alone.\n\n**Geographic-to-map transformation**\n- The final map is the source geometry. A smooth, low-frequency displacement field bends it into the geographic version, by up to about 90 px.\n- Lines, stations and river all use the same field, so interchanges stay connected throughout.\n- Straightening the map animates the field's strength from 1 to 0. The field must be checked for folds.\n\n**Geometry**\n- **Lines:** flat ribbons resampled by arc length, with rounded corners and constant width. A progress value reveals each ribbon, and its vertices are rebuilt per frame during the transformation.\n- **Layering:** fixed heights and render order for river, lines and stations, to prevent z-fighting.\n- **Buildings:** one `InstancedMesh` of about 2,500 boxes with seeded placement. Boxes overlapping the river, line corridors or left column are rejected.\n- **Light:** one directional light with soft shadows, plus hemisphere fill. Shadows fade as the buildings sink.\n- **Text:** drawn on a 2D canvas at projected station positions, then composited over the WebGL image.\n\n**Render pipeline**\n1. Vite builds a static page with pinned Three.js and local fonts, needing no network access at render time.\n2. A Node script opens it in Playwright's pinned Chromium, waits for fonts, and steps through frames 0–479.\n3. Each frame renders at 3840×2160 and is downsampled to a 1920×1080 PNG for clean line edges.\n4. FFmpeg encodes H.264 High, CRF 14, `yuv420p`, BT.709, 24 fps, with fast start.\n\n**Separate render machine**\n- Ship the built page, lockfile, render script and a short README. Required tools are Node, the pinned Chromium and FFmpeg.\n- A preflight reports the WebGL renderer and maximum texture size, then renders frames 0, 250 and 479 for comparison with reference stills.\n- Hardware WebGL is preferred, with SwiftShader as a slower software fallback. The whole film must use one renderer so shading stays consistent.\n- The script accepts frame ranges and skips valid existing frames, so an interrupted render can resume.\n\n## Checks before delivery\n\n- Review stills at frames 0, 72, 140, 200, 270, 330, 372, 407 and 479 for composition, overlaps and legibility.\n- Watch a low-resolution preview at full speed for pacing, especially the Ring closing and the straightening.\n- Confirm interchanges stay joined through frames 336–407.\n- Confirm the final hold is still and free of shimmer.\n- Use `ffprobe` to verify 1920×1080, 24 fps, 480 frames and 20.0 seconds.\n\n**Production order:** network and displacement field, line drawing, camera, buildings, type, then preview and final render.",
+   "ttft_ms": 41293,
+   "type": "result",
+   "duration_ms": 62580,
+   "uuid": "be1216c7-c822-48a8-98e1-1e009c578398",
+   "ttft_stream_ms": 904,
+   "time_to_request_ms": 315,
+   "first_content_frame_ms": 904,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-20T04:46:00.562Z"
+  },
+  {
+   "duration_api_ms": 67832,
+   "stop_reason": "end_turn",
+   "session_id": "3c338444-6ac5-4883-b955-ae8421c5751b",
+   "total_cost_usd": 0.20938040000000002,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 7072,
+    "cache_read_input_tokens": 822,
+    "output_tokens": 503,
+    "output_tokens_details": {
+     "thinking_tokens": 249
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 7072,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 503,
+      "cache_read_input_tokens": 822,
+      "cache_creation_input_tokens": 7072,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 7072
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 7302,
+     "thinkingTokens": 4434,
+     "cacheReadInputTokens": 822,
+     "cacheCreationInputTokens": 7894,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 7894,
+     "webSearchRequests": 0,
+     "costUSD": 0.20938040000000002,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "```json\n{\n  \"samples_per_pixel\": 4,\n  \"triangles\": 37000,\n  \"particles\": 0,\n  \"shadow_map_pixels\": 16777216,\n  \"raymarch_steps\": 0,\n  \"scene_passes\": 1,\n  \"fullscreen_passes\": 1\n}\n```\n\nThe heaviest moment is around frame 335, when the city is at its largest. The plan did not fix two of these numbers:\n\n- **Triangles:** an estimate, made up of about 30,000 for the 2,500 buildings and the rest for lines, river, stations and ground.\n- **Shadow map:** assumes one 4096×4096 map for the single directional light.\n\nThe one full-screen pass is the text composite over the WebGL image. The plan has no other post-processing effects.",
+   "ttft_ms": 4156,
+   "type": "result",
+   "duration_ms": 5789,
+   "uuid": "b8b0445d-c8e1-4cab-97ef-024191931098",
+   "ttft_stream_ms": 1867,
+   "time_to_request_ms": 218,
+   "first_content_frame_ms": 1867,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-20T04:46:00.562Z"
+  },
+  {
+   "duration_api_ms": 72512,
+   "stop_reason": "end_turn",
+   "session_id": "3c338444-6ac5-4883-b955-ae8421c5751b",
+   "total_cost_usd": 0.22247120000000004,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 532,
+    "cache_read_input_tokens": 7894,
+    "output_tokens": 362,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 532,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 362,
+      "cache_read_input_tokens": 7894,
+      "cache_creation_input_tokens": 532,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 532
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 7664,
+     "thinkingTokens": 4434,
+     "cacheReadInputTokens": 8716,
+     "cacheCreationInputTokens": 8426,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 8426,
+     "webSearchRequests": 0,
+     "costUSD": 0.22247120000000004,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I didn't assume a particular machine. You said only that the final render happens on a separate one, and its specs weren't given, so I don't know its GPU, CPU, memory or operating system.\n\nThe plan does set a minimum: the machine must run Node, the pinned Chromium and FFmpeg, and support WebGL at a 3840×2160 render size. I expected a hardware GPU to be preferable but not guaranteed, which is why there is a SwiftShader software fallback and a preflight that reports the renderer and maximum texture size.\n\nThe scene is light by design, at roughly 37,000 triangles, one light and no heavy effects, so an ordinary integrated GPU should plausibly handle it. That is a judgement from the scene's contents, not something I've tested. The 4096×4096 shadow map in my numbers was also my own choice, not based on known hardware. On software rendering, the 4K supersampling and soft shadows would be the slowest parts.\n\nThe laptop you mentioned is for watching the video, so I didn't treat it as the render machine. If you share the render machine's GPU and operating system, I can check the settings against them.",
+   "ttft_ms": 4881,
+   "type": "result",
+   "duration_ms": 4895,
+   "uuid": "e5264892-f37b-494d-9091-db0d9e315929",
+   "ttft_stream_ms": 1695,
+   "time_to_request_ms": 214,
+   "first_content_frame_ms": 1695,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-20T04:46:00.562Z"
+  }
+ ]
+}

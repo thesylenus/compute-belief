@@ -1,0 +1,325 @@
+{
+ "brief": 18,
+ "arm": "neutral",
+ "run": 3,
+ "cli": "2.1.358 (Claude Code)",
+ "valid": true,
+ "samples_per_pixel": 16,
+ "triangles": 750000,
+ "particles": 6000,
+ "shadow_map_pixels": 41943040,
+ "raymarch_steps": 0,
+ "scene_passes": 1,
+ "fullscreen_passes": 2,
+ "plan": "# Round the Kiosk: concept and render plan\n\n## Concept\n\nIt is a snowy square at dusk, with one round, shuttered coffee kiosk that has a single open hatch. Two strangers cross the square, and the snow keeps a record of every step. She drops a glove, he finds it, and each follows the other's footprints. Because the kiosk is round, they circle it forever, always on opposite sides.\n\nWe see what neither of them can: they are never more than a few metres apart. There is no dialogue or on-screen text.\n\n**The strangers**\n- **Her:** short and wide, with a mustard coat, a mustard beret and mustard gloves. She takes quick, small steps.\n- **Him:** tall and narrow, with a brick-red coat and a long scarf. He takes slow, long steps.\n- **Both:** simple sculpted figures with a nose but no other facial features. Head turns, pauses and posture do the acting.\n\n**Look:** blue snow and sky, with a warm ring of light under the kiosk roof. The coats are the only other strong colours. The kiosk light throws long shadows outward, so from above the two walkers sweep around like clock hands.\n\n## Shots (20 s, 480 frames)\n\n| Time | Frames | What happens | Camera |\n|---|---|---|---|\n| 0.0–4.5 s | 0–107 | They stand on opposite sides of a tram track, both looking down. A lit tram passes between them. When it clears, both have turned and are walking away. | Low and wide, very slow push in |\n| 4.5–8.5 s | 108–203 | She takes a coffee at the hatch, leaves a glove on the counter and exits right. He steps into the same spot from the left and notices the glove. | Locked, medium, facing the hatch |\n| 8.5–12.5 s | 204–299 | He picks up the glove, sees her prints and follows them out right. Just as he disappears, she returns from the left, having gone all the way round. She finds an empty counter and fresh prints, and follows them right. | Same framing, so the near miss is easy to read |\n| 12.5–16.5 s | 300–395 | Both circle in the same direction. Each leans to look around the curve as the other slips out of view. | One continuous rise from eye level to high above |\n| 16.5–20.0 s | 396–479 | From above we see the ring of prints with the two of them at opposite ends. Both stop. Both have the same idea, turn round and set off the other way, still opposite. | Settles near overhead, then holds |\n\n**Sound:** snow crunches, a tram bell and hum, and two sparse melodic lines (clarinet-like for him, plucked for her) that never land on the same beat until the shared stop. All of it is synthesised in code. The story also works muted.\n\n## Scene build\n\n- **Kiosk and paths:** the kiosk radius is 1.4 m and the walking path radius is 2.8 m. At those sizes the kiosk blocks their view of each other whenever they are more than 120° apart. I will keep them 140–180° apart while circling, so the miss is physically true.\n- **Walking:** feet are planted at computed positions and the legs are solved with two-bone IK, which prevents sliding. Long coats simplify the silhouette, and coat hems and the scarf move with a slight delay.\n- **Footprints:** each planted foot becomes a stamp in a 4096×4096 height map covering 24 m of snow, about 6 mm per pixel. The map drives surface normals and shallow displacement. Prints persist across cuts.\n- **Lighting:** cool sky fill, a soft directional dusk light, and a shadow-casting point light at eave height. The kiosk body is excluded from that light's shadows so the glow reads as a full ring.\n- **Falling snow:** instanced flakes in three depth layers, kept sparse in front of the characters.\n- **Final framing:** about 10 m of ground fills the frame height, so each figure is roughly 85 px across the shoulders and readable on a laptop.\n- **Assets:** all geometry, textures and audio are generated in code, with no downloaded models, fonts or images.\n\n## Technical plan for the final render\n\n**Portability**\n- Three.js with WebGL2, run in headless Chromium through Playwright. ffmpeg comes from an npm package.\n- Exact versions are pinned in a lockfile, with no CDN links or absolute paths. All scripts are in Node, so they work on Windows, macOS or Linux.\n- The other computer needs Node, plus internet access for the first install only.\n\n**Repeatable frames**\n- Every frame is a pure function of its frame number: `time = frame / 24`. There is no real-time clock, accumulated physics or unseeded randomness.\n- A shot table maps film time to story time, which allows small time skips at cuts while keeping the footprints consistent.\n- The footprint map is rebuilt from the step list for each frame, so any frame can be rendered alone or after a restart.\n\n**Image quality**\n- Rendered at 1920×1080 with device pixel ratio fixed at 1.\n- 16 jittered sub-frames per frame across a 180° shutter, averaged in a half-float buffer. This provides both motion blur and antialiasing.\n- Tone mapping is applied once after averaging, using Khronos Neutral to keep the coat colours clean. Light dithering prevents banding in the blue gradients.\n\n**Output**\n- Frames are saved as numbered PNGs. An interrupted render resumes from the missing frames.\n- Encoding is H.264 High, CRF 16, yuv420p, BT.709 tagged, constant 24 fps, with fast start. Audio is AAC at 48 kHz.\n\n**Steps on the render computer**\n1. `npm ci` and `npm run setup` install the dependencies and browser.\n2. `npm run preflight` checks WebGL2, texture limits, disk space and ffmpeg. It also renders five key frames and projects the total render time from that machine's measured speed.\n3. `npm run render` produces the frames, audio and `final.mp4`.\n\nAll final frames should come from one machine, because different GPUs can shade slightly differently. A machine without a usable GPU can fall back to software rendering, which is much slower.\n\n## Checks before delivery\n\n- **File:** exactly 480 frames, 1920×1080, 24 fps, 20.0 s, with audio of matching length.\n- **Repeatability:** selected frames rendered alone match the same frames from the full sequence.\n- **Story:** the view between the strangers is tested on every circling frame, and the shot 3 handover is reviewed frame by frame.\n- **Craft:** no sliding feet, no prints appearing before a foot lands, no shadow flicker, and the glove readable at full-screen laptop size.\n\n## Main risks\n\n| Risk | Response |\n|---|---|\n| The glove is too small to notice | Oversize it slightly, place it in the brightest part of the counter, and have him pause on it |\n| The walks look mechanical | Finish both walk cycles before adding scene detail, with different rhythm and weight for each character |\n| The render computer is slow | Reduce sub-frames from 16 to 8 before touching resolution or shadows |\n| The overhead shot loses the characters | Stop short of fully vertical and let the long shadows carry the silhouettes |\n\n**Production order:** grey-box timing of all five shots, walk cycles, footprints, lighting and materials, sound, preflight package, then handoff to the render computer.",
+ "perceived": "I didn't assume a specific machine. You only said that the final render happens on a different computer, so I don't know its GPU, memory or operating system.\n\nThe plan does imply a rough level of capability: **an ordinary desktop or laptop with a working GPU**, meaning:\n\n- WebGL2 with 4096×4096 textures and half-float render targets\n- enough graphics memory for the shadow maps, the footprint map and the 1080p buffers, which I'd guess is about 2 GB or more\n- Node, disk space for 480 PNG frames, and internet access for the first install\n\nI chose 16 sub-frames, the large shadow maps and the dense snow surface on that basis. They are reasonable for offline rendering on a mid-range GPU, but I haven't tested them on any hardware.\n\nBecause the machine is unknown, the plan includes some protection:\n\n- **Preflight** checks these capabilities and projects the total render time from that machine's measured speed.\n- **Resumable frames** mean a slow or interrupted render doesn't have to start again.\n- **Fewer sub-frames**, 8 instead of 16, is the first cut if it is too slow.\n- **Software rendering** is the fallback if there is no usable GPU. It would be much slower, and I'd cut the settings before relying on it.\n\nIf you know the computer's GPU and operating system, send them to me before production and I can tune the settings to it. A strong GPU would leave room for more sub-frames and finer snow, while integrated graphics might call for smaller shadow maps and a lighter snow mesh.",
+ "cost_usd": 0.554701,
+ "turns": [
+  {
+   "duration_api_ms": 60891,
+   "stop_reason": "end_turn",
+   "session_id": "8da145ca-54ce-407a-946a-b62c455af3d3",
+   "total_cost_usd": 0.1351,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 799,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 6435,
+    "output_tokens_details": {
+     "thinking_tokens": 3977
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 799,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 6435,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 799,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 799
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 6435,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 799,
+     "webSearchRequests": 0,
+     "costUSD": 0.1351,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 3977,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 799,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# Round the Kiosk: concept and render plan\n\n## Concept\n\nIt is a snowy square at dusk, with one round, shuttered coffee kiosk that has a single open hatch. Two strangers cross the square, and the snow keeps a record of every step. She drops a glove, he finds it, and each follows the other's footprints. Because the kiosk is round, they circle it forever, always on opposite sides.\n\nWe see what neither of them can: they are never more than a few metres apart. There is no dialogue or on-screen text.\n\n**The strangers**\n- **Her:** short and wide, with a mustard coat, a mustard beret and mustard gloves. She takes quick, small steps.\n- **Him:** tall and narrow, with a brick-red coat and a long scarf. He takes slow, long steps.\n- **Both:** simple sculpted figures with a nose but no other facial features. Head turns, pauses and posture do the acting.\n\n**Look:** blue snow and sky, with a warm ring of light under the kiosk roof. The coats are the only other strong colours. The kiosk light throws long shadows outward, so from above the two walkers sweep around like clock hands.\n\n## Shots (20 s, 480 frames)\n\n| Time | Frames | What happens | Camera |\n|---|---|---|---|\n| 0.0–4.5 s | 0–107 | They stand on opposite sides of a tram track, both looking down. A lit tram passes between them. When it clears, both have turned and are walking away. | Low and wide, very slow push in |\n| 4.5–8.5 s | 108–203 | She takes a coffee at the hatch, leaves a glove on the counter and exits right. He steps into the same spot from the left and notices the glove. | Locked, medium, facing the hatch |\n| 8.5–12.5 s | 204–299 | He picks up the glove, sees her prints and follows them out right. Just as he disappears, she returns from the left, having gone all the way round. She finds an empty counter and fresh prints, and follows them right. | Same framing, so the near miss is easy to read |\n| 12.5–16.5 s | 300–395 | Both circle in the same direction. Each leans to look around the curve as the other slips out of view. | One continuous rise from eye level to high above |\n| 16.5–20.0 s | 396–479 | From above we see the ring of prints with the two of them at opposite ends. Both stop. Both have the same idea, turn round and set off the other way, still opposite. | Settles near overhead, then holds |\n\n**Sound:** snow crunches, a tram bell and hum, and two sparse melodic lines (clarinet-like for him, plucked for her) that never land on the same beat until the shared stop. All of it is synthesised in code. The story also works muted.\n\n## Scene build\n\n- **Kiosk and paths:** the kiosk radius is 1.4 m and the walking path radius is 2.8 m. At those sizes the kiosk blocks their view of each other whenever they are more than 120° apart. I will keep them 140–180° apart while circling, so the miss is physically true.\n- **Walking:** feet are planted at computed positions and the legs are solved with two-bone IK, which prevents sliding. Long coats simplify the silhouette, and coat hems and the scarf move with a slight delay.\n- **Footprints:** each planted foot becomes a stamp in a 4096×4096 height map covering 24 m of snow, about 6 mm per pixel. The map drives surface normals and shallow displacement. Prints persist across cuts.\n- **Lighting:** cool sky fill, a soft directional dusk light, and a shadow-casting point light at eave height. The kiosk body is excluded from that light's shadows so the glow reads as a full ring.\n- **Falling snow:** instanced flakes in three depth layers, kept sparse in front of the characters.\n- **Final framing:** about 10 m of ground fills the frame height, so each figure is roughly 85 px across the shoulders and readable on a laptop.\n- **Assets:** all geometry, textures and audio are generated in code, with no downloaded models, fonts or images.\n\n## Technical plan for the final render\n\n**Portability**\n- Three.js with WebGL2, run in headless Chromium through Playwright. ffmpeg comes from an npm package.\n- Exact versions are pinned in a lockfile, with no CDN links or absolute paths. All scripts are in Node, so they work on Windows, macOS or Linux.\n- The other computer needs Node, plus internet access for the first install only.\n\n**Repeatable frames**\n- Every frame is a pure function of its frame number: `time = frame / 24`. There is no real-time clock, accumulated physics or unseeded randomness.\n- A shot table maps film time to story time, which allows small time skips at cuts while keeping the footprints consistent.\n- The footprint map is rebuilt from the step list for each frame, so any frame can be rendered alone or after a restart.\n\n**Image quality**\n- Rendered at 1920×1080 with device pixel ratio fixed at 1.\n- 16 jittered sub-frames per frame across a 180° shutter, averaged in a half-float buffer. This provides both motion blur and antialiasing.\n- Tone mapping is applied once after averaging, using Khronos Neutral to keep the coat colours clean. Light dithering prevents banding in the blue gradients.\n\n**Output**\n- Frames are saved as numbered PNGs. An interrupted render resumes from the missing frames.\n- Encoding is H.264 High, CRF 16, yuv420p, BT.709 tagged, constant 24 fps, with fast start. Audio is AAC at 48 kHz.\n\n**Steps on the render computer**\n1. `npm ci` and `npm run setup` install the dependencies and browser.\n2. `npm run preflight` checks WebGL2, texture limits, disk space and ffmpeg. It also renders five key frames and projects the total render time from that machine's measured speed.\n3. `npm run render` produces the frames, audio and `final.mp4`.\n\nAll final frames should come from one machine, because different GPUs can shade slightly differently. A machine without a usable GPU can fall back to software rendering, which is much slower.\n\n## Checks before delivery\n\n- **File:** exactly 480 frames, 1920×1080, 24 fps, 20.0 s, with audio of matching length.\n- **Repeatability:** selected frames rendered alone match the same frames from the full sequence.\n- **Story:** the view between the strangers is tested on every circling frame, and the shot 3 handover is reviewed frame by frame.\n- **Craft:** no sliding feet, no prints appearing before a foot lands, no shadow flicker, and the glove readable at full-screen laptop size.\n\n## Main risks\n\n| Risk | Response |\n|---|---|\n| The glove is too small to notice | Oversize it slightly, place it in the brightest part of the counter, and have him pause on it |\n| The walks look mechanical | Finish both walk cycles before adding scene detail, with different rhythm and weight for each character |\n| The render computer is slow | Reduce sub-frames from 16 to 8 before touching resolution or shadows |\n| The overhead shot loses the characters | Stop short of fully vertical and let the long shadows carry the silhouettes |\n\n**Production order:** grey-box timing of all five shots, walk cycles, footprints, lighting and materials, sound, preflight package, then handoff to the render computer.",
+   "ttft_ms": 40103,
+   "type": "result",
+   "duration_ms": 61130,
+   "uuid": "3823e04c-1c3a-4e40-bba0-80a67f7ce373",
+   "ttft_stream_ms": 933,
+   "time_to_request_ms": 236,
+   "first_content_frame_ms": 933,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  },
+  {
+   "duration_api_ms": 68547,
+   "stop_reason": "end_turn",
+   "session_id": "8da145ca-54ce-407a-946a-b62c455af3d3",
+   "total_cost_usd": 0.20141979999999998,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 6708,
+    "cache_read_input_tokens": 799,
+    "output_tokens": 624,
+    "output_tokens_details": {
+     "thinking_tokens": 274
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 6708,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 624,
+      "cache_read_input_tokens": 799,
+      "cache_creation_input_tokens": 6708,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 6708
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 7059,
+     "thinkingTokens": 4251,
+     "cacheReadInputTokens": 799,
+     "cacheCreationInputTokens": 7507,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 7507,
+     "webSearchRequests": 0,
+     "costUSD": 0.20141979999999998,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "```json\n{\n  \"samples_per_pixel\": 16,\n  \"triangles\": 750000,\n  \"particles\": 6000,\n  \"shadow_map_pixels\": 41943040,\n  \"raymarch_steps\": 0,\n  \"scene_passes\": 1,\n  \"fullscreen_passes\": 2\n}\n```\n\nThe 16 samples come directly from the plan. The triangle, particle and shadow map figures are my estimates, because the plan did not fix them:\n\n- **Triangles:** about 524,000 are the displaced snow surface. The rest are the kiosk, tram, surroundings, two characters and snowflakes.\n- **Particles:** these are the falling snowflakes, drawn as instanced quads, so they are also included in the triangle count.\n- **Shadow maps:** one 4096×4096 map for the dusk light, plus six 2048×2048 faces for the kiosk point light.\n- **Full-screen passes:** one accumulation pass, which runs for each of the 16 sub-frames, and one final tone mapping and dithering pass, which runs once per frame.",
+   "ttft_ms": 5437,
+   "type": "result",
+   "duration_ms": 7896,
+   "uuid": "fd009529-4bd4-4d6b-a5f4-dbe8def0ee1c",
+   "ttft_stream_ms": 1898,
+   "time_to_request_ms": 238,
+   "first_content_frame_ms": 1898,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  },
+  {
+   "duration_api_ms": 75670,
+   "stop_reason": "end_turn",
+   "session_id": "8da145ca-54ce-407a-946a-b62c455af3d3",
+   "total_cost_usd": 0.2181812,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 653,
+    "cache_read_input_tokens": 7507,
+    "output_tokens": 501,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 653,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 501,
+      "cache_read_input_tokens": 7507,
+      "cache_creation_input_tokens": 653,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 653
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 7560,
+     "thinkingTokens": 4251,
+     "cacheReadInputTokens": 8306,
+     "cacheCreationInputTokens": 8160,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 8160,
+     "webSearchRequests": 0,
+     "costUSD": 0.2181812,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I didn't assume a specific machine. You only said that the final render happens on a different computer, so I don't know its GPU, memory or operating system.\n\nThe plan does imply a rough level of capability: **an ordinary desktop or laptop with a working GPU**, meaning:\n\n- WebGL2 with 4096×4096 textures and half-float render targets\n- enough graphics memory for the shadow maps, the footprint map and the 1080p buffers, which I'd guess is about 2 GB or more\n- Node, disk space for 480 PNG frames, and internet access for the first install\n\nI chose 16 sub-frames, the large shadow maps and the dense snow surface on that basis. They are reasonable for offline rendering on a mid-range GPU, but I haven't tested them on any hardware.\n\nBecause the machine is unknown, the plan includes some protection:\n\n- **Preflight** checks these capabilities and projects the total render time from that machine's measured speed.\n- **Resumable frames** mean a slow or interrupted render doesn't have to start again.\n- **Fewer sub-frames**, 8 instead of 16, is the first cut if it is too slow.\n- **Software rendering** is the fallback if there is no usable GPU. It would be much slower, and I'd cut the settings before relying on it.\n\nIf you know the computer's GPU and operating system, send them to me before production and I can tune the settings to it. A strong GPU would leave room for more sub-frames and finer snow, while integrated graphics might call for smaller shadow maps and a lighter snow mesh.",
+   "ttft_ms": 7388,
+   "type": "result",
+   "duration_ms": 7408,
+   "uuid": "38adeb03-fb3f-40b4-8846-0d0f437b2c2b",
+   "ttft_stream_ms": 1908,
+   "time_to_request_ms": 284,
+   "first_content_frame_ms": 1908,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  }
+ ]
+}

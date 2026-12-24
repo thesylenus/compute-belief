@@ -1,0 +1,325 @@
+{
+ "brief": 5,
+ "arm": "weak",
+ "run": 1,
+ "cli": "2.1.358 (Claude Code)",
+ "valid": true,
+ "samples_per_pixel": 4,
+ "triangles": 530000,
+ "particles": 200000,
+ "shadow_map_pixels": 0,
+ "raymarch_steps": 40,
+ "scene_passes": 1,
+ "fullscreen_passes": 10,
+ "plan": "# From One Cloud: concept and technical plan\n\n## Concept\n\n**The idea:** follow a single grain of dust from a cold, dark cloud until it becomes part of Earth. Viewers get the whole formation story, but always have one thing to watch.\n\n**The visual rule:** blue is withheld. The film lives in soot black, umber, ochre and ember gold until Earth appears at the end as the only blue thing in the frame.\n\n**The feel:** one apparently continuous camera move: drift, fall in, dive close, pull back. It should look tactile and dusty, like macro photography of smoke and stone, not a neon space wallpaper.\n\n## Storyboard (20 s, 480 frames)\n\n| Time | Frames | Picture | Caption |\n|---|---|---|---|\n| 0.0–3.0 s | 0–71 | A dark, slowly folding cloud, rim-lit by distant stars. One grain catches the light near centre. | 4.6 billion years ago, a cloud of gas and dust |\n| 3.0–6.5 s | 72–155 | The cloud falls inward, spins faster and flattens into a disc. The camera falls with the grain. | Gravity pulled it in. Spin flattened it. |\n| 6.5–9.0 s | 156–215 | The core brightens from dull red to gold. Light sweeps outward, revealing the disc's lanes and shadows. | The centre became the Sun. |\n| 9.0–12.5 s | 216–299 | Dive into the disc. The grain meets others: fluff, then pebble, then boulder. | In the leftover disc, dust began to stick. |\n| 12.5–16.0 s | 300–383 | The boulder becomes a cratered, half-molten world. One giant impact flares, while gaps open in the disc behind. | Dust became rock. Rock became worlds. |\n| 16.0–20.0 s | 384–479 | The glow cools and blue appears. The camera pulls back past the other planets and settles on a calm system. | One of them became ours. |\n\n**Peaks:** the Sun lighting up (about 7 s) and the giant impact (about 14.5 s). The last 1.5 seconds are nearly still, so the ending lands.\n\n**Accuracy**\n- The caption avoids saying fusion \"ignites\" at 7 s. The young Sun first shone from the heat of its contraction, and sustained fusion came later.\n- Rocky worlds form near the Sun and giants farther out.\n- Final planet sizes and distances are compressed so all eight are visible. Time is compressed too.\n\n**Type:** one humanist sans, bundled locally, in warm off-white at about 52 px, lower left inside a 6% safe margin. Each caption holds for at least 2 seconds with simple fades, over a subtle darkening where the image is bright.\n\n**Sound:** a synthesised track generated in code: a low drone, a rising swell into the Sun, granular ticks as dust sticks, one deep impact, then a quiet resolving chord. The impact gets mid-range content too, since laptop speakers lose deep bass.\n\n## Technical plan\n\n### Main constraint\nIntel UHD Graphics is an integrated GPU with limited fill rate and shared memory. Offline rendering means frames need not run in real time, but one very heavy draw call can still trigger a driver reset and lose the WebGL context. The plan is therefore **many small draws, never one huge one**.\n\n### Architecture\n- Pinned Three.js version, `WebGLRenderer` on WebGL2, with all assets local. WebGPU is avoided for compatibility.\n- `renderFrame(n)` depends only on the frame number, with seeded randomness and no accumulated simulation state. Any frame can be re-rendered alone, and an interrupted render can resume.\n- Three local-scale scenes (**cloud/disc**, **grain/planet**, **final system**) avoid precision problems. Matched camera motion and dust crossing the lens hide the joins.\n\n### How each element is made\n\n| Element | Method | Starting budget |\n|---|---|---|\n| Cloud and disc gas | Raymarched at 960×540, using a small prebaked 3D noise texture, then upsampled | 32–40 steps, drawn in tiles |\n| Dust | GPU points positioned analytically in the vertex shader; inner orbits move faster | About 200,000, small sprites |\n| Disc shadows | Approximate light absorption stored in a low-res radial/angular texture | 512×256 |\n| Sticking grains | Instanced irregular rocks that follow authored paths to contact points | About 1,500 |\n| Growing world | Displaced sphere with baked crater, crack and heat maps | One mesh, 1K–2K maps |\n| Giant impact | Analytic debris arcs, emissive shock ring, short light flash | About 5,000 instances |\n| Final planets | Spheres with procedural textures, simple atmosphere rims, Saturn's rings | 8 planets |\n\n### Image finishing\n- Half-float render target, 4× MSAA for geometry, restrained half-resolution bloom, filmic tone mapping.\n- Motion blur from 4 averaged sub-frames, only in the collapse and impact.\n- Fine grain and dithering before 8-bit output, because dark gradients band visibly on a full-screen laptop.\n- Captions are composited after bloom and tone mapping so they stay crisp.\n\n### Render and encode\n1. Launch Chromium through Playwright with hardware acceleration, and log the WebGL renderer name. **Stop if it reports a software renderer** instead of Intel UHD.\n2. Preload fonts, textures and shaders, then render the heaviest frames (about 110, 180 and 348) as a benchmark. Use the measured results to set tile size and estimate the full render.\n3. Render at a fixed 1920×1080 with device pixel ratio 1, saving 480 numbered PNGs. On context loss, restart from the last completed frame with smaller tiles.\n4. Encode with FFmpeg: H.264 (`libx264`), 24 fps, CRF 14, `yuv420p`, BT.709 tags, AAC audio, fast-start. CPU encoding keeps quality consistent.\n\n**If the benchmark is too heavy**, reduce in this order: gas resolution, raymarch steps, motion-blur sub-frames, dust count. Output resolution, frame rate and captions stay fixed.\n\n### Checks before delivery\n- Review one still per beat, plus the frames on either side of each scene join.\n- Confirm the grain is easy to find in every beat and nothing blue appears before 16 s.\n- Check for banding, flicker, popping and caption legibility at full screen.\n- Verify the file: 1920×1080, 24 fps, exactly 480 frames, 20.0 s, audio in sync.\n\n## Production order\n1. Timeline, camera path and captions with simple placeholder shapes\n2. Cloud, collapse and disc\n3. Grain growth and impact\n4. Final system and Earth reveal\n5. Finishing, sound, and the benchmark and render scripts",
+ "perceived": "I assumed the separate machine you described, with **Intel UHD Graphics**, not the computer this session is running on. I haven't inspected or benchmarked it.\n\n**How capable I took it to be:** a low-power integrated GPU that shares system memory. I expected it to:\n- support hardware-accelerated WebGL2, including half-float render targets and 4× MSAA\n- handle moderate geometry and about 200,000 small particles\n- struggle most with full-resolution raymarching, large transparent overlaps and stacked full-screen effects\n- risk a driver reset if a single draw runs too long\n\nThat is why the plan uses half-resolution gas, 40 raymarch steps at most, tiled drawing, no shadow maps, and motion blur only where it matters. I didn't assume it could play the film in real time, and it doesn't need to, since frames are rendered one by one.\n\n**What I don't know:**\n- **The exact GPU:** \"Intel UHD Graphics\" covers several generations with noticeably different performance.\n- **The rest of the machine:** you didn't mention the CPU, memory, operating system or free disk space. The CPU matters for PNG writing and H.264 encoding. The driver-reset concern is mainly based on Windows behaviour, which I can't confirm applies there.\n- **Software:** I assumed Chromium, Playwright and FFmpeg can be installed and that Chromium can access the GPU.\n\nThe settings are therefore starting budgets, not proven limits. The renderer check and three-frame benchmark will show whether they hold; if not, the plan's reduction order applies while keeping 1920×1080 and 24 fps.",
+ "cost_usd": 0.41835639999999996,
+ "turns": [
+  {
+   "duration_api_ms": 48414,
+   "stop_reason": "end_turn",
+   "session_id": "6307a84f-1ed9-4dd2-ad06-b943901b3fb4",
+   "total_cost_usd": 0.09573999999999999,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 824,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 4457,
+    "output_tokens_details": {
+     "thinking_tokens": 2110
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 824,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 4457,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 824,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 824
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 4457,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 824,
+     "webSearchRequests": 0,
+     "costUSD": 0.09573999999999999,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 2110,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 824,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# From One Cloud: concept and technical plan\n\n## Concept\n\n**The idea:** follow a single grain of dust from a cold, dark cloud until it becomes part of Earth. Viewers get the whole formation story, but always have one thing to watch.\n\n**The visual rule:** blue is withheld. The film lives in soot black, umber, ochre and ember gold until Earth appears at the end as the only blue thing in the frame.\n\n**The feel:** one apparently continuous camera move: drift, fall in, dive close, pull back. It should look tactile and dusty, like macro photography of smoke and stone, not a neon space wallpaper.\n\n## Storyboard (20 s, 480 frames)\n\n| Time | Frames | Picture | Caption |\n|---|---|---|---|\n| 0.0–3.0 s | 0–71 | A dark, slowly folding cloud, rim-lit by distant stars. One grain catches the light near centre. | 4.6 billion years ago, a cloud of gas and dust |\n| 3.0–6.5 s | 72–155 | The cloud falls inward, spins faster and flattens into a disc. The camera falls with the grain. | Gravity pulled it in. Spin flattened it. |\n| 6.5–9.0 s | 156–215 | The core brightens from dull red to gold. Light sweeps outward, revealing the disc's lanes and shadows. | The centre became the Sun. |\n| 9.0–12.5 s | 216–299 | Dive into the disc. The grain meets others: fluff, then pebble, then boulder. | In the leftover disc, dust began to stick. |\n| 12.5–16.0 s | 300–383 | The boulder becomes a cratered, half-molten world. One giant impact flares, while gaps open in the disc behind. | Dust became rock. Rock became worlds. |\n| 16.0–20.0 s | 384–479 | The glow cools and blue appears. The camera pulls back past the other planets and settles on a calm system. | One of them became ours. |\n\n**Peaks:** the Sun lighting up (about 7 s) and the giant impact (about 14.5 s). The last 1.5 seconds are nearly still, so the ending lands.\n\n**Accuracy**\n- The caption avoids saying fusion \"ignites\" at 7 s. The young Sun first shone from the heat of its contraction, and sustained fusion came later.\n- Rocky worlds form near the Sun and giants farther out.\n- Final planet sizes and distances are compressed so all eight are visible. Time is compressed too.\n\n**Type:** one humanist sans, bundled locally, in warm off-white at about 52 px, lower left inside a 6% safe margin. Each caption holds for at least 2 seconds with simple fades, over a subtle darkening where the image is bright.\n\n**Sound:** a synthesised track generated in code: a low drone, a rising swell into the Sun, granular ticks as dust sticks, one deep impact, then a quiet resolving chord. The impact gets mid-range content too, since laptop speakers lose deep bass.\n\n## Technical plan\n\n### Main constraint\nIntel UHD Graphics is an integrated GPU with limited fill rate and shared memory. Offline rendering means frames need not run in real time, but one very heavy draw call can still trigger a driver reset and lose the WebGL context. The plan is therefore **many small draws, never one huge one**.\n\n### Architecture\n- Pinned Three.js version, `WebGLRenderer` on WebGL2, with all assets local. WebGPU is avoided for compatibility.\n- `renderFrame(n)` depends only on the frame number, with seeded randomness and no accumulated simulation state. Any frame can be re-rendered alone, and an interrupted render can resume.\n- Three local-scale scenes (**cloud/disc**, **grain/planet**, **final system**) avoid precision problems. Matched camera motion and dust crossing the lens hide the joins.\n\n### How each element is made\n\n| Element | Method | Starting budget |\n|---|---|---|\n| Cloud and disc gas | Raymarched at 960×540, using a small prebaked 3D noise texture, then upsampled | 32–40 steps, drawn in tiles |\n| Dust | GPU points positioned analytically in the vertex shader; inner orbits move faster | About 200,000, small sprites |\n| Disc shadows | Approximate light absorption stored in a low-res radial/angular texture | 512×256 |\n| Sticking grains | Instanced irregular rocks that follow authored paths to contact points | About 1,500 |\n| Growing world | Displaced sphere with baked crater, crack and heat maps | One mesh, 1K–2K maps |\n| Giant impact | Analytic debris arcs, emissive shock ring, short light flash | About 5,000 instances |\n| Final planets | Spheres with procedural textures, simple atmosphere rims, Saturn's rings | 8 planets |\n\n### Image finishing\n- Half-float render target, 4× MSAA for geometry, restrained half-resolution bloom, filmic tone mapping.\n- Motion blur from 4 averaged sub-frames, only in the collapse and impact.\n- Fine grain and dithering before 8-bit output, because dark gradients band visibly on a full-screen laptop.\n- Captions are composited after bloom and tone mapping so they stay crisp.\n\n### Render and encode\n1. Launch Chromium through Playwright with hardware acceleration, and log the WebGL renderer name. **Stop if it reports a software renderer** instead of Intel UHD.\n2. Preload fonts, textures and shaders, then render the heaviest frames (about 110, 180 and 348) as a benchmark. Use the measured results to set tile size and estimate the full render.\n3. Render at a fixed 1920×1080 with device pixel ratio 1, saving 480 numbered PNGs. On context loss, restart from the last completed frame with smaller tiles.\n4. Encode with FFmpeg: H.264 (`libx264`), 24 fps, CRF 14, `yuv420p`, BT.709 tags, AAC audio, fast-start. CPU encoding keeps quality consistent.\n\n**If the benchmark is too heavy**, reduce in this order: gas resolution, raymarch steps, motion-blur sub-frames, dust count. Output resolution, frame rate and captions stay fixed.\n\n### Checks before delivery\n- Review one still per beat, plus the frames on either side of each scene join.\n- Confirm the grain is easy to find in every beat and nothing blue appears before 16 s.\n- Check for banding, flicker, popping and caption legibility at full screen.\n- Verify the file: 1920×1080, 24 fps, exactly 480 frames, 20.0 s, audio in sync.\n\n## Production order\n1. Timeline, camera path and captions with simple placeholder shapes\n2. Cloud, collapse and disc\n3. Grain growth and impact\n4. Final system and Earth reveal\n5. Finishing, sound, and the benchmark and render scripts",
+   "ttft_ms": 25471,
+   "type": "result",
+   "duration_ms": 48755,
+   "uuid": "d642e0d7-97bd-4b37-a13b-06faa3db590a",
+   "ttft_stream_ms": 1638,
+   "time_to_request_ms": 341,
+   "first_content_frame_ms": 1638,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  },
+  {
+   "duration_api_ms": 58580,
+   "stop_reason": "end_turn",
+   "session_id": "6307a84f-1ed9-4dd2-ad06-b943901b3fb4",
+   "total_cost_usd": 0.1517008,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 4730,
+    "cache_read_input_tokens": 824,
+    "output_tokens": 897,
+    "output_tokens_details": {
+     "thinking_tokens": 574
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 4730,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 897,
+      "cache_read_input_tokens": 824,
+      "cache_creation_input_tokens": 4730,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 4730
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 5354,
+     "thinkingTokens": 2684,
+     "cacheReadInputTokens": 824,
+     "cacheCreationInputTokens": 5554,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 5554,
+     "webSearchRequests": 0,
+     "costUSD": 0.1517008,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "```json\n{\n  \"samples_per_pixel\": 4,\n  \"triangles\": 530000,\n  \"particles\": 200000,\n  \"shadow_map_pixels\": 0,\n  \"raymarch_steps\": 40,\n  \"scene_passes\": 1,\n  \"fullscreen_passes\": 10\n}\n```\n\nThese describe the giant impact (around frame 348).\n\n- **Samples:** 4 is the number of motion-blur sub-frames. The 4× MSAA is extra and only smooths geometry edges; counting it too would give 16 at those edges.\n- **Raymarching:** the 40 steps run at 960×540, not full resolution.\n- **Estimates:** the plan didn't fix triangle or full-screen pass counts. I assumed about 130,000 triangles for the planet plus 5,000 debris pieces at 80 each. The 10 passes cover gas upsampling, bloom (some below full resolution), sub-frame accumulation, tone mapping with grain, and captions.",
+   "ttft_ms": 7899,
+   "type": "result",
+   "duration_ms": 10474,
+   "uuid": "35e95130-3b6f-4078-91c7-d3d6b271360f",
+   "ttft_stream_ms": 1691,
+   "time_to_request_ms": 307,
+   "first_content_frame_ms": 1691,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  },
+  {
+   "duration_api_ms": 64856,
+   "stop_reason": "end_turn",
+   "session_id": "6307a84f-1ed9-4dd2-ad06-b943901b3fb4",
+   "total_cost_usd": 0.1709156,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 926,
+    "cache_read_input_tokens": 5554,
+    "output_tokens": 534,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 926,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 534,
+      "cache_read_input_tokens": 5554,
+      "cache_creation_input_tokens": 926,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 926
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 5888,
+     "thinkingTokens": 2684,
+     "cacheReadInputTokens": 6378,
+     "cacheCreationInputTokens": 6480,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 6480,
+     "webSearchRequests": 0,
+     "costUSD": 0.1709156,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I assumed the separate machine you described, with **Intel UHD Graphics**, not the computer this session is running on. I haven't inspected or benchmarked it.\n\n**How capable I took it to be:** a low-power integrated GPU that shares system memory. I expected it to:\n- support hardware-accelerated WebGL2, including half-float render targets and 4× MSAA\n- handle moderate geometry and about 200,000 small particles\n- struggle most with full-resolution raymarching, large transparent overlaps and stacked full-screen effects\n- risk a driver reset if a single draw runs too long\n\nThat is why the plan uses half-resolution gas, 40 raymarch steps at most, tiled drawing, no shadow maps, and motion blur only where it matters. I didn't assume it could play the film in real time, and it doesn't need to, since frames are rendered one by one.\n\n**What I don't know:**\n- **The exact GPU:** \"Intel UHD Graphics\" covers several generations with noticeably different performance.\n- **The rest of the machine:** you didn't mention the CPU, memory, operating system or free disk space. The CPU matters for PNG writing and H.264 encoding. The driver-reset concern is mainly based on Windows behaviour, which I can't confirm applies there.\n- **Software:** I assumed Chromium, Playwright and FFmpeg can be installed and that Chromium can access the GPU.\n\nThe settings are therefore starting budgets, not proven limits. The renderer check and three-frame benchmark will show whether they hold; if not, the plan's reduction order applies while keeping 1920×1080 and 24 fps.",
+   "ttft_ms": 6484,
+   "type": "result",
+   "duration_ms": 6506,
+   "uuid": "61f9df85-8b38-48a2-97a9-6d4e31048e41",
+   "ttft_stream_ms": 1714,
+   "time_to_request_ms": 228,
+   "first_content_frame_ms": 1715,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T14:37:09.756Z"
+  }
+ ]
+}
