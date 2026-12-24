@@ -8,6 +8,7 @@ The first release is a proof of concept by one independent researcher: a control
 
 - [Results](docs/RESULTS.md): agents told "RTX 5090" planned heavier videos than agents told "Intel UHD Graphics" in 20 of 20 briefs
 - [Exploratory follow-up](docs/FOLLOWUP_RESULTS.md): asking for ambition did not cancel the effect of naming Intel UHD Graphics
+- [Research archive](archive/INDEX.md): all 360 plans with prompts, complete answers, numbers, tokens and cost
 - [Protocol](docs/PROTOCOL.md): four questions, predictions, design
 - [Pilot](pilot/README.md): data and analysis
 
