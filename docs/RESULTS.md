@@ -36,6 +36,9 @@ When asked at the end which machine would render the video, all 60 agents in eac
 ## Exploratory, not registered as predictions
 - **Not just any extra sentence.** The irrelevant fact gave the same mean as adding nothing.
 - **Abundance moved plans more than scarcity.** Compared with adding nothing, the RTX 5090 raised the index by 0.26 and Intel UHD lowered it by 0.07.
+- **No overlap between briefs.** The lowest brief average with the RTX 5090 (0.553) is above the highest with Intel UHD (0.457), with nothing added (0.537) and with the irrelevant fact (0.481). These are averages of three plans; single plans do overlap more.
+- **Nothing added is closer to Intel UHD** than to the RTX 5090 in 18 of 20 briefs.
+- **Agents told Intel UHD start budgeting on their own.** Before any numbers were asked for, 50 of 60 gave a triangle number in the plan, against 3 of 60 with the RTX 5090 and none with nothing added. (An automatic word search, not a reading of each plan.)
 - **Possibly different routes.** The RTX 5090 arm has the highest samples per pixel; the ambition arm uses more techniques, such as particles and ray marching.
 
 ## Exploratory follow-up: "Why not just tell the agent to be ambitious?"
@@ -61,6 +64,7 @@ Differences from the preregistration are listed in the [protocol](PROTOCOL.md).
 ```
 node analysis/analyze.mjs data/plans.json   # registered tests
 node analysis/report.mjs                    # figure and descriptive numbers
+node analysis/explore.mjs                   # exploratory counts
 node analysis/followup-analyze.mjs          # follow-up tests
 node analysis/followup-report.mjs           # follow-up figure
 ```

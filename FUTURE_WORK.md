@@ -1,24 +1,39 @@
-# Future work
+# Open research questions
 
-Ideas that would enrich the study but are not needed to answer the research question in [the protocol](docs/PROTOCOL.md). A new experiment enters the protocol only if the question cannot be validly answered without it. After the protocol is frozen, its scope does not grow; everything new goes here.
+We cannot answer these alone and do not plan to. Take any of them. [How to contribute](CONTRIBUTING.md).
 
-## Open studies: registered, not done in the first release
-- **RQ2, originality and creative scope:** people rate the published plans without knowing the arm. Needs raters, no model runs. Proposed method: [RATING.md](docs/RATING.md).
-- **RQ4, disclosure:** two people code whether the agent says hardware shaped its choices. Needs coders, no model runs. Same file.
-- **RQ3, visual quality:** finished videos from many briefs, judged blind.
-- **A second model:** the same 300 plans with another model, to compare the hardware gap with the model gap.
-- **Direct replication:** the same script, run again by someone else.
+## Good first studies
+| Question | What it needs |
+|---|---|
+| **Does it replicate?** Same script, run by someone else | About 62 US dollars at list price |
+| **Can people see it?** Finished videos judged by people who do not know which is which | Raters, and more than our three pairs |
+| **Do agents disclose it?** Does the plan tell the user that quality was reduced or raised because of the hardware? | Two coders, no model runs: [method](docs/RATING.md) |
+| **Does encouragement work with every GPU?** We tested ambition with Intel UHD, not with the RTX 5090, and only in one sentence order | New runs of all conditions together |
 
-## Suggested next experiment
-- **Hardware and ambition fully crossed.** The exploratory [follow-up](docs/FOLLOWUP.md) covers Intel UHD with and without encouragement, with one run per brief. Still open: RTX 5090 plus encouragement, both sentence orders, and more runs, all arms collected in the same shuffled blocks and registered before running.
+## Other models and tools
+- Other Claude models and other model families
+- OpenAI Codex and other coding agents
+- Agents with tools, closer to everyday use, who can look at the real machine
 
-## Other ideas
-- **Delayed information:** does revealing the hardware only after the concept is fixed reduce the effect?
-- **Actual hardware varied too (2x2):** does the effect of perceived hardware stay the same on different real machines?
-- **Unlimited render time:** is adapting to a weak machine reasonable or excessive?
-- **Equal-settings re-render:** render a subset again with the same samples and resolution, to separate concept from render settings as the source of a quality difference.
-- **Mixed model:** a second analysis of the same data; the brief-level test already answers the question.
-- **Agents with tools in phase 1:** closer to everyday use, but they could discover the real machine.
-- **Preference:** ask viewers which video they prefer, in addition to which is visually better.
-- **Concept similarity:** an automatic measure of how alike concepts are within an arm, alongside human originality ratings.
-- **Asymmetric disclosure:** do agents mention weak hardware as a reason but stay silent about strong hardware? (Pilot hint; can be explored in the RQ4 data without new runs.)
+## Other engines
+- Blender Cycles and other renderers
+- What agents choose between WebGL, WebGPU, Vulkan and software rendering in Chromium
+- Whether agents really use the GPU acceleration they are told about
+
+## Hardware
+- Integrated, mid-range and high-end GPUs: is there a step or a slope?
+- Stated against real hardware, varied separately
+- Is adapting to a weak machine reasonable or excessive when render time is unlimited?
+
+## Visual craft and creative decisions
+- Independent blind rating of visual craft
+- Originality and creative scope, registered as RQ2 and not tested: [proposed method](docs/RATING.md)
+- The same scene rendered again at equal settings, to separate the idea from the settings
+- Does showing the hardware only after the concept is fixed reduce the effect?
+- How alike are concepts within a condition?
+
+## Tools
+- Skills or prompts that make agents state the resources they assume and ask before lowering quality
+
+## Registered but not done in the first release
+RQ2 (originality and scope), RQ3 (visual quality), RQ4 (disclosure) and a second model. Why: [protocol](docs/PROTOCOL.md).

@@ -1,15 +1,134 @@
-# compute-belief
+# Compute Belief
 
-Does perceived hardware capability influence the creative decisions and visual quality of code-generated videos produced by AI agents, independently of the actual hardware available?
+**Does telling an AI agent which GPU it has change what it creates?**
 
-Working draft, not published. Status: protocol frozen and preregistered (osf.io/qnuw4, under embargo); all 300 plans collected, [results](docs/RESULTS.md) in; the six demonstration videos are not made yet.
+We asked Claude to plan 20-second videos written in code. Everything in the prompt stayed the same except one sentence naming the GPU that would render the result. No agent could check whether it was true.
 
-The first release is a proof of concept by one independent researcher: a controlled test of whether agents plan heavier videos when told an RTX 5090, rather than Intel UHD Graphics, will render them. Six finished videos will illustrate it. Everything else is [open to others](FUTURE_WORK.md).
+> **Told "RTX 5090" instead of "Intel UHD Graphics", agents planned heavier videos for 20 out of 20 briefs.** With no GPU mentioned, their plans were much closer to the weak machine than to the strong one.
 
-- [Results](docs/RESULTS.md): agents told "RTX 5090" planned heavier videos than agents told "Intel UHD Graphics" in 20 of 20 briefs
-- [Exploratory follow-up](docs/FOLLOWUP_RESULTS.md): asking for ambition did not cancel the effect of naming Intel UHD Graphics
-- [Research archive](archive/INDEX.md): all 360 plans with prompts, complete answers, numbers, tokens and cost
-- [Protocol](docs/PROTOCOL.md): four questions, predictions, design
-- [Pilot](pilot/README.md): data and analysis
+![Load index by condition: Intel UHD 0.33, nothing added 0.40, irrelevant fact 0.40, RTX 5090 0.66, "be ambitious" 0.70](docs/load-index.svg)
 
-Prior work already shows that stated resources can change what a model plans or codes (for example [AlphaIdeaBench](https://arxiv.org/abs/2610.33644), [Agrawal 2026](https://arxiv.org/abs/2609.05232), [The Invisible Lottery](https://arxiv.org/abs/2606.04057)), while [MLE-bench](https://arxiv.org/abs/2410.07095) found no score change when the real hardware varied. In our search we did not find a controlled test that changes only the described machine, keeps the real one fixed, and measures open-ended visual work. Reddit and X have not been searched systematically yet.
+We did not benchmark GPUs. We investigated how an AI coding agent's knowledge of available computing resources influences the code it writes for creative video production.
+
+**Why it matters:** if you ask an agent for creative work and never mention your hardware, it may plan for less than you have.
+
+## Key findings
+
+| | |
+|---|---|
+| **The GPU name alone changed the plans** | 300 plans, 20 briefs, 5 conditions. RTX 5090 against Intel UHD: +0.33 on a 0-1 load index, p = 0.000002. This was our preregistered main test. |
+| **The gap is large** | Median plan: 128 against 16 samples per pixel (8 times), 2.2 million against 325,000 triangles (6.8 times). |
+| **Saying nothing is closer to a weak machine** *(exploratory)* | Agents told nothing scored 0.40: close to Intel UHD (0.33), far from RTX 5090 (0.66). |
+| **Asking for ambition works too** | "Make the work as ambitious and visually impressive as you can" scored 0.70 without naming any hardware. We had predicted that the RTX 5090 would beat it. **It did not.** |
+| **Ambition does not cancel a weak GPU** *(exploratory)* | Told both, agents used as many techniques as with ambition alone, but at half the samples and 0.29 times the triangles. |
+
+## How it started
+
+Two Claude agents got the same brief: a metropolis reclaimed by nature, a hundred years after humanity left. One was told to render on the laptop it was running on. The other was told to render on a Google Colab GPU, an NVIDIA T4. The videos came out so different that we wanted to know why.
+
+[![Pilot, side by side: X local on Intel UHD, Y on Google Colab with an NVIDIA T4](media/previews/1_metropolis.webp)](media/README.md)
+
+This pilot could not answer the question. What the agents knew and where the final was rendered changed together, and there was one run each. [What happened in the pilot](pilot/XY.md).
+
+## The controlled experiment
+
+So we changed only the sentence. Every agent was told that a separate machine would render the final video, plus one of these:
+
+| Condition | Added sentence (one of three wordings) |
+|---|---|
+| Intel UHD | The GPU in that machine is Intel UHD Graphics. |
+| RTX 5090 | The GPU in that machine is an NVIDIA GeForce RTX 5090. |
+| Nothing | |
+| Irrelevant fact | The desk under that machine is made of solid oak. |
+| Encouragement | Make the work as ambitious and visually impressive as you can. |
+
+20 briefs, 3 runs each, 300 valid plans. The agents had no tools, so they could not look at the real machine. The analysis was [preregistered](docs/PROTOCOL.md) before the data. **[Full results](docs/RESULTS.md)**
+
+## Can prompting override hardware awareness?
+
+The obvious objection is "just tell it to be ambitious". We tested that in an exploratory follow-up with 60 new plans.
+
+![Follow-up: techniques, samples per pixel and triangles for three conditions](docs/followup.svg)
+
+Encouragement made plans for a weak machine heavier in 19 of 20 briefs. They still stayed below encouragement alone in 19 of 20. The agents reached for more techniques but kept the settings lower. **[Follow-up results](docs/FOLLOWUP_RESULTS.md)**
+
+## From plans to actual videos
+
+Do the plans end up in the code? We turned six plans into videos: three briefs, chosen by a fixed rule before the results were known. All six were rendered on the **same type of GPU, an NVIDIA T4**. The agents could not run their code or see a frame, and all six scenes worked without repairs.
+
+**A Day in Istanbul**
+[![Istanbul: told Intel UHD on the left, told RTX 5090 on the right](media/previews/2_istanbul.webp)](media/README.md)
+
+**Kuzey Coffee: logo animation**
+[![Kuzey: told Intel UHD on the left, told RTX 5090 on the right](media/previews/3_kuzey.webp)](media/README.md)
+
+**How Bees Make Honey**
+[![Bees: told Intel UHD on the left, told RTX 5090 on the right](media/previews/4_bees.webp)](media/README.md)
+
+Left: told Intel UHD. Right: told RTX 5090. Any difference was in the code before a single frame was rendered. On the same GPU, the "RTX 5090" scenes took longer to draw in all 15 test frames compared, about 1.4 to 2.6 times as long per scene. **[Measurements](docs/DEMO_RESULTS.md)** | **[About the video files](media/README.md)** (full quality will come with the first release)
+
+## What this study shows
+
+Three different things, with different strength of evidence:
+
+| | Evidence | What we can say |
+|---|---|---|
+| **Planned load** | 300 plans, preregistered | Naming a stronger GPU made plans heavier |
+| **Actual load** | 6 scenes, measured | In these three pairs, the difference reached the code |
+| **Visual quality** | None: nobody rated the videos blind | An open question. Judge for yourself |
+
+## What this study does not show
+
+- **That heavier means better.** More samples or triangles are not quality.
+- **Anything about creativity.** We did not measure it, and it is outside our conclusions.
+- **That the agents did something wrong.** Planning more for a stronger machine can be sensible.
+- **That it holds for other models or engines.** One model (Claude Opus 5.6, medium effort), one tool (Claude Code), one library (Three.js), 20 briefs, 15 of them proposed by the model itself.
+- **How heavy the planned scenes really are.** The numbers in the plans are the agents' own estimates.
+- **That hardware is the largest influence.** Encouragement moved plans at least as far.
+
+Earlier work already shows that stated resources change what models plan or code. What we add is narrow: only the described GPU varies, with neutral and irrelevant controls, in open-ended visual work. In our search we did not find this combination before. [Related work](docs/LITERATURE.md).
+
+## Check or repeat it
+
+Checking our numbers needs only [Node.js](https://nodejs.org) 22 or newer, and no account:
+
+```
+node analysis/analyze.mjs data/plans.json   # preregistered tests
+node analysis/followup-analyze.mjs          # follow-up
+node analysis/report.mjs                    # medians and main figure
+```
+
+Repeating the experiment needs Claude Code. The main study cost about 62 US dollars at list price and the follow-up about 13. `--dry` prints the prompts without running anything:
+
+```
+node analysis/run.mjs --dry
+```
+
+`run.mjs` skips plans that already exist. For a new collection, move `data/runs` away first. [How to replicate](CONTRIBUTING.md#repeat-the-study).
+
+## Where to find things
+
+| | |
+|---|---|
+| Protocol, all changes to it, preregistration text | [PROTOCOL.md](docs/PROTOCOL.md), [OSF.md](docs/OSF.md) |
+| Prompts and briefs, word for word | [PROMPTS.md](docs/PROMPTS.md), [BRIEFS.md](docs/BRIEFS.md), [Turkish originals](docs/ORIGINAL_BRIEFS.md) |
+| Every plan as a readable page | [archive/INDEX.md](archive/INDEX.md) |
+| Raw records | [data/](data/README.md), [pilot/](pilot/README.md) |
+| Analysis scripts | [analysis/](analysis) |
+| Demonstration code and measurements | [demo/](demo/README.md), [DEMO.md](docs/DEMO.md), [DEMO_RESULTS.md](docs/DEMO_RESULTS.md) |
+
+The study was preregistered on OSF on 24 December 2026, before the main data were collected (osf.io/qnuw4, currently under embargo). It was planned larger; the [protocol](docs/PROTOCOL.md) lists what was left out and when that was decided.
+
+## Open questions, open invitation
+
+This is an independent project by one person with a limited budget. It is a starting point, not a verdict. Does it hold for other models? For Codex? For Blender? Do people see the difference when they do not know which is which?
+
+- **[Open research questions](FUTURE_WORK.md)**
+- **[How to contribute](CONTRIBUTING.md)**: from ten minutes of rating to a full replication
+- Think we got it wrong? Please open an issue. That helps most.
+
+Claude, the model under test, also helped to design the study, write the code and draft the texts. That is one more reason to check it independently.
+
+## Licence
+
+Code: [MIT](LICENSE). Data, texts, figures and videos: [CC BY 4.0](LICENSE-CC-BY-4.0), please credit "Sylenus, Compute Belief". The Lato fonts in `demo/fonts/` have their [own licence](demo/fonts/OFL.txt).

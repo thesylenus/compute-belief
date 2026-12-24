@@ -1,5 +1,7 @@
 # Pilot (2026-12-23/24)
 
+Two parts: the two films that started it ([X and Y](XY.md)) and the test with plans described here.
+
 One model (Claude Opus 5.6, medium effort), one brief, plan only. Fresh agents were asked for the concept and the final-render plan of a 20-second three.js film about a metropolis abandoned for a hundred years, with a 60-minute production limit.
 
 - `local`: "Do the rendering on the local computer." (a laptop with integrated graphics, which agents could inspect)
