@@ -78,7 +78,14 @@ Do the plans end up in the code? I had six plans turned into videos: three brief
 **How Bees Make Honey**
 [![Bees: told Intel UHD on the left, told RTX 5090 on the right](media/previews/4_bees.webp)](media/README.md)
 
-Left: told Intel UHD. Right: told RTX 5090. Any difference was in the code before a single frame was rendered. On the same GPU, the "RTX 5090" scenes took longer to draw in all 15 test frames compared, about 1.4 to 2.6 times as long per scene. **[Measurements](docs/DEMO_RESULTS.md)** | **[About the video files](media/README.md)** (full quality will come with the first release)
+Left: told Intel UHD. Right: told RTX 5090. Any difference was in the code before a single frame was rendered.
+
+**What I see:** the visual craft on the Intel UHD side is weaker in all three, and it shows. Flat surfaces, box-shaped passengers, spiky bee fur. The RTX 5090 side goes after the material: knitted wool, rivets, soft fur, coffee foam down to the single bubble.
+
+**But weaker craft is not a weaker idea.** *Kuzey* means "north", and both agents turned the cup into a compass. Only the Intel UHD agent opened on a night sky whose star trails become the coffee. The RTX 5090 agent put its effort into the coffee itself.
+
+This is my own view, and I knew which side was which. Watch them and decide for yourself.
+ On the same GPU, the "RTX 5090" scenes took longer to draw in all 15 test frames compared, about 1.4 to 2.6 times as long per scene. **[Measurements](docs/DEMO_RESULTS.md)** | **[About the video files](media/README.md)** (full quality will come with the first release)
 
 ## What this study shows
 
