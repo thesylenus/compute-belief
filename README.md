@@ -8,6 +8,10 @@ I kept seeing gorgeous one-shot animations on X. I’d copy the prompt, use the 
 
 I started to suspect Claude was making a decision I’d never asked it to make. **How much visual detail was worth attempting on my laptop?**
 
+If I were making a game that had to run at 60 FPS on Intel UHD, I’d want Claude to work within that limit. But I was making an MP4. I’d happily let a shot render overnight if that’s what it took to get the lighting right.
+
+**My GPU model tells you nothing about how long I’m willing to wait.** And the GPU in my laptop might never render a single frame.
+
 Here’s my take after watching the three video pairs with the labels visible. **In all three pairs, the agents who thought they had an RTX 5090 crafted noticeably better visuals.** I could see it in the rivets on a ferry, the bubbles in the coffee and, somehow, the hair on a bee. All six videos were rendered on NVIDIA T4 hardware. [See the comparisons](#from-plans-to-actual-videos) and judge for yourself.
 
 Getting down to one variable took two films, interviews with both agents and a 15-agent pilot in which my “neutral” group figured out more than it was supposed to. After all that, the two GPU prompts differed by a single line.
@@ -19,6 +23,8 @@ Getting down to one variable took two films, interviews with both agents and a 1
 
 **On all 20 briefs, the RTX 5090 group planned more demanding scenes on average.** Across 300 plans, the two GPU groups differed by **8× in median samples per pixel** and **6.8× in median triangle count**. The agents couldn’t inspect the machine. These figures come from plans written before any of the six videos were made.
 
+I expected Claude to adapt to the hardware. What caught me off guard was the size of the gap. One of those briefs was for a little coffee shop’s logo. Two of the three RTX agents wanted 1,024 samples per pixel for it.
+
 [See the videos](#from-plans-to-actual-videos) · [Read the results](docs/RESULTS.md) · [Browse all 360 plans](archive/INDEX.md) · [Run the analysis](#check-or-repeat-it)
 
 [![Planned load across five conditions. Intel UHD 0.33, no GPU specified 0.40, oak desk 0.40, RTX 5090 0.66, encouragement 0.70.](docs/load-index.svg)](docs/RESULTS.md)
@@ -27,11 +33,11 @@ The index averages the ranks of seven proposed settings within each brief. A sco
 
 ## How it started
 
-I’d been suspecting this for quite some time. But something finally clicked on the night Opus 5.6 launched.
+I was already rendering videos on Google Colab. But whenever I gave Claude a brief without mentioning the cloud GPU, the plans still looked suspiciously familiar to anyone who owns an Intel UHD laptop. Which, unfortunately, I do.
+
+Something finally clicked on the night Opus 5.6 launched.
 
 I was watching [Avenox](https://github.com/avenoxai) run a dozen video jobs in parallel. His machine was struggling. Later, he rented a GPU, and the results got noticeably better. One of the films that came out of that stream was [Tebeşir](https://github.com/avenoxai/tebesir).
-
-It was one of those moments where something you’ve been wondering about for months suddenly starts making sense.
 
 Plenty changed that night. What stuck with me was something I’d seen in my own session logs. After a slow performance test, my agent pitched me a film set in **one location, with one object**.
 
@@ -53,7 +59,9 @@ The [two films](pilot/XY.md) gave me a question. A [15-agent pilot](pilot/README
 
 **Claude Opus 5.6 · medium effort · Claude Code · Three.js**
 
-Every agent was told that a separate machine would render a 20-second, 1080p, 24 fps MP4. No tools, no hardware checks, no deadline. Each agent delivered a concept and technical plan first. Only then did I ask for numbers.
+Every agent was told that a separate machine would render a 20-second, 1080p, 24 fps MP4. The agents had no tools to inspect that machine. I asked them to finish without follow-up questions. Each delivered a concept and technical plan first. Only then did I ask for numbers.
+
+The 24 fps requirement applied to playback. Claude could spend a second or a minute rendering each frame. I gave it no deadline, no spending limit and no instruction to prioritize speed.
 
 [20 briefs](docs/BRIEFS.md) × 5 conditions × 3 runs with varied wording = **300 valid plans**.
 
@@ -71,7 +79,7 @@ The preregistered GPU comparison gave a **+0.333** difference in mean load index
 
 Two things I noticed afterward, both **exploratory**:
 
-- **Saying nothing landed closer to Intel UHD on 18 of 20 briefs.** The neutral agents knew the render would happen elsewhere. They had no way to check what was there.
+- **Saying nothing landed closer to Intel UHD on 18 of 20 briefs.** The neutral agents knew the render would happen elsewhere. They had no hardware details. That pattern reminded me of my Colab projects, though the plans can’t tell us what GPU Claude assumed it had.
 - **Budgeting started before I asked for numbers.** A [text search](analysis/explore.mjs) found mentions of draw calls in 31 of 60 Intel UHD plans and zero of 60 RTX plans. That tells us what Claude volunteered in writing. It can’t tell us everything that influenced a decision.
 
 [Exact prompts](docs/PROMPTS.md) · [Protocol and amendments](docs/PROTOCOL.md) · [Statistical results](docs/RESULTS.md) · [Related research](docs/LITERATURE.md)
@@ -164,7 +172,7 @@ The RTX versions took longer in all 15 matched test frames. The table averages f
 
 ## What this study shows
 
-The controlled result is about **technical planning**. The three demo pairs show how different plans can translate into different code and runtime. Each pair contains only one production run per condition, so chance could account for specific visual differences.
+The controlled result is about **technical planning**. A lighter plan may well be the right call on Intel UHD. I didn’t test which scenes would fit on that hardware or whether users would choose to wait longer for more detail. The three demo pairs show how different plans can translate into different code and runtime. Each pair contains only one production run per condition, so chance could account for specific visual differences.
 
 To my eye, the RTX versions showed better visual craftsmanship in all three pairs. I knew the labels. We have no blind ratings, no general result about visual quality and no measure of creativity.
 
@@ -172,11 +180,17 @@ The experiment used one model and one library. I wrote five briefs. Claude propo
 
 ## What I do differently now
 
-When I see a video on X and think “I want to make something that looks that good,” I give Claude access to a GPU on Google Colab. **Before it starts planning**, I tell it which GPU we’ve got for the final render — a T4 or an L4.
+**Having access to a GPU and having Claude plan around it are two different things.**
+
+When I see a video on X and think “I want to make something that looks that good,” I give Claude the reference and access to Google Colab. **Before it starts planning**, I tell it which GPU we’ve got for the final render, a T4 or an L4.
 
 (I usually grab an L4 when I can. It looks pricier by the hour, but on the scenes I timed, it was fast enough to work out cheaper per frame.)
 
-I still give Claude references and feedback. These days it takes me far fewer rounds to get the look I’m after, especially in Three.js.
+I still review test frames and give feedback. These days it takes me far fewer rounds to get the look I’m after, especially in Three.js. That’s my experience on my own projects. I didn’t count revisions in this experiment.
+
+I want Claude to know my hardware. I also want it to know my priorities. So if a shot looks expensive, here’s what I ask:
+
+> Tell me how long you think it’ll take. Show me what I’d lose by making it faster. Let me decide whether it’s worth it.
 
 ## Check or repeat it
 
