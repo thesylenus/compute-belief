@@ -27,7 +27,11 @@ The index averages the ranks of seven proposed settings within each brief. A sco
 
 ## How it started
 
-On the night Opus 5.6 launched, I watched a livestream where a dozen video jobs were running in parallel. The machine was struggling. Later, the streamer rented a GPU, and the videos got noticeably better.
+I’d been suspecting this for quite some time. But something finally clicked on the night Opus 5.6 launched.
+
+I was watching [Avenox](https://github.com/avenoxai) run a dozen video jobs in parallel. His machine was struggling. Later, he rented a GPU, and the results got noticeably better. One of the films that came out of that stream was [Tebeşir](https://github.com/avenoxai/tebesir).
+
+It was one of those moments where something you’ve been wondering about for months suddenly starts making sense.
 
 Plenty changed that night. What stuck with me was something I’d seen in my own session logs. After a slow performance test, my agent pitched me a film set in **one location, with one object**.
 
