@@ -12,6 +12,7 @@ I cannot answer these alone and do not plan to. Take any of them. [How to contri
 
 ## Other models and tools
 - Other Claude models and other model families
+- **Does Gemini do this too?** All the data here comes from Claude. After reading these findings, a Gemini session (Gemini 4 Neon - Medium) working on a film said it had done the same thing. That is an anecdote, not evidence: it had seen the results and was asked a leading question. A real test would give the same briefs to fresh sessions that have not seen this repository
 - OpenAI Codex and other coding agents
 - Agents with tools, closer to everyday use, who can look at the real machine
 

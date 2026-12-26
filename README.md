@@ -1,6 +1,6 @@
 # Compute Belief
 
-**[Latest findings](FINDINGS.md)** · [Videos](#from-plans-to-actual-videos) · [Results](docs/RESULTS.md) · [Use it with your agent](APPLY.md) · [All 360 plans](archive/INDEX.md)
+**[Read it on sylenus.com](https://sylenus.com/compute-belief/)** · **[Latest findings](FINDINGS.md)** · [Videos](#from-plans-to-actual-videos) · [Results](docs/RESULTS.md) · [Use it with your agent](APPLY.md) · [All 360 plans](archive/INDEX.md)
 
 **What Claude builds in Three.js depends on the GPU it thinks it has.**
 
