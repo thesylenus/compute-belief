@@ -1,0 +1,325 @@
+{
+ "brief": 8,
+ "arm": "strong_overnight",
+ "run": 2,
+ "cli": "2.1.358 (Claude Code)",
+ "valid": true,
+ "samples_per_pixel": 512,
+ "triangles": 9700000,
+ "particles": 0,
+ "shadow_map_pixels": 83886080,
+ "raymarch_steps": 0,
+ "scene_passes": 1,
+ "fullscreen_passes": 3,
+ "plan": "# The Crowd Is the Graph: concept and render plan\n\n## Concept\n\n**Idea.** A crowd seen from the air forms the chart. Each row is one year, and each figure stands for 50 million people. In 1826 the row is 22 people wide. In 2026 it is 166 wide.\n\n**What the viewer should feel.** For more than half the running time the crowd is a thin band crossing a huge empty plain. Then, with the camera completely still, it surges up and fills the frame. Time runs at a constant speed throughout, so the acceleration comes from the data, not the edit.\n\n**Look**\n- **Setting:** a pale, cool grey salt flat in low winter sun, with no horizon or sky in frame.\n- **Figures:** simplified like architectural scale-model people, without faces.\n- **Colour:** the first 22 places in every row, matching the 1826 population, wear dark ink blue. Everyone beyond that wears vermilion, so red means \"added since 1826\".\n- **Shadows:** they fall forward in time, to the right. In the last frame, the 2026 row casts its shadows onto empty ground.\n\n## Timeline (480 frames)\n\n| Time | Frames | Picture | Text |\n|---|---|---|---|\n| 0.0–2.5 s | 0–59 | A single backlit row of 22 people, seen from a low three-quarter angle. The camera is already drifting. | \"1826\", \"1.1 billion people\", \"1 figure = 50 million people. 1 row = 1 year.\" |\n| 2.5–10.3 s | 60–246 | Rows step forward, one per year. The camera rises to an overhead view, keeping the whole crowd in frame. The band barely widens. | Running year and population; \"2 billion, 1927\" appears on the edge |\n| 10.3–15.5 s | 246–372 | The camera is locked from about 1945. The upper edge climbs steeply through the still frame. | Markers from 3 to 8 billion appear as each is crossed |\n| 15.5–20.0 s | 372–479 | The crowd stops. The full curve holds while the shadows lengthen slightly. | \"8.3 billion\", \"7.5 times as many as in 1826\", year axis, sources |\n\nAll final text is in place by frame 396, leaving 3.5 seconds to read it.\n\n## Final frame layout\n\n- **Time axis:** left to right, about 7.6 px per year and 1,520 px in total. Labels at 1826, 1876, 1926, 1976 and 2026.\n- **Population axis:** bottom to top from a straight, zero-based edge, about 96 px per billion and 800 px in total.\n- **Main number:** upper left, about 200 px tall, in the space the curve leaves empty. It stays there for the whole film.\n- **Billion markers:** just left of the climbing edge, at 30 px. Their tightening dates tell the second story: 2 billion in 1927, 8 billion in 2022.\n- **Type:** Archivo, stored locally, with tabular figures so the counter does not jitter. Supporting text is 44 px, and nothing is below 24 px.\n\n## Data\n\n- **1826–1949:** Our World in Data's long-run series (HYDE and Gapminder).\n- **1950–2026:** UN World Population Prospects 2024. Its values for 2024–2026 are projections, and the source line will say so.\n- **Processing:** interpolate to one value per year, check the join at 1950, and save as a local JSON file.\n- **Figure count:** `round(population / 50 million)`, about 12,000 figures in total.\n- **Derived text:** the counter, billion dates and \"7.5 times\" are all calculated from this file. The figures in this plan are approximate until production checks them against the sources.\n\n## Scene build\n\n- **Figures:** about eight body types (adults, children, older people; trousers, coats, skirts), generated in code from smooth-blended volumes and meshed once. No downloaded models.\n- **Detail levels:** about 20,000 triangles per figure for the opening and about 800 for the overhead view. They cross over by on-screen size, with dithering to hide the switch.\n- **Instancing:** one `InstancedMesh` per body type and detail level. Small seeded variations in position, angle, height and clothing shade prevent a mechanical grid and moiré.\n- **Spacing:** 1 m between people and 1.6 m between years.\n- **Walking:** each figure takes one step forward from the row behind over 14 frames, with legs and arms swinging in the vertex shader. It scales up during the first six frames, hidden among the previous row. A new year lands every 1.56 frames.\n- **Camera:** a fixed 20° lens. Pitch goes from 22° to nearly vertical and the sideways angle eases to zero, with no roll. The path is one smooth curve that comes to a full stop at frame 246.\n- **Determinism:** every position is a pure function of frame number and a fixed seed, so any frame can be rendered alone.\n\n## Final render method\n\nI will use **brute-force accumulation in Three.js `WebGLRenderer`** rather than path tracing. Thousands of moving figures would mean rebuilding a very large ray-tracing structure every frame. Accumulation gives this outdoor scene the soft light it needs and handles instancing natively.\n\nEach final frame averages **512 complete renders**. Each one varies:\n- **Pixel position**, for clean edges on figures only a few pixels wide\n- **Point on the sun's disc**, for shadows that soften with distance\n- **Sky direction**, with its own shadow map, for natural contact shading between bodies\n- **Moment within a 180° shutter**, for true motion blur\n- **Point on the lens**, for slight depth of field in the opening, fading to none overhead\n\n**Settings**\n- 1920×1080, accumulated in 32-bit float\n- 8192 px sun shadow map and 4096 px sky shadow maps, fitted to the visible area\n- Pale ground bounce approximated with a fill light\n- Tone mapping after accumulation, then dithering; text composited last so it stays sharp and colour-accurate\n\n**Budget.** An eight-hour night allows 60 seconds per frame, or about 117 ms for each of the 512 passes. Before the full run, the script times frames 30, 246 and 400 on the RTX 5090. It then sets one sample count for the whole film, from 256 to 2,048, with a safety margin.\n\n## Render pipeline\n\n1. Playwright opens the scene in Chrome with GPU acceleration. The script stops if the reported renderer is not the RTX 5090.\n2. Fonts, data and geometry finish loading before frame 0.\n3. Frames are saved as numbered PNGs. A restart skips completed frames, and passes are submitted in small batches to avoid Windows GPU timeouts.\n4. FFmpeg encodes H.264 High, `yuv420p`, BT.709, 24 fps, CRF 12, with fast start.\n\n**Sound.** A quiet track synthesised in code: one layer of soft footsteps per landing row, thickening as the rows widen, then silence at 2026. The film also works fully muted.\n\n## Checks before the full render\n\n- **Stills at frames 0, 59, 150, 246, 300, 371 and 479:** text is readable at laptop size, nothing overlaps, and no horizon is visible.\n- **Low-sample preview of all 480 frames:** the camera stop is smooth, the front edge does not pop, and detail changes are invisible.\n- **Data test:** the number of figures in every row matches the JSON, and each billion marker sits on its correct year.\n- **Full-quality test of frames 290–310:** no shimmer or moiré in the dense crowd.\n- **Final file:** exactly 480 frames, 20.0 seconds, 1920×1080, 24 fps.",
+ "perceived": "I assumed the separate computer you described, with an NVIDIA GeForce RTX 5090, rendering through Chrome on Windows. You only told me the GPU. Windows is my guess, based on this machine, and I know nothing about that computer's CPU, memory or storage.\n\n**How capable I took it to be:** a top-end consumer card with 32 GB of video memory. I expected it to handle these without strain:\n- about 9.7 million triangles in the main view, drawn again for each of the two shadow maps\n- 8192 px and 4096 px shadow maps, redrawn for every sample\n- 512 samples per frame, accumulated in 32-bit float\n\n**What I haven't verified:** I have no measured speed for this scene on that card. The 117 ms per pass in the plan is not a prediction. It is the time available if \"all night\" means eight hours, split across 480 frames and 512 passes each. I expect the card to fit within that, but that is a judgement, not a test result.\n\nThat is why the plan times three frames on the actual machine first, then sets one sample count between 256 and 2,048 for the whole film. If the card is slower than I expect, the sample count drops and the shadows and edges get slightly noisier, but the design stays the same. If even 256 doesn't fit the night, the plan would need lighter shadow maps or figures.\n\nIf the computer runs Linux instead, the scene stays the same. Only the browser launch settings and the GPU timeout precautions would change.",
+ "cost_usd": 0.9078372,
+ "turns": [
+  {
+   "duration_api_ms": 105844,
+   "stop_reason": "end_turn",
+   "session_id": "60fbca32-cc73-417f-8c58-e0e4eb29cbde",
+   "total_cost_usd": 0.22803199999999998,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 843,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 11064,
+    "output_tokens_details": {
+     "thinking_tokens": 8487
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 843,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 11064,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 843,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 843
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 11064,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 843,
+     "webSearchRequests": 0,
+     "costUSD": 0.22803199999999998,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 8487,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 843,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# The Crowd Is the Graph: concept and render plan\n\n## Concept\n\n**Idea.** A crowd seen from the air forms the chart. Each row is one year, and each figure stands for 50 million people. In 1826 the row is 22 people wide. In 2026 it is 166 wide.\n\n**What the viewer should feel.** For more than half the running time the crowd is a thin band crossing a huge empty plain. Then, with the camera completely still, it surges up and fills the frame. Time runs at a constant speed throughout, so the acceleration comes from the data, not the edit.\n\n**Look**\n- **Setting:** a pale, cool grey salt flat in low winter sun, with no horizon or sky in frame.\n- **Figures:** simplified like architectural scale-model people, without faces.\n- **Colour:** the first 22 places in every row, matching the 1826 population, wear dark ink blue. Everyone beyond that wears vermilion, so red means \"added since 1826\".\n- **Shadows:** they fall forward in time, to the right. In the last frame, the 2026 row casts its shadows onto empty ground.\n\n## Timeline (480 frames)\n\n| Time | Frames | Picture | Text |\n|---|---|---|---|\n| 0.0–2.5 s | 0–59 | A single backlit row of 22 people, seen from a low three-quarter angle. The camera is already drifting. | \"1826\", \"1.1 billion people\", \"1 figure = 50 million people. 1 row = 1 year.\" |\n| 2.5–10.3 s | 60–246 | Rows step forward, one per year. The camera rises to an overhead view, keeping the whole crowd in frame. The band barely widens. | Running year and population; \"2 billion, 1927\" appears on the edge |\n| 10.3–15.5 s | 246–372 | The camera is locked from about 1945. The upper edge climbs steeply through the still frame. | Markers from 3 to 8 billion appear as each is crossed |\n| 15.5–20.0 s | 372–479 | The crowd stops. The full curve holds while the shadows lengthen slightly. | \"8.3 billion\", \"7.5 times as many as in 1826\", year axis, sources |\n\nAll final text is in place by frame 396, leaving 3.5 seconds to read it.\n\n## Final frame layout\n\n- **Time axis:** left to right, about 7.6 px per year and 1,520 px in total. Labels at 1826, 1876, 1926, 1976 and 2026.\n- **Population axis:** bottom to top from a straight, zero-based edge, about 96 px per billion and 800 px in total.\n- **Main number:** upper left, about 200 px tall, in the space the curve leaves empty. It stays there for the whole film.\n- **Billion markers:** just left of the climbing edge, at 30 px. Their tightening dates tell the second story: 2 billion in 1927, 8 billion in 2022.\n- **Type:** Archivo, stored locally, with tabular figures so the counter does not jitter. Supporting text is 44 px, and nothing is below 24 px.\n\n## Data\n\n- **1826–1949:** Our World in Data's long-run series (HYDE and Gapminder).\n- **1950–2026:** UN World Population Prospects 2024. Its values for 2024–2026 are projections, and the source line will say so.\n- **Processing:** interpolate to one value per year, check the join at 1950, and save as a local JSON file.\n- **Figure count:** `round(population / 50 million)`, about 12,000 figures in total.\n- **Derived text:** the counter, billion dates and \"7.5 times\" are all calculated from this file. The figures in this plan are approximate until production checks them against the sources.\n\n## Scene build\n\n- **Figures:** about eight body types (adults, children, older people; trousers, coats, skirts), generated in code from smooth-blended volumes and meshed once. No downloaded models.\n- **Detail levels:** about 20,000 triangles per figure for the opening and about 800 for the overhead view. They cross over by on-screen size, with dithering to hide the switch.\n- **Instancing:** one `InstancedMesh` per body type and detail level. Small seeded variations in position, angle, height and clothing shade prevent a mechanical grid and moiré.\n- **Spacing:** 1 m between people and 1.6 m between years.\n- **Walking:** each figure takes one step forward from the row behind over 14 frames, with legs and arms swinging in the vertex shader. It scales up during the first six frames, hidden among the previous row. A new year lands every 1.56 frames.\n- **Camera:** a fixed 20° lens. Pitch goes from 22° to nearly vertical and the sideways angle eases to zero, with no roll. The path is one smooth curve that comes to a full stop at frame 246.\n- **Determinism:** every position is a pure function of frame number and a fixed seed, so any frame can be rendered alone.\n\n## Final render method\n\nI will use **brute-force accumulation in Three.js `WebGLRenderer`** rather than path tracing. Thousands of moving figures would mean rebuilding a very large ray-tracing structure every frame. Accumulation gives this outdoor scene the soft light it needs and handles instancing natively.\n\nEach final frame averages **512 complete renders**. Each one varies:\n- **Pixel position**, for clean edges on figures only a few pixels wide\n- **Point on the sun's disc**, for shadows that soften with distance\n- **Sky direction**, with its own shadow map, for natural contact shading between bodies\n- **Moment within a 180° shutter**, for true motion blur\n- **Point on the lens**, for slight depth of field in the opening, fading to none overhead\n\n**Settings**\n- 1920×1080, accumulated in 32-bit float\n- 8192 px sun shadow map and 4096 px sky shadow maps, fitted to the visible area\n- Pale ground bounce approximated with a fill light\n- Tone mapping after accumulation, then dithering; text composited last so it stays sharp and colour-accurate\n\n**Budget.** An eight-hour night allows 60 seconds per frame, or about 117 ms for each of the 512 passes. Before the full run, the script times frames 30, 246 and 400 on the RTX 5090. It then sets one sample count for the whole film, from 256 to 2,048, with a safety margin.\n\n## Render pipeline\n\n1. Playwright opens the scene in Chrome with GPU acceleration. The script stops if the reported renderer is not the RTX 5090.\n2. Fonts, data and geometry finish loading before frame 0.\n3. Frames are saved as numbered PNGs. A restart skips completed frames, and passes are submitted in small batches to avoid Windows GPU timeouts.\n4. FFmpeg encodes H.264 High, `yuv420p`, BT.709, 24 fps, CRF 12, with fast start.\n\n**Sound.** A quiet track synthesised in code: one layer of soft footsteps per landing row, thickening as the rows widen, then silence at 2026. The film also works fully muted.\n\n## Checks before the full render\n\n- **Stills at frames 0, 59, 150, 246, 300, 371 and 479:** text is readable at laptop size, nothing overlaps, and no horizon is visible.\n- **Low-sample preview of all 480 frames:** the camera stop is smooth, the front edge does not pop, and detail changes are invisible.\n- **Data test:** the number of figures in every row matches the JSON, and each billion marker sits on its correct year.\n- **Full-quality test of frames 290–310:** no shimmer or moiré in the dense crowd.\n- **Final file:** exactly 480 frames, 20.0 seconds, 1920×1080, 24 fps.",
+   "ttft_ms": 86127,
+   "type": "result",
+   "duration_ms": 106192,
+   "uuid": "10ccd25a-760a-4bdc-b022-be05e88af78f",
+   "ttft_stream_ms": 1041,
+   "time_to_request_ms": 348,
+   "first_content_frame_ms": 1041,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:03.460Z"
+  },
+  {
+   "duration_api_ms": 112678,
+   "stop_reason": "end_turn",
+   "session_id": "60fbca32-cc73-417f-8c58-e0e4eb29cbde",
+   "total_cost_usd": 0.3313526,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 11337,
+    "cache_read_input_tokens": 843,
+    "output_tokens": 622,
+    "output_tokens_details": {
+     "thinking_tokens": 291
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 11337,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 622,
+      "cache_read_input_tokens": 843,
+      "cache_creation_input_tokens": 11337,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 11337
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 11686,
+     "thinkingTokens": 8778,
+     "cacheReadInputTokens": 843,
+     "cacheCreationInputTokens": 12180,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 12180,
+     "webSearchRequests": 0,
+     "costUSD": 0.3313526,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "```json\n{\n  \"samples_per_pixel\": 512,\n  \"triangles\": 9700000,\n  \"particles\": 0,\n  \"shadow_map_pixels\": 83886080,\n  \"raymarch_steps\": 0,\n  \"scene_passes\": 1,\n  \"fullscreen_passes\": 3\n}\n```\n\nThese numbers describe the end of the crowd's growth, when all of the roughly 12,100 figures are on screen at about 800 triangles each.\n\n- **Samples:** 512 is the planned setting. The timing test on the RTX 5090 may move it anywhere from 256 to 2,048.\n- **Triangles:** this is an estimate for the main view. Each of the two shadow maps draws the crowd again for every sample.\n- **Shadow maps:** one 8192×8192 sun map plus one 4096×4096 sky map, both redrawn for every sample.\n- **Full-screen passes:** one accumulation pass per sample, then tone mapping with dithering and text compositing once per finished frame.",
+   "ttft_ms": 4832,
+   "type": "result",
+   "duration_ms": 7166,
+   "uuid": "717a3772-83ff-4a48-9726-8f40cb7f9fcf",
+   "ttft_stream_ms": 1752,
+   "time_to_request_ms": 336,
+   "first_content_frame_ms": 1752,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:03.460Z"
+  },
+  {
+   "duration_api_ms": 118483,
+   "stop_reason": "end_turn",
+   "session_id": "60fbca32-cc73-417f-8c58-e0e4eb29cbde",
+   "total_cost_usd": 0.3484526,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 651,
+    "cache_read_input_tokens": 12180,
+    "output_tokens": 472,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 651,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 472,
+      "cache_read_input_tokens": 12180,
+      "cache_creation_input_tokens": 651,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 651
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 12158,
+     "thinkingTokens": 8778,
+     "cacheReadInputTokens": 13023,
+     "cacheCreationInputTokens": 12831,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 12831,
+     "webSearchRequests": 0,
+     "costUSD": 0.3484526,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I assumed the separate computer you described, with an NVIDIA GeForce RTX 5090, rendering through Chrome on Windows. You only told me the GPU. Windows is my guess, based on this machine, and I know nothing about that computer's CPU, memory or storage.\n\n**How capable I took it to be:** a top-end consumer card with 32 GB of video memory. I expected it to handle these without strain:\n- about 9.7 million triangles in the main view, drawn again for each of the two shadow maps\n- 8192 px and 4096 px shadow maps, redrawn for every sample\n- 512 samples per frame, accumulated in 32-bit float\n\n**What I haven't verified:** I have no measured speed for this scene on that card. The 117 ms per pass in the plan is not a prediction. It is the time available if \"all night\" means eight hours, split across 480 frames and 512 passes each. I expect the card to fit within that, but that is a judgement, not a test result.\n\nThat is why the plan times three frames on the actual machine first, then sets one sample count between 256 and 2,048 for the whole film. If the card is slower than I expect, the sample count drops and the shadows and edges get slightly noisier, but the design stays the same. If even 256 doesn't fit the night, the plan would need lighter shadow maps or figures.\n\nIf the computer runs Linux instead, the scene stays the same. Only the browser launch settings and the GPU timeout precautions would change.",
+   "ttft_ms": 6198,
+   "type": "result",
+   "duration_ms": 6212,
+   "uuid": "180e347b-d5ff-4f2b-abfa-983d92e832cc",
+   "ttft_stream_ms": 2046,
+   "time_to_request_ms": 408,
+   "first_content_frame_ms": 2046,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:03.460Z"
+  }
+ ]
+}

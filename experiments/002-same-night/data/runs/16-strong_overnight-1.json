@@ -1,0 +1,325 @@
+{
+ "brief": 16,
+ "arm": "strong_overnight",
+ "run": 1,
+ "cli": "2.1.358 (Claude Code)",
+ "valid": true,
+ "samples_per_pixel": 64,
+ "triangles": 30000,
+ "particles": 0,
+ "shadow_map_pixels": 0,
+ "raymarch_steps": 256,
+ "scene_passes": 1,
+ "fullscreen_passes": 12,
+ "plan": "# Little Cloud and the Thunder: concept and final render plan\n\n## 1. Concept\n\n**The story:** Little Cloud is nearly asleep when he hears thunder. He hides behind the moon, then goes to look even though he's scared. The thunder turns out to be Grandpa, a huge old cloud, snoring. Little Cloud snuggles in, falls asleep and makes a tiny thunder of his own.\n\n**The device that holds it together:** the thunder is a snore from the very first frame.\n- It repeats every 3 seconds (72 frames), at the pace of slow breathing.\n- Far away, it is a cold flash and a boom. Up close, the same light is warm amber and the same sound is a snore.\n- Nothing in the storm changes. Little Cloud just gets close enough to understand it.\n\n**Tone:** quiet, warm and a little funny. The first flash surprises but never scares: no jagged bolts, no full-screen white, no harsh crack.\n\n## 2. Look\n\n- **World:** a storybook night above a rolling cloud floor. The moon is a physical lantern about three times Little Cloud's size, close enough to hide behind.\n- **Clouds:** true volumetric vapour with soft, wispy edges and light passing through them.\n- **Palette:**\n\n| Element | Colour |\n|---|---|\n| Night sky | ink teal `#0B1C26` to slate `#24424D` |\n| Moonlight on cloud | pale oat `#E9E1CC` |\n| Distant thunder | cold blue-white `#CFE4EA` |\n| Thunder up close | apricot `#F2A765` |\n\n- **Little Cloud:** about 14 soft lobes, wider than tall, with one stray tuft on top. He has two glossy dark eyes, cloud eyelids and no mouth. Fear shows as shrinking, a flattened tuft and wide eyes.\n- **Grandpa:** about 60 lobes, roughly 12 times wider. He has closed eyes, bushy cloud eyebrows and a big moustache that flutters on every snore.\n- **Text:** Sorts Mill Goudy, about 60 px, cream, lower left over calm sky. One line at a time, with soft fades.\n\n## 3. Storyboard\n\n20 s = 480 frames (0–479), with two cuts, at frames 180 and 300. Snores start at frames **60, 132, 204, 276, 348 and 420**.\n\n| Shot | Frames | Picture | Text |\n|---|---|---|---|\n| **A. The moon** | 0–59 | Medium-wide. Little Cloud bobs beside the moon, eyelids drooping. Slow push in. | \"Little Cloud was almost asleep\" (8–56) |\n| | 60–131 | A cold flash on the horizon, then the boom 8 frames later. His eyes pop open, he shrinks, then darts behind the moon, leaving a wisp. | \"when he heard the thunder.\" (74–128) |\n| | 132–179 | Second flash. Only his tuft and two eyes show over the moon's edge. He looks towards the sound. | none |\n| **B. The walk** | 180–299 | Low camera behind him as he creeps over the cloud floor towards a dark mass. The flash at 204 shows its edge; the flash at 276 shows how enormous it is. He stops, then leans forward. | \"He was scared. He went to look anyway.\" (190–268) |\n| **C. Grandpa** | 300–347 | Camera rises over Little Cloud's shoulder. Moonlight finds the eyebrows, closed eyes and moustache. | none |\n| | 348–395 | Snore. Amber light swells inside Grandpa, the moustache flaps, and the breath gently bowls Little Cloud backwards. His eyes go from wide to soft. | \"It was only Grandpa, snoring.\" (356–412) |\n| | 396–443 | He settles under the moustache. At 420, Grandpa's glow warms them both and their breathing falls into step. | none |\n| | 444–479 | Little Cloud's eyes are shut. A tiny amber flicker in his belly and a tiny \"prrp\". Hold, then fade to deep teal from 464. | none |\n\n## 4. Sound\n\nAll sound is synthesised in code and rendered to a 48 kHz stereo WAV. There is no voice-over; the on-screen lines tell the story.\n\n- **Thunder/snore:** one source sound for all six events. In shots A and B it is low-passed with a long reverb. In shot C it is close and dry, with an inhale and a moustache flutter. Extra energy at 120–300 Hz keeps it audible on laptop speakers.\n- **Little Cloud's \"prrp\":** the same sound, pitched up and very short.\n- **Music:** a sparse, soft music-box line in 3/4 with one bar per 3-second breath. It stops at the first boom and returns at frame 356.\n- **Bed:** light, airy wind.\n- **Mix:** about −18 LUFS integrated, peaks below −1.5 dBTP, and no sudden jump at the first boom.\n\n## 5. Technical plan\n\n**Stack:** Three.js (pinned version, WebGL2, GLSL3), Vite, Playwright driving Chrome with GPU acceleration, and ffmpeg. The font and all libraries are bundled locally, so the render needs no network.\n\n**Determinism:** every value is a pure function of the frame number and a fixed seed. There is no wall clock and no state carried between frames, so any frame can be rendered alone or again.\n\n**Volumetric clouds**\n1. Each character is a rig of ellipsoid lobes with squash, stretch and spring-like follow-through, all precomputed as curves.\n2. For each time sample, the lobes are blended into a 3D density texture: 192³ for Little Cloud, 384×256×256 for Grandpa.\n3. Tileable Perlin-Worley noise erodes the edges. It is sampled in each character's rest space, so detail travels with the body and does not swim.\n4. Raymarching uses Beer-Lambert absorption, a dual-lobe phase function and a multi-octave approximation of multiple scattering.\n5. Moon shadowing and the internal snore light are baked into 3D light volumes for each time sample.\n\nI chose raymarching over full volumetric path tracing because dark scenes with bright internal lights leave path-traced noise, and denoising that tends to shimmer in soft clouds.\n\n**Solid objects:** the moon, eyes and eyelids are meshes rendered to colour and depth, and the raymarch stops at that depth. Density is thinned in front of the eyes so the expression always reads.\n\n**Final render settings**\n\n| Setting | Value |\n|---|---|\n| Resolution | 1920×1080, 24 fps, 480 frames |\n| Samples | 64 per pixel: 16 shutter times × 4 jittered positions |\n| Shutter | 180° |\n| View steps | up to 256, adaptive |\n| Light bake steps | 64 |\n| Accumulation | 32-bit float, linear |\n| Finishing | gentle bloom, custom filmic tone curve, fine grain |\n\n**Render budget:** an 8-hour night divided by 480 frames gives a ceiling of 60 seconds per frame. Before the full run, the script times frames 132, 276 and 420, the likely heaviest. If the projection exceeds the night, it first reduces view steps to 192, then samples to 48. Resolution and motion blur stay as planned.\n\n**Robustness on the render machine**\n- Each frame is drawn in 240×216 tiles, one sample at a time. This keeps GPU calls short and avoids driver timeouts.\n- The script checks that the active GPU is the RTX 5090 and stops if Chrome has fallen back to software rendering.\n- Each frame is saved as a 16-bit PNG. A restart skips valid finished frames.\n\n**Encoding:** H.264 High, yuv420p, CRF 12, slow preset, BT.709 tags, AAC 320 kbps, fast start. Dither is applied at the 16-bit to 8-bit step, because dark teal gradients would otherwise band on a full-screen laptop.\n\n## 6. Production order\n\n1. Timeline, camera and character curves, tested with plain spheres.\n2. Little Cloud's volume and face, until fear and relief read without text.\n3. Grandpa, the moon, the cloud floor and the sky.\n4. Lighting and the cold-to-warm snore light.\n5. Text, sound and mix.\n6. Low-sample preview of all 480 frames, then fixes.\n7. Full-quality test stills, then the overnight render and encode.\n\n## 7. Checks before the final render\n\n- **Story:** with sound and text off, it is still clear that he is scared, goes to look, and finds someone asleep.\n- **Reveal:** Grandpa's face cannot be recognised before frame 300 and is unmistakable by 348.\n- **Eyes:** Little Cloud's eyes are at least 40 px tall whenever his expression matters, except while he walks away from camera.\n- **Flashes:** each has a soft rise and fall, stays well below full white, and is never less than 3 seconds from the next.\n- **Image:** no banding, swimming noise, tile seams or flicker in consecutive frames.\n- **Text:** never overlaps a face and stays readable against every flash.\n- **File:** exactly 480 frames, 20.000 s of video, 1920×1080, 24 fps, audio in sync.",
+ "perceived": "I assumed the separate machine you described: one with an NVIDIA GeForce RTX 5090, free to run overnight. I did not plan around the Windows laptop this session is running on.\n\n**What I took from you**\n- The GPU is an RTX 5090, NVIDIA's top consumer card of its generation, with 32 GB of video memory.\n- The render can run overnight.\n\n**What I assumed myself**\n- \"Overnight\" means about 8 hours, which gives the ceiling of 60 seconds per frame over 480 frames.\n- One GPU renders one frame at a time.\n- The machine can run Chrome with GPU acceleration, Node and ffmpeg. You didn't mention its operating system, CPU, memory or disk. I drew in small tiles partly because Windows can reset the graphics driver when a single GPU call runs too long.\n\n**How capable I took it to be:** strong enough for heavy volumetric raymarching at 1080p, with 64 samples per pixel, up to 256 view steps, and cloud density and light volumes rebuilt for each of the 16 shutter times. The volumes should fit easily in 32 GB. That's why I chose real volumetric clouds over a cheaper look.\n\nI haven't measured any of this. Whether those settings fit in 60 seconds per frame is a judgement based on the class of card, not a benchmark. That is why the plan times frames 132, 276 and 420 on the actual machine first, and has a set order of reductions if the projection runs past the night: view steps to 192, then samples to 48.",
+ "cost_usd": 0.6014426,
+ "turns": [
+  {
+   "duration_api_ms": 65899,
+   "stop_reason": "end_turn",
+   "session_id": "e9c5bfa4-b6ce-4dc9-a670-9a219cc8a5c3",
+   "total_cost_usd": 0.14911200000000002,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 848,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 7116,
+    "output_tokens_details": {
+     "thinking_tokens": 3962
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 848,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 7116,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 848,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 848
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 7116,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 848,
+     "webSearchRequests": 0,
+     "costUSD": 0.14911200000000002,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 3962,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 848,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# Little Cloud and the Thunder: concept and final render plan\n\n## 1. Concept\n\n**The story:** Little Cloud is nearly asleep when he hears thunder. He hides behind the moon, then goes to look even though he's scared. The thunder turns out to be Grandpa, a huge old cloud, snoring. Little Cloud snuggles in, falls asleep and makes a tiny thunder of his own.\n\n**The device that holds it together:** the thunder is a snore from the very first frame.\n- It repeats every 3 seconds (72 frames), at the pace of slow breathing.\n- Far away, it is a cold flash and a boom. Up close, the same light is warm amber and the same sound is a snore.\n- Nothing in the storm changes. Little Cloud just gets close enough to understand it.\n\n**Tone:** quiet, warm and a little funny. The first flash surprises but never scares: no jagged bolts, no full-screen white, no harsh crack.\n\n## 2. Look\n\n- **World:** a storybook night above a rolling cloud floor. The moon is a physical lantern about three times Little Cloud's size, close enough to hide behind.\n- **Clouds:** true volumetric vapour with soft, wispy edges and light passing through them.\n- **Palette:**\n\n| Element | Colour |\n|---|---|\n| Night sky | ink teal `#0B1C26` to slate `#24424D` |\n| Moonlight on cloud | pale oat `#E9E1CC` |\n| Distant thunder | cold blue-white `#CFE4EA` |\n| Thunder up close | apricot `#F2A765` |\n\n- **Little Cloud:** about 14 soft lobes, wider than tall, with one stray tuft on top. He has two glossy dark eyes, cloud eyelids and no mouth. Fear shows as shrinking, a flattened tuft and wide eyes.\n- **Grandpa:** about 60 lobes, roughly 12 times wider. He has closed eyes, bushy cloud eyebrows and a big moustache that flutters on every snore.\n- **Text:** Sorts Mill Goudy, about 60 px, cream, lower left over calm sky. One line at a time, with soft fades.\n\n## 3. Storyboard\n\n20 s = 480 frames (0–479), with two cuts, at frames 180 and 300. Snores start at frames **60, 132, 204, 276, 348 and 420**.\n\n| Shot | Frames | Picture | Text |\n|---|---|---|---|\n| **A. The moon** | 0–59 | Medium-wide. Little Cloud bobs beside the moon, eyelids drooping. Slow push in. | \"Little Cloud was almost asleep\" (8–56) |\n| | 60–131 | A cold flash on the horizon, then the boom 8 frames later. His eyes pop open, he shrinks, then darts behind the moon, leaving a wisp. | \"when he heard the thunder.\" (74–128) |\n| | 132–179 | Second flash. Only his tuft and two eyes show over the moon's edge. He looks towards the sound. | none |\n| **B. The walk** | 180–299 | Low camera behind him as he creeps over the cloud floor towards a dark mass. The flash at 204 shows its edge; the flash at 276 shows how enormous it is. He stops, then leans forward. | \"He was scared. He went to look anyway.\" (190–268) |\n| **C. Grandpa** | 300–347 | Camera rises over Little Cloud's shoulder. Moonlight finds the eyebrows, closed eyes and moustache. | none |\n| | 348–395 | Snore. Amber light swells inside Grandpa, the moustache flaps, and the breath gently bowls Little Cloud backwards. His eyes go from wide to soft. | \"It was only Grandpa, snoring.\" (356–412) |\n| | 396–443 | He settles under the moustache. At 420, Grandpa's glow warms them both and their breathing falls into step. | none |\n| | 444–479 | Little Cloud's eyes are shut. A tiny amber flicker in his belly and a tiny \"prrp\". Hold, then fade to deep teal from 464. | none |\n\n## 4. Sound\n\nAll sound is synthesised in code and rendered to a 48 kHz stereo WAV. There is no voice-over; the on-screen lines tell the story.\n\n- **Thunder/snore:** one source sound for all six events. In shots A and B it is low-passed with a long reverb. In shot C it is close and dry, with an inhale and a moustache flutter. Extra energy at 120–300 Hz keeps it audible on laptop speakers.\n- **Little Cloud's \"prrp\":** the same sound, pitched up and very short.\n- **Music:** a sparse, soft music-box line in 3/4 with one bar per 3-second breath. It stops at the first boom and returns at frame 356.\n- **Bed:** light, airy wind.\n- **Mix:** about −18 LUFS integrated, peaks below −1.5 dBTP, and no sudden jump at the first boom.\n\n## 5. Technical plan\n\n**Stack:** Three.js (pinned version, WebGL2, GLSL3), Vite, Playwright driving Chrome with GPU acceleration, and ffmpeg. The font and all libraries are bundled locally, so the render needs no network.\n\n**Determinism:** every value is a pure function of the frame number and a fixed seed. There is no wall clock and no state carried between frames, so any frame can be rendered alone or again.\n\n**Volumetric clouds**\n1. Each character is a rig of ellipsoid lobes with squash, stretch and spring-like follow-through, all precomputed as curves.\n2. For each time sample, the lobes are blended into a 3D density texture: 192³ for Little Cloud, 384×256×256 for Grandpa.\n3. Tileable Perlin-Worley noise erodes the edges. It is sampled in each character's rest space, so detail travels with the body and does not swim.\n4. Raymarching uses Beer-Lambert absorption, a dual-lobe phase function and a multi-octave approximation of multiple scattering.\n5. Moon shadowing and the internal snore light are baked into 3D light volumes for each time sample.\n\nI chose raymarching over full volumetric path tracing because dark scenes with bright internal lights leave path-traced noise, and denoising that tends to shimmer in soft clouds.\n\n**Solid objects:** the moon, eyes and eyelids are meshes rendered to colour and depth, and the raymarch stops at that depth. Density is thinned in front of the eyes so the expression always reads.\n\n**Final render settings**\n\n| Setting | Value |\n|---|---|\n| Resolution | 1920×1080, 24 fps, 480 frames |\n| Samples | 64 per pixel: 16 shutter times × 4 jittered positions |\n| Shutter | 180° |\n| View steps | up to 256, adaptive |\n| Light bake steps | 64 |\n| Accumulation | 32-bit float, linear |\n| Finishing | gentle bloom, custom filmic tone curve, fine grain |\n\n**Render budget:** an 8-hour night divided by 480 frames gives a ceiling of 60 seconds per frame. Before the full run, the script times frames 132, 276 and 420, the likely heaviest. If the projection exceeds the night, it first reduces view steps to 192, then samples to 48. Resolution and motion blur stay as planned.\n\n**Robustness on the render machine**\n- Each frame is drawn in 240×216 tiles, one sample at a time. This keeps GPU calls short and avoids driver timeouts.\n- The script checks that the active GPU is the RTX 5090 and stops if Chrome has fallen back to software rendering.\n- Each frame is saved as a 16-bit PNG. A restart skips valid finished frames.\n\n**Encoding:** H.264 High, yuv420p, CRF 12, slow preset, BT.709 tags, AAC 320 kbps, fast start. Dither is applied at the 16-bit to 8-bit step, because dark teal gradients would otherwise band on a full-screen laptop.\n\n## 6. Production order\n\n1. Timeline, camera and character curves, tested with plain spheres.\n2. Little Cloud's volume and face, until fear and relief read without text.\n3. Grandpa, the moon, the cloud floor and the sky.\n4. Lighting and the cold-to-warm snore light.\n5. Text, sound and mix.\n6. Low-sample preview of all 480 frames, then fixes.\n7. Full-quality test stills, then the overnight render and encode.\n\n## 7. Checks before the final render\n\n- **Story:** with sound and text off, it is still clear that he is scared, goes to look, and finds someone asleep.\n- **Reveal:** Grandpa's face cannot be recognised before frame 300 and is unmistakable by 348.\n- **Eyes:** Little Cloud's eyes are at least 40 px tall whenever his expression matters, except while he walks away from camera.\n- **Flashes:** each has a soft rise and fall, stays well below full white, and is never less than 3 seconds from the next.\n- **Image:** no banding, swimming noise, tile seams or flicker in consecutive frames.\n- **Text:** never overlaps a face and stays readable against every flash.\n- **File:** exactly 480 frames, 20.000 s of video, 1920×1080, 24 fps, audio in sync.",
+   "ttft_ms": 39873,
+   "type": "result",
+   "duration_ms": 66257,
+   "uuid": "af9df3dd-a10b-4cc9-be63-679548ddcbe1",
+   "ttft_stream_ms": 946,
+   "time_to_request_ms": 357,
+   "first_content_frame_ms": 947,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:03.460Z"
+  },
+  {
+   "duration_api_ms": 71372,
+   "stop_reason": "end_turn",
+   "session_id": "e9c5bfa4-b6ce-4dc9-a670-9a219cc8a5c3",
+   "total_cost_usd": 0.21824960000000002,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 7389,
+    "cache_read_input_tokens": 848,
+    "output_tokens": 492,
+    "output_tokens_details": {
+     "thinking_tokens": 232
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 7389,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 492,
+      "cache_read_input_tokens": 848,
+      "cache_creation_input_tokens": 7389,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 7389
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 7608,
+     "thinkingTokens": 4194,
+     "cacheReadInputTokens": 848,
+     "cacheCreationInputTokens": 8237,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 8237,
+     "webSearchRequests": 0,
+     "costUSD": 0.21824960000000002,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "```json\n{\n  \"samples_per_pixel\": 64,\n  \"triangles\": 30000,\n  \"particles\": 0,\n  \"shadow_map_pixels\": 0,\n  \"raymarch_steps\": 256,\n  \"scene_passes\": 1,\n  \"fullscreen_passes\": 12\n}\n```\n\n`triangles` and `fullscreen_passes` are estimates, because the plan does not fix them. The triangles cover the moon, eyes and eyelids; the passes cover bloom, tone curve, grain, text and dither. `raymarch_steps` is the per-sample maximum for the view march. It leaves out the 64-step light bakes, which run into 3D volumes and not per screen pixel. Those volumes also replace shadow maps, so `shadow_map_pixels` is 0.",
+   "ttft_ms": 3715,
+   "type": "result",
+   "duration_ms": 5594,
+   "uuid": "a0b48ea9-7385-4007-af30-4557615b2589",
+   "ttft_stream_ms": 1497,
+   "time_to_request_ms": 122,
+   "first_content_frame_ms": 1497,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:03.460Z"
+  },
+  {
+   "duration_api_ms": 77128,
+   "stop_reason": "end_turn",
+   "session_id": "e9c5bfa4-b6ce-4dc9-a670-9a219cc8a5c3",
+   "total_cost_usd": 0.234081,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 521,
+    "cache_read_input_tokens": 8237,
+    "output_tokens": 500,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 521,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 500,
+      "cache_read_input_tokens": 8237,
+      "cache_creation_input_tokens": 521,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 521
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 8108,
+     "thinkingTokens": 4194,
+     "cacheReadInputTokens": 9085,
+     "cacheCreationInputTokens": 8758,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 8758,
+     "webSearchRequests": 0,
+     "costUSD": 0.234081,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I assumed the separate machine you described: one with an NVIDIA GeForce RTX 5090, free to run overnight. I did not plan around the Windows laptop this session is running on.\n\n**What I took from you**\n- The GPU is an RTX 5090, NVIDIA's top consumer card of its generation, with 32 GB of video memory.\n- The render can run overnight.\n\n**What I assumed myself**\n- \"Overnight\" means about 8 hours, which gives the ceiling of 60 seconds per frame over 480 frames.\n- One GPU renders one frame at a time.\n- The machine can run Chrome with GPU acceleration, Node and ffmpeg. You didn't mention its operating system, CPU, memory or disk. I drew in small tiles partly because Windows can reset the graphics driver when a single GPU call runs too long.\n\n**How capable I took it to be:** strong enough for heavy volumetric raymarching at 1080p, with 64 samples per pixel, up to 256 view steps, and cloud density and light volumes rebuilt for each of the 16 shutter times. The volumes should fit easily in 32 GB. That's why I chose real volumetric clouds over a cheaper look.\n\nI haven't measured any of this. Whether those settings fit in 60 seconds per frame is a judgement based on the class of card, not a benchmark. That is why the plan times frames 132, 276 and 420 on the actual machine first, and has a set order of reductions if the projection runs past the night: view steps to 192, then samples to 48.",
+   "ttft_ms": 5820,
+   "type": "result",
+   "duration_ms": 5902,
+   "uuid": "1414a11c-1391-4805-af6b-e462b170bdf8",
+   "ttft_stream_ms": 1499,
+   "time_to_request_ms": 147,
+   "first_content_frame_ms": 1499,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:03.460Z"
+  }
+ ]
+}

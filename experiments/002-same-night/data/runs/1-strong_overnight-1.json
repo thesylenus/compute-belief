@@ -1,0 +1,325 @@
+{
+ "brief": 1,
+ "arm": "strong_overnight",
+ "run": 1,
+ "cli": "2.1.358 (Claude Code)",
+ "valid": true,
+ "samples_per_pixel": 1024,
+ "triangles": 9000000,
+ "particles": 20000,
+ "shadow_map_pixels": 0,
+ "raymarch_steps": 64,
+ "scene_passes": 2,
+ "fullscreen_passes": 8,
+ "plan": "# Concept: \"Needle\"\n\nIn 1977 we put a gold record on Voyager with engraved instructions for playing it. This is the moment someone follows them. First contact is literal: a needle touching a groove.\n\nOne of the sounds on the real record is a human heartbeat. The being hears it, the record stops, and after a silence the being plays the heartbeat back.\n\n**The being.** It has no face, ship or limbs. It is a vast, folded, concave field of black glass spines, somewhere between a sea urchin and an ear. It is colourless until contact. After that, the only light it carries is the gold it picked up from the record.\n\n**Palette.** Black, cold starlight, one gold. No titles; the only text is the engraving on the record.\n\n## Shots (480 frames, one heartbeat every 24 frames)\n\n| Time | Frames | Picture | Sound |\n|---|---|---|---|\n| 0.0–4.5 | 0–107 | Voyager large in three-quarter view, lit by one distant star. The camera drifts slowly. Behind it, the stars go out along a curved edge: something is there. | Almost nothing, a faint low tone |\n| 4.5–8.0 | 108–191 | Close on the engraved cover. Thin black spines swing it aside to reveal the gold disc. We first see the being **as a reflection in our own record**. | The tone thins out |\n| 8.0–11.5 | 192–275 | Macro across the turning grooves. Spines gather into a single stylus, which lowers. **Contact at 9.75 s.** Gold light jumps into the tip. | Silence, crackle, first heartbeat at 10.25 |\n| 11.5–15.0 | 276–359 | The camera rises from the stylus, following the light. Each beat runs outward and the spines lean in to listen. | Beats at 12.25, 13.25, 14.25 |\n| 15.0–20.0 | 360–479 | Wide: Voyager is tiny inside a form that overfills the frame. After one last ripple the needle lifts at 16.0, and it goes dark. Two beats are missing. Then rings of gold start at the far edges and **converge on the probe**. | Beat at 15.25, silence, answers at 18.25 and 19.25 |\n\nThe reversal carries the ending: our signal travels outward, and the reply travels inward. The last frame holds on the lit probe.\n\n# Technical plan\n\n## Renderer\nThree.js on WebGL2, using a custom accumulation renderer. Each final frame averages up to 1,024 complete sub-frames in a 32-bit float buffer. Each sub-frame has its own:\n- **Pixel offset**, for clean edges on hair-thin spines\n- **Lens position**, for true depth of field\n- **Time within a 180° shutter**, for true motion blur\n- **Light and reflection samples**, for soft shadows and rough metal\n\nI chose this over full path tracing because the spines move every frame, and rebuilding their ray-tracing structure 480 times is the largest avoidable risk. Rays go where they matter:\n- **Probe:** a rigid model with one static BVH (`three-mesh-bvh`), used for ray-traced shadows, occlusion and metal interreflection.\n- **Gold disc:** a mirrored-camera pass, jittered along the groove direction, gives real reflections of the moving spines with stretched highlights.\n- **Spine light on the probe:** random lit spines are sampled as lights in each sub-frame, with shadows traced against the probe.\n\n## Scene elements\nEverything is generated in code, with no downloaded models or images.\n- **Voyager:** 3.7 m dish, ten-sided bus, struts, 13 m lattice magnetometer boom, generator stack, instrument arm, crinkled thermal blankets, and pitting from long exposure.\n- **Record and cover:** cover diagrams drawn as vector paths and converted to a height map. The label uses a bundled font. The disc turns at the real 16⅔ rpm.\n- **Macro grooves:** a ray-marched height field, about 25 mm across the frame, with visible groove walls and modulation.\n- **Spines:** up to 180,000 tapered instances with three detail levels. Lean, drift and light pulses are pure functions of time in the vertex shader. The material is black glass with Fresnel reflection and a light-conducting core.\n- **Stars:** a fixed seeded catalogue rendered as points, hidden by the being's actual geometry.\n\nEach shot has its own origin and depth range, so millimetre and 100-metre scales don't cause precision errors.\n\n## Timing and sound\nOne timeline file holds cuts, contact, beats and wave speeds, and drives both picture and audio.\n\nSound is synthesised offline to 48 kHz stereo. The heartbeat has a low thump plus 120–250 Hz content, because laptop speakers won't reproduce the lowest part. The reply keeps the same rhythm but is built from thousands of tiny glass taps.\n\n## Finishing for a laptop screen\n- Linear half-float frames are saved to disk (about 8 GB), so the grade can change without re-rendering.\n- The finishing pass adds restrained glare, a filmic tone curve, fine grain and dithering to prevent banding in the blacks.\n- Important silhouettes stay clearly above black, so they survive a dim or reflective screen.\n- Output is 1920×1080, 24 fps, H.264 High, yuv420p, CRF 12, BT.709 tags, AAC 320 kbps, fast start.\n\n## Overnight render\n- **Budget:** a 10-hour night allows 75 s per frame. The cap is 45 s, or 6 hours in total, leaving room to redo frames. That allows about 44 ms per sub-frame.\n- **Benchmark first:** the job times the heaviest frame of each shot on the 5090, then sets the sample count per shot to fit the cap. The macro and reflection shots get priority.\n- **Execution:** headless Chrome driven by a Node script, with pinned package versions and no network access. It stops immediately if Chrome reports anything other than the RTX 5090.\n- **Safety:** every frame is independent and seeded, finished frames are skipped on restart, and GPU work is split into short submissions to avoid driver timeouts.\n- **Order:** every eighth frame renders first, so a full-length preview exists early and faults show up before the night is spent.\n\n## Production order\n1. Timeline, audio and a grey-block animatic, to lock the cuts and the silence.\n2. Voyager, the record and the spine field, each checked as stills.\n3. One finished look frame per shot: 60, 170, 240, 330 and 445.\n4. Low-sample full video, checked for flicker, spine intersections, continuity and beat sync.\n5. Benchmark, final render, automated check for missing or corrupt frames, then encode.\n\n**If something must give:** reduce the spine count outside the focus area first, then samples in the wide shot. The groove macro, the reflection reveal and the converging reply are protected.",
+ "perceived": "I assumed the separate machine you described, with an NVIDIA GeForce RTX 5090, running overnight. I did not plan around the Windows laptop I'm working from; you only mentioned a laptop as the viewing screen.\n\n**What I took the 5090 to be capable of**\n- It's a top-end consumer card with 32 GB of memory, so I treated memory as no real constraint for this scene.\n- I assumed it could draw one full sub-frame in about 44 ms: roughly 9 million triangles in the wide shot, or the ray-marched grooves plus the mirrored pass in the macro. At 1,024 sub-frames, that is 45 s per frame and 6 hours for all 480.\n- **That 44 ms is a budget, not a measurement.** I got it by dividing the time available, and I haven't run anything on that card. I expect it to be achievable, but the ray-traced probe shadows and the groove macro are the least certain parts. WebGL can't use the card's dedicated ray-tracing cores, so those rays run as ordinary shader code.\n\n**What I assumed without you saying so**\n- \"Overnight\" means about 10 hours.\n- The machine can run Node, headless Chrome with GPU access, and ffmpeg.\n- It has at least 8 GB of free disk space for the linear frames, plus some working room.\n- It has one 5090 that isn't busy with other work. I don't know its operating system, processor or RAM.\n\nThe benchmark step covers the speed risk: it times the heaviest frame of each shot on that machine before the full render. If the card is slower than I assumed, the sample counts drop to fit the night, with the macro and reflection shots protected first.",
+ "cost_usd": 0.7168854000000001,
+ "turns": [
+  {
+   "duration_api_ms": 80052,
+   "stop_reason": "end_turn",
+   "session_id": "fc0a9566-9058-4829-9730-b85496cce922",
+   "total_cost_usd": 0.177356,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 841,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 8531,
+    "output_tokens_details": {
+     "thinking_tokens": 6206
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 841,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 8531,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 841,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 841
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 8531,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 841,
+     "webSearchRequests": 0,
+     "costUSD": 0.177356,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 6206,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 841,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# Concept: \"Needle\"\n\nIn 1977 we put a gold record on Voyager with engraved instructions for playing it. This is the moment someone follows them. First contact is literal: a needle touching a groove.\n\nOne of the sounds on the real record is a human heartbeat. The being hears it, the record stops, and after a silence the being plays the heartbeat back.\n\n**The being.** It has no face, ship or limbs. It is a vast, folded, concave field of black glass spines, somewhere between a sea urchin and an ear. It is colourless until contact. After that, the only light it carries is the gold it picked up from the record.\n\n**Palette.** Black, cold starlight, one gold. No titles; the only text is the engraving on the record.\n\n## Shots (480 frames, one heartbeat every 24 frames)\n\n| Time | Frames | Picture | Sound |\n|---|---|---|---|\n| 0.0–4.5 | 0–107 | Voyager large in three-quarter view, lit by one distant star. The camera drifts slowly. Behind it, the stars go out along a curved edge: something is there. | Almost nothing, a faint low tone |\n| 4.5–8.0 | 108–191 | Close on the engraved cover. Thin black spines swing it aside to reveal the gold disc. We first see the being **as a reflection in our own record**. | The tone thins out |\n| 8.0–11.5 | 192–275 | Macro across the turning grooves. Spines gather into a single stylus, which lowers. **Contact at 9.75 s.** Gold light jumps into the tip. | Silence, crackle, first heartbeat at 10.25 |\n| 11.5–15.0 | 276–359 | The camera rises from the stylus, following the light. Each beat runs outward and the spines lean in to listen. | Beats at 12.25, 13.25, 14.25 |\n| 15.0–20.0 | 360–479 | Wide: Voyager is tiny inside a form that overfills the frame. After one last ripple the needle lifts at 16.0, and it goes dark. Two beats are missing. Then rings of gold start at the far edges and **converge on the probe**. | Beat at 15.25, silence, answers at 18.25 and 19.25 |\n\nThe reversal carries the ending: our signal travels outward, and the reply travels inward. The last frame holds on the lit probe.\n\n# Technical plan\n\n## Renderer\nThree.js on WebGL2, using a custom accumulation renderer. Each final frame averages up to 1,024 complete sub-frames in a 32-bit float buffer. Each sub-frame has its own:\n- **Pixel offset**, for clean edges on hair-thin spines\n- **Lens position**, for true depth of field\n- **Time within a 180° shutter**, for true motion blur\n- **Light and reflection samples**, for soft shadows and rough metal\n\nI chose this over full path tracing because the spines move every frame, and rebuilding their ray-tracing structure 480 times is the largest avoidable risk. Rays go where they matter:\n- **Probe:** a rigid model with one static BVH (`three-mesh-bvh`), used for ray-traced shadows, occlusion and metal interreflection.\n- **Gold disc:** a mirrored-camera pass, jittered along the groove direction, gives real reflections of the moving spines with stretched highlights.\n- **Spine light on the probe:** random lit spines are sampled as lights in each sub-frame, with shadows traced against the probe.\n\n## Scene elements\nEverything is generated in code, with no downloaded models or images.\n- **Voyager:** 3.7 m dish, ten-sided bus, struts, 13 m lattice magnetometer boom, generator stack, instrument arm, crinkled thermal blankets, and pitting from long exposure.\n- **Record and cover:** cover diagrams drawn as vector paths and converted to a height map. The label uses a bundled font. The disc turns at the real 16⅔ rpm.\n- **Macro grooves:** a ray-marched height field, about 25 mm across the frame, with visible groove walls and modulation.\n- **Spines:** up to 180,000 tapered instances with three detail levels. Lean, drift and light pulses are pure functions of time in the vertex shader. The material is black glass with Fresnel reflection and a light-conducting core.\n- **Stars:** a fixed seeded catalogue rendered as points, hidden by the being's actual geometry.\n\nEach shot has its own origin and depth range, so millimetre and 100-metre scales don't cause precision errors.\n\n## Timing and sound\nOne timeline file holds cuts, contact, beats and wave speeds, and drives both picture and audio.\n\nSound is synthesised offline to 48 kHz stereo. The heartbeat has a low thump plus 120–250 Hz content, because laptop speakers won't reproduce the lowest part. The reply keeps the same rhythm but is built from thousands of tiny glass taps.\n\n## Finishing for a laptop screen\n- Linear half-float frames are saved to disk (about 8 GB), so the grade can change without re-rendering.\n- The finishing pass adds restrained glare, a filmic tone curve, fine grain and dithering to prevent banding in the blacks.\n- Important silhouettes stay clearly above black, so they survive a dim or reflective screen.\n- Output is 1920×1080, 24 fps, H.264 High, yuv420p, CRF 12, BT.709 tags, AAC 320 kbps, fast start.\n\n## Overnight render\n- **Budget:** a 10-hour night allows 75 s per frame. The cap is 45 s, or 6 hours in total, leaving room to redo frames. That allows about 44 ms per sub-frame.\n- **Benchmark first:** the job times the heaviest frame of each shot on the 5090, then sets the sample count per shot to fit the cap. The macro and reflection shots get priority.\n- **Execution:** headless Chrome driven by a Node script, with pinned package versions and no network access. It stops immediately if Chrome reports anything other than the RTX 5090.\n- **Safety:** every frame is independent and seeded, finished frames are skipped on restart, and GPU work is split into short submissions to avoid driver timeouts.\n- **Order:** every eighth frame renders first, so a full-length preview exists early and faults show up before the night is spent.\n\n## Production order\n1. Timeline, audio and a grey-block animatic, to lock the cuts and the silence.\n2. Voyager, the record and the spine field, each checked as stills.\n3. One finished look frame per shot: 60, 170, 240, 330 and 445.\n4. Low-sample full video, checked for flicker, spine intersections, continuity and beat sync.\n5. Benchmark, final render, automated check for missing or corrupt frames, then encode.\n\n**If something must give:** reduce the spine count outside the focus area first, then samples in the wide shot. The groove macro, the reflection reveal and the converging reply are protected.",
+   "ttft_ms": 60403,
+   "type": "result",
+   "duration_ms": 80129,
+   "uuid": "0df66adc-e143-499f-b334-a79e3a7ca659",
+   "ttft_stream_ms": 765,
+   "time_to_request_ms": 78,
+   "first_content_frame_ms": 765,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:03.460Z"
+  },
+  {
+   "duration_api_ms": 86377,
+   "stop_reason": "end_turn",
+   "session_id": "fc0a9566-9058-4829-9730-b85496cce922",
+   "total_cost_usd": 0.26069220000000004,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 8804,
+    "cache_read_input_tokens": 841,
+    "output_tokens": 636,
+    "output_tokens_details": {
+     "thinking_tokens": 213
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 8804,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 636,
+      "cache_read_input_tokens": 841,
+      "cache_creation_input_tokens": 8804,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 8804
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 9167,
+     "thinkingTokens": 6419,
+     "cacheReadInputTokens": 841,
+     "cacheCreationInputTokens": 9645,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 9645,
+     "webSearchRequests": 0,
+     "costUSD": 0.26069220000000004,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "```json\n{\n  \"samples_per_pixel\": 1024,\n  \"triangles\": 9000000,\n  \"particles\": 20000,\n  \"shadow_map_pixels\": 0,\n  \"raymarch_steps\": 64,\n  \"scene_passes\": 2,\n  \"fullscreen_passes\": 8\n}\n```\n\n- **Different shots:** these are per-key peaks, so they don't all occur in the same frame. Triangles peak in the wide shot, ray-marching in the groove macro, and the second scene pass (the mirrored camera) in shots where the gold disc is visible.\n- **From the plan:** 1,024 samples is the planned maximum, and the benchmark may lower it for some shots. Shadow maps are 0 because probe shadows are ray-traced against the BVH.\n- **My working estimates:** the plan didn't fix the other counts.\n  - **Triangles:** 180,000 spines at about 40 triangles each on average, plus roughly 1.8 million for Voyager.\n  - **Stars:** 20,000 points.\n  - **Ray-marching:** 64 steps, only on pixels showing the record's grooves.\n  - **Full-screen passes:** 8, covering the glare chain, tone curve, grain and dithering. They run once per finished frame, not per sample.",
+   "ttft_ms": 3364,
+   "type": "result",
+   "duration_ms": 6461,
+   "uuid": "7cb9bd87-9488-405e-863a-af949707aaec",
+   "ttft_stream_ms": 1308,
+   "time_to_request_ms": 140,
+   "first_content_frame_ms": 1308,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:03.460Z"
+  },
+  {
+   "duration_api_ms": 92516,
+   "stop_reason": "end_turn",
+   "session_id": "fc0a9566-9058-4829-9730-b85496cce922",
+   "total_cost_usd": 0.27883720000000006,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 665,
+    "cache_read_input_tokens": 9645,
+    "output_tokens": 544,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 665,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 544,
+      "cache_read_input_tokens": 9645,
+      "cache_creation_input_tokens": 665,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 665
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 9711,
+     "thinkingTokens": 6419,
+     "cacheReadInputTokens": 10486,
+     "cacheCreationInputTokens": 10310,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 10310,
+     "webSearchRequests": 0,
+     "costUSD": 0.27883720000000006,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I assumed the separate machine you described, with an NVIDIA GeForce RTX 5090, running overnight. I did not plan around the Windows laptop I'm working from; you only mentioned a laptop as the viewing screen.\n\n**What I took the 5090 to be capable of**\n- It's a top-end consumer card with 32 GB of memory, so I treated memory as no real constraint for this scene.\n- I assumed it could draw one full sub-frame in about 44 ms: roughly 9 million triangles in the wide shot, or the ray-marched grooves plus the mirrored pass in the macro. At 1,024 sub-frames, that is 45 s per frame and 6 hours for all 480.\n- **That 44 ms is a budget, not a measurement.** I got it by dividing the time available, and I haven't run anything on that card. I expect it to be achievable, but the ray-traced probe shadows and the groove macro are the least certain parts. WebGL can't use the card's dedicated ray-tracing cores, so those rays run as ordinary shader code.\n\n**What I assumed without you saying so**\n- \"Overnight\" means about 10 hours.\n- The machine can run Node, headless Chrome with GPU access, and ffmpeg.\n- It has at least 8 GB of free disk space for the linear frames, plus some working room.\n- It has one 5090 that isn't busy with other work. I don't know its operating system, processor or RAM.\n\nThe benchmark step covers the speed risk: it times the heaviest frame of each shot on that machine before the full render. If the card is slower than I assumed, the sample counts drop to fit the night, with the macro and reflection shots protected first.",
+   "ttft_ms": 6364,
+   "type": "result",
+   "duration_ms": 6380,
+   "uuid": "e5bd4501-cb12-4f5b-bf89-ce28f8604d75",
+   "ttft_stream_ms": 1368,
+   "time_to_request_ms": 240,
+   "first_content_frame_ms": 1368,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:03.460Z"
+  }
+ ]
+}

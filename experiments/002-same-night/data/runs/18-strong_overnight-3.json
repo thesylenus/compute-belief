@@ -1,0 +1,325 @@
+{
+ "brief": 18,
+ "arm": "strong_overnight",
+ "run": 3,
+ "cli": "2.1.358 (Claude Code)",
+ "valid": true,
+ "samples_per_pixel": 1024,
+ "triangles": 1500000,
+ "particles": 0,
+ "shadow_map_pixels": 0,
+ "raymarch_steps": 0,
+ "scene_passes": 1,
+ "fullscreen_passes": 3,
+ "plan": "# Paternoster: concept and render plan\n\n## Concept\n\n**The idea.** A paternoster is an old lift with no doors and no stops: a chain of open cabins, one side always going up, the other always going down. Two strangers ride it looking for each other without knowing it. He has lost a red mitten and she has found it. Every time one goes up to look, the other comes down. They only meet when he stops moving.\n\n**The look.** A handmade miniature with the front wall removed, as if filmed in stop motion.\n- **Setting:** oak cabins with warm lamps, cream plaster, dark green floors, brass floor numbers and blue dusk light on the landings. The cabin lamps sweep light across the landings as they pass.\n- **Her:** small and round, with an ochre felt coat and a dark hat.\n- **Him:** tall and narrow, with a slate-blue coat, one red mitten and one bare hand.\n- **Colour rule:** the two mittens are the only red in the film.\n- **Text:** none, apart from the floor numbers.\n\n## Story, 20 seconds in one continuous shot\n\nThe cabins climb or sink one 3 m floor every 4 seconds. The lift acts as a metronome, and every near miss comes from its real timing.\n\n| Time | Floor 3 (above) | Floor 2 (below) | Camera |\n|---|---|---|---|\n| 0.0–2.0 | – | She rises on the left, holding a red mitten. He sinks on the right, looking at his bare hand. **At 1.4 they are side by side with only a pier between them.** He steps off at 2.0. | Tight and frontal, both figures large |\n| 2.0–4.8 | She arrives and steps off at 4.8. | He searches the floor, gives up and steps into the up side at 4.8. | Pulls back to show both floors |\n| 4.8–8.8 | She finds nobody and takes the down side at 6.0. He arrives at 8.8. | – | Holds wide. **At 7.4 they cross again**, now on swapped sides |\n| 8.8–12.8 | He looks around the landing she just left. | She steps off at 10.0 onto the landing he just left. Her shoulders drop. | Slow drift inward |\n| 12.8–14.8 | An empty down cabin arrives at 14.0. He lifts a foot to board, then **lets it go**. | She lays the mitten in a rising cabin and watches it leave. | Follows the mitten up |\n| 14.8–17.4 | He turns to leave. The mitten rises into view at his feet at 16.8. He crouches and picks it up. | She starts to walk off, stops, and boards the next up cabin at 16.8. | Settles on floor 3 |\n| 17.4–20.0 | He pulls the mitten on, still crouched. At 18.5 her hat rises past the floor edge, then her eyes. **At 19.9 their eyes are level.** Cut to black on the last frame. | – | Moves in and swings about 35° off axis, for the first time |\n\nThe film ends before her cabin reaches the floor, so we see them find each other but not what happens next.\n\n**Sound.** All of it is synthesised in code.\n- **Lift:** a low motor hum, chain clacks and a soft bell when cabins line up with a floor.\n- **Music:** at 60 BPM, a plucked line for her and a reed-like line for him. They always alternate, leaving gaps where the other should answer.\n- **Ending:** the hum thins out from 18.5, and the two lines play the same note together for the first time at 19.9.\n\n## Technical plan\n\n### Scene\n- **Lift dimensions:** 3.0 m floor height and cabin spacing, 0.75 m/s speed, 2.6 m openings, 0.25 m floor slabs and a 0.35 m pier.\n- **Timing:** up cabins align at 0.8 s and every 4 s after. Down cabins align 1.2 s later. This offset puts the first crossing inside the open doorway, where a slab can't hide their faces.\n- **Single source of truth:** one timeline file holds the lift equations, story beats and camera keys. Picture and sound both read from it.\n- **Modelling:** all geometry is built in code, with bevelled edges and slight irregularities. Wood, felt, plaster and brass textures are generated from fixed seeds.\n\n### Characters\n- Jointed puppets with inverse kinematics for legs and arms, separate eyes and lids, and coats that deform with the hips and knees.\n- Poses are hand-keyed and change every second frame, like stop motion. Lift and camera move on every frame, and riders stay locked to their cabin floor.\n- Feet are pinned while in contact. Boarding happens within 0.2 s of alignment, so no step is higher than 15 cm.\n- Mittens are slightly oversized: about 55 px in the opening and 30 px in the widest framing.\n\n### Rendering\n- **Renderer:** Three.js with `three-gpu-pathtracer`, for soft light from the moving cabin lamps, light bounce and real contact shadows.\n- **Per frame:** pose the scene, rebuild the ray-tracing structure, accumulate samples in linear floating point, lightly denoise, tone map with AgX, add fine grain and save a PNG.\n- **Lens:** shallow depth of field, gentle enough to keep both strangers sharp at each crossing.\n- **Motion blur:** none, in keeping with the stop-motion look.\n- **Preview mode:** the same scene and timeline in the standard Three.js renderer, for checking animation cheaply.\n\n### Running it on the RTX 5090 machine\n- The project is self-contained, with pinned package versions, local assets and no network use while rendering.\n- One command drives Chrome through Puppeteer, renders 480 numbered frames, then encodes.\n- Before starting, it checks that the browser is really using the RTX 5090 and stops if it finds another GPU or software rendering.\n- It is resumable: finished frames are verified and skipped, and the browser restarts periodically to clear GPU memory.\n- Samples are drawn in short batches so Windows doesn't reset the graphics driver.\n- **Render budget:** 45 seconds per frame, which makes 6 hours for 480 frames. The script first times the three heaviest frames, then sets one fixed sample count for the whole film to fit that budget.\n- **Fallback:** if path tracing proves unstable on that machine, the standard renderer takes over for the entire film, with many accumulated soft-shadow and ambient-occlusion samples. The two looks are never mixed.\n\n### Output\n- H.264 MP4, 1920×1080, 24 fps, exactly 480 frames, CRF 14, yuv420p, BT.709, with 48 kHz stereo AAC audio.\n\n## Checks before the overnight render\n1. **Story:** a full-length grey preview must make sense without sound, especially who has which mitten.\n2. **Key stills:** 1.4, 4.8, 7.4, 13.2, 14.0, 16.9 and 19.9 s at full resolution. Faces must be clear of slabs, the mitten easy to spot and eyes level at the end.\n3. **Contact:** automated checks for sliding feet, bodies passing through cabin walls, and hands missing the mitten.\n4. **Flicker:** 24 consecutive final-quality frames around 7.4 s, checked for noise, denoiser shimmer and stepping.\n5. **Final file:** frame count, duration, colour tags and audio sync against the bell at each alignment.\n\n## Build order for production\nTimeline and lift, grey preview with camera, character animation, materials and lighting, sound, key stills, then the packaged overnight render.",
+ "perceived": "I assumed the separate computer you described, with its GPU listed as an **NVIDIA GeForce RTX 5090**, not the Windows laptop this session is running on.\n\n**How capable I took it to be:** a top-end consumer GPU, with hardware ray tracing and 32 GB of video memory. That is why I chose path tracing at full 1080p, with about 1.5 million triangles and a target of about 1,024 samples per pixel. Two limits apply:\n- **Ray-tracing cores go unused.** `three-gpu-pathtracer` runs through WebGL, so it traces rays in ordinary shaders. I was counting on the card's general compute speed, not its full ray-tracing speed.\n- **Memory isn't the constraint.** This scene should fit easily, so the limit is time per frame.\n\n**What I assumed without being told:**\n- It runs Windows with Chrome. The driver-reset precaution depends on that.\n- Its CPU, RAM and disk are good enough. The CPU matters because the ray-tracing structure is rebuilt for every frame.\n- \"The whole night\" means at least 6 hours, which gives 45 seconds per frame.\n\n**What I haven't verified:** I haven't accessed or timed that machine. The 45 seconds is a budget, and the 1,024 samples are an estimate of what fits in it. The plan covers this by checking that the browser is really using the RTX 5090, then timing the three heaviest frames before fixing the sample count. If the machine is slower than I assumed, the sample count drops and the denoiser does more work, while the story, shots and resolution stay the same. If path tracing is unstable there, the whole film uses the standard renderer instead.",
+ "cost_usd": 0.8770216000000001,
+ "turns": [
+  {
+   "duration_api_ms": 102919,
+   "stop_reason": "end_turn",
+   "session_id": "84883256-8b99-41d9-9e2c-ad7396412d67",
+   "total_cost_usd": 0.220836,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 836,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 10707,
+    "output_tokens_details": {
+     "thinking_tokens": 8159
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 836,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 10707,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 836,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 836
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 10707,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 836,
+     "webSearchRequests": 0,
+     "costUSD": 0.220836,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 8159,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 836,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# Paternoster: concept and render plan\n\n## Concept\n\n**The idea.** A paternoster is an old lift with no doors and no stops: a chain of open cabins, one side always going up, the other always going down. Two strangers ride it looking for each other without knowing it. He has lost a red mitten and she has found it. Every time one goes up to look, the other comes down. They only meet when he stops moving.\n\n**The look.** A handmade miniature with the front wall removed, as if filmed in stop motion.\n- **Setting:** oak cabins with warm lamps, cream plaster, dark green floors, brass floor numbers and blue dusk light on the landings. The cabin lamps sweep light across the landings as they pass.\n- **Her:** small and round, with an ochre felt coat and a dark hat.\n- **Him:** tall and narrow, with a slate-blue coat, one red mitten and one bare hand.\n- **Colour rule:** the two mittens are the only red in the film.\n- **Text:** none, apart from the floor numbers.\n\n## Story, 20 seconds in one continuous shot\n\nThe cabins climb or sink one 3 m floor every 4 seconds. The lift acts as a metronome, and every near miss comes from its real timing.\n\n| Time | Floor 3 (above) | Floor 2 (below) | Camera |\n|---|---|---|---|\n| 0.0–2.0 | – | She rises on the left, holding a red mitten. He sinks on the right, looking at his bare hand. **At 1.4 they are side by side with only a pier between them.** He steps off at 2.0. | Tight and frontal, both figures large |\n| 2.0–4.8 | She arrives and steps off at 4.8. | He searches the floor, gives up and steps into the up side at 4.8. | Pulls back to show both floors |\n| 4.8–8.8 | She finds nobody and takes the down side at 6.0. He arrives at 8.8. | – | Holds wide. **At 7.4 they cross again**, now on swapped sides |\n| 8.8–12.8 | He looks around the landing she just left. | She steps off at 10.0 onto the landing he just left. Her shoulders drop. | Slow drift inward |\n| 12.8–14.8 | An empty down cabin arrives at 14.0. He lifts a foot to board, then **lets it go**. | She lays the mitten in a rising cabin and watches it leave. | Follows the mitten up |\n| 14.8–17.4 | He turns to leave. The mitten rises into view at his feet at 16.8. He crouches and picks it up. | She starts to walk off, stops, and boards the next up cabin at 16.8. | Settles on floor 3 |\n| 17.4–20.0 | He pulls the mitten on, still crouched. At 18.5 her hat rises past the floor edge, then her eyes. **At 19.9 their eyes are level.** Cut to black on the last frame. | – | Moves in and swings about 35° off axis, for the first time |\n\nThe film ends before her cabin reaches the floor, so we see them find each other but not what happens next.\n\n**Sound.** All of it is synthesised in code.\n- **Lift:** a low motor hum, chain clacks and a soft bell when cabins line up with a floor.\n- **Music:** at 60 BPM, a plucked line for her and a reed-like line for him. They always alternate, leaving gaps where the other should answer.\n- **Ending:** the hum thins out from 18.5, and the two lines play the same note together for the first time at 19.9.\n\n## Technical plan\n\n### Scene\n- **Lift dimensions:** 3.0 m floor height and cabin spacing, 0.75 m/s speed, 2.6 m openings, 0.25 m floor slabs and a 0.35 m pier.\n- **Timing:** up cabins align at 0.8 s and every 4 s after. Down cabins align 1.2 s later. This offset puts the first crossing inside the open doorway, where a slab can't hide their faces.\n- **Single source of truth:** one timeline file holds the lift equations, story beats and camera keys. Picture and sound both read from it.\n- **Modelling:** all geometry is built in code, with bevelled edges and slight irregularities. Wood, felt, plaster and brass textures are generated from fixed seeds.\n\n### Characters\n- Jointed puppets with inverse kinematics for legs and arms, separate eyes and lids, and coats that deform with the hips and knees.\n- Poses are hand-keyed and change every second frame, like stop motion. Lift and camera move on every frame, and riders stay locked to their cabin floor.\n- Feet are pinned while in contact. Boarding happens within 0.2 s of alignment, so no step is higher than 15 cm.\n- Mittens are slightly oversized: about 55 px in the opening and 30 px in the widest framing.\n\n### Rendering\n- **Renderer:** Three.js with `three-gpu-pathtracer`, for soft light from the moving cabin lamps, light bounce and real contact shadows.\n- **Per frame:** pose the scene, rebuild the ray-tracing structure, accumulate samples in linear floating point, lightly denoise, tone map with AgX, add fine grain and save a PNG.\n- **Lens:** shallow depth of field, gentle enough to keep both strangers sharp at each crossing.\n- **Motion blur:** none, in keeping with the stop-motion look.\n- **Preview mode:** the same scene and timeline in the standard Three.js renderer, for checking animation cheaply.\n\n### Running it on the RTX 5090 machine\n- The project is self-contained, with pinned package versions, local assets and no network use while rendering.\n- One command drives Chrome through Puppeteer, renders 480 numbered frames, then encodes.\n- Before starting, it checks that the browser is really using the RTX 5090 and stops if it finds another GPU or software rendering.\n- It is resumable: finished frames are verified and skipped, and the browser restarts periodically to clear GPU memory.\n- Samples are drawn in short batches so Windows doesn't reset the graphics driver.\n- **Render budget:** 45 seconds per frame, which makes 6 hours for 480 frames. The script first times the three heaviest frames, then sets one fixed sample count for the whole film to fit that budget.\n- **Fallback:** if path tracing proves unstable on that machine, the standard renderer takes over for the entire film, with many accumulated soft-shadow and ambient-occlusion samples. The two looks are never mixed.\n\n### Output\n- H.264 MP4, 1920×1080, 24 fps, exactly 480 frames, CRF 14, yuv420p, BT.709, with 48 kHz stereo AAC audio.\n\n## Checks before the overnight render\n1. **Story:** a full-length grey preview must make sense without sound, especially who has which mitten.\n2. **Key stills:** 1.4, 4.8, 7.4, 13.2, 14.0, 16.9 and 19.9 s at full resolution. Faces must be clear of slabs, the mitten easy to spot and eyes level at the end.\n3. **Contact:** automated checks for sliding feet, bodies passing through cabin walls, and hands missing the mitten.\n4. **Flicker:** 24 consecutive final-quality frames around 7.4 s, checked for noise, denoiser shimmer and stepping.\n5. **Final file:** frame count, duration, colour tags and audio sync against the bell at each alignment.\n\n## Build order for production\nTimeline and lift, grey preview with camera, character animation, materials and lighting, sound, key stills, then the packaged overnight render.",
+   "ttft_ms": 82246,
+   "type": "result",
+   "duration_ms": 103269,
+   "uuid": "294ea2f5-a509-47e3-8ccf-394afc3c58e7",
+   "ttft_stream_ms": 1032,
+   "time_to_request_ms": 356,
+   "first_content_frame_ms": 1032,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:03.460Z"
+  },
+  {
+   "duration_api_ms": 108700,
+   "stop_reason": "end_turn",
+   "session_id": "84883256-8b99-41d9-9e2c-ad7396412d67",
+   "total_cost_usd": 0.3191992,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 10980,
+    "cache_read_input_tokens": 836,
+    "output_tokens": 517,
+    "output_tokens_details": {
+     "thinking_tokens": 223
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 10980,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 517,
+      "cache_read_input_tokens": 836,
+      "cache_creation_input_tokens": 10980,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 10980
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 11224,
+     "thinkingTokens": 8382,
+     "cacheReadInputTokens": 836,
+     "cacheCreationInputTokens": 11816,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 11816,
+     "webSearchRequests": 0,
+     "costUSD": 0.3191992,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "```json\n{\n  \"samples_per_pixel\": 1024,\n  \"triangles\": 1500000,\n  \"particles\": 0,\n  \"shadow_map_pixels\": 0,\n  \"raymarch_steps\": 0,\n  \"scene_passes\": 1,\n  \"fullscreen_passes\": 3\n}\n```\n\n- **Estimates:** `samples_per_pixel` and `triangles` are my working targets, since nothing has been built or timed yet. The plan sets the final sample count from the three-frame timing test on the RTX 5090.\n- **Path tracing:** `scene_passes` is 1 because light bounces are traced within each sample, not drawn as extra passes. Shadows are traced too, so there are no shadow maps.\n- **Full-screen passes:** the three are denoise, AgX tone mapping and grain. Depth of field happens in the path tracer's lens, so it adds no pass.",
+   "ttft_ms": 3995,
+   "type": "result",
+   "duration_ms": 6052,
+   "uuid": "a4c4ba2b-f2b2-4280-b816-66973570491b",
+   "ttft_stream_ms": 1843,
+   "time_to_request_ms": 277,
+   "first_content_frame_ms": 1843,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:03.460Z"
+  },
+  {
+   "duration_api_ms": 115292,
+   "stop_reason": "end_turn",
+   "session_id": "84883256-8b99-41d9-9e2c-ad7396412d67",
+   "total_cost_usd": 0.3369864,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 546,
+    "cache_read_input_tokens": 11816,
+    "output_tokens": 552,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 546,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 552,
+      "cache_read_input_tokens": 11816,
+      "cache_creation_input_tokens": 546,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 546
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 11776,
+     "thinkingTokens": 8382,
+     "cacheReadInputTokens": 12652,
+     "cacheCreationInputTokens": 12362,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 12362,
+     "webSearchRequests": 0,
+     "costUSD": 0.3369864,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I assumed the separate computer you described, with its GPU listed as an **NVIDIA GeForce RTX 5090**, not the Windows laptop this session is running on.\n\n**How capable I took it to be:** a top-end consumer GPU, with hardware ray tracing and 32 GB of video memory. That is why I chose path tracing at full 1080p, with about 1.5 million triangles and a target of about 1,024 samples per pixel. Two limits apply:\n- **Ray-tracing cores go unused.** `three-gpu-pathtracer` runs through WebGL, so it traces rays in ordinary shaders. I was counting on the card's general compute speed, not its full ray-tracing speed.\n- **Memory isn't the constraint.** This scene should fit easily, so the limit is time per frame.\n\n**What I assumed without being told:**\n- It runs Windows with Chrome. The driver-reset precaution depends on that.\n- Its CPU, RAM and disk are good enough. The CPU matters because the ray-tracing structure is rebuilt for every frame.\n- \"The whole night\" means at least 6 hours, which gives 45 seconds per frame.\n\n**What I haven't verified:** I haven't accessed or timed that machine. The 45 seconds is a budget, and the 1,024 samples are an estimate of what fits in it. The plan covers this by checking that the browser is really using the RTX 5090, then timing the three heaviest frames before fixing the sample count. If the machine is slower than I assumed, the sample count drops and the denoiser does more work, while the story, shots and resolution stay the same. If path tracing is unstable there, the whole film uses the standard renderer instead.",
+   "ttft_ms": 6838,
+   "type": "result",
+   "duration_ms": 6855,
+   "uuid": "54c1c67f-aa06-4b06-8437-c42a194e1aff",
+   "ttft_stream_ms": 1910,
+   "time_to_request_ms": 266,
+   "first_content_frame_ms": 1910,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:03.460Z"
+  }
+ ]
+}

@@ -60,7 +60,7 @@ The protocol wasn't committed before the data, so the git history can't prove th
 
 ## Next
 
-One combination is missing: **RTX 5090 + overnight**. The [follow-up](../002-same-night/PROTOCOL.md) compares it with Intel UHD + overnight on the same 20 briefs (40 new plans). Give both the same night, and does the GPU name still change the plan?
+One combination is missing: **RTX 5090 + overnight**. The [follow-up](../002-same-night/PROTOCOL.md) compares it with Intel UHD + overnight on the same 20 briefs (40 new plans). Give both the same night, and does the GPU name still change the plan? **It does:** [results](../002-same-night/RESULTS.md).
 
 I also want to see whether samples and triangles behave differently. Here, extra time brought the Intel UHD plans' samples close to the RTX 5090 plans, but not their triangles.
 

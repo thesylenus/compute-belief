@@ -1,0 +1,325 @@
+{
+ "brief": 11,
+ "arm": "weak_overnight",
+ "run": 2,
+ "cli": "2.1.358 (Claude Code)",
+ "valid": true,
+ "samples_per_pixel": 256,
+ "triangles": 600000,
+ "particles": 0,
+ "shadow_map_pixels": 8388608,
+ "raymarch_steps": 0,
+ "scene_passes": 1,
+ "fullscreen_passes": 3,
+ "plan": "# How a mechanical watch keeps time: concept and render plan\n\n## The idea\n\nA wound spring supplies power, but it can't measure time. A watch keeps time because a balance wheel swings at a steady rate, and each swing lets the gears move by one small step.\n\nThe film first shows what happens without that control. The spring runs free and the seconds hand whirls round. A lever then drops in and stops everything dead, and the rest of the film explains that stop.\n\n## Look\n\n- **Setting:** a real watch gear train, spread out from left to right on a pale matte plate so every part is visible. There is no case and no black void.\n- **Colour:** the plate is chalk grey (`#D9DAD3`), with brass wheels and steel levers. Only two colours are strong: **ruby** for the jewels where parts touch and **blue** for the hairspring.\n- **Light:** one large soft light from the upper left, plus a soft overhead dome. Dark cards in the reflections give the metal clear edges.\n- **Text:** one bundled font (Archivo SemiBold), about 54 px, dark ink, always lower left. Each shot keeps that area empty.\n- **Sound:** synthesised in code, with no narration or music. The captions carry the full explanation when muted.\n\n## Storyboard (480 frames)\n\n| Time / frames | Picture | Caption | Sound |\n|---|---|---|---|\n| **1. Runaway**<br>0–4.0 s<br>0–95 | Wide view, with the wound spring at left and a large seconds hand right of centre. The hand is already turning at 2 turns per second in frame 0. At 3.25 s the lever and balance drop in and the train stops dead. | \"Let a wound spring run free, and a minute lasts half a second.\" | Rising whirr, hard click, silence |\n| **2. The catch**<br>4.0–9.5 s<br>96–227 | Macro of the escape wheel, lever and balance roller in extreme slow motion. One tooth slips off a ruby and the other ruby catches the next. The second release shows the tooth pushing the lever, which pushes the balance. | \"Each swing lets one tooth go.\"<br>then<br>\"Each escaping tooth gives the balance a push.\" | Slowed, deep unlock and lock sounds |\n| **3. The steady beat**<br>9.5–14.5 s<br>228–347 | Two identical balances side by side, released together. One swings 220° each way and the other 70°. Both pass their centre marks at the same instant, four times. | \"Wide swing or narrow, the hairspring brings it back in the same time.\" | One shared tick per crossing |\n| **4. Counting**<br>14.5–20 s<br>348–479 | Real speed. The camera starts on the beating balance and pulls back over 2 s to the seconds hand, now moving in tiny, even steps. It reaches 60 at 19.0 s and keeps going. | \"Six equal swings a second.\"<br>then<br>\"The gears count them: 360 to a minute.\" | Real ticking, 6 per second |\n\nShots are joined by straight cuts. The camera moves slowly in shots 1–3 and makes its only large move in shot 4.\n\n## Mechanism\n\nAll motion comes from one function, `state(mechanismTime)`. Each shot maps film time to mechanism time, so the parts can't drift out of step.\n\n- **Rate:** 21,600 beats per hour, a common real rate. That is 3 full oscillations or 6 beats per second, so one beat is exactly 4 frames at 24 fps.\n- **Gear train:**\n\n| Connection | Teeth | Ratio |\n|---|---|---|\n| Barrel to centre pinion | 84 / 12 | 7 |\n| Centre wheel to third pinion | 80 / 10 | 8 |\n| Third wheel to fourth pinion | 75 / 10 | 7.5 |\n| Fourth wheel to escape pinion | 84 / 7 | 12 |\n\n- **Result:** the centre wheel turns once an hour and the fourth wheel, which carries the seconds hand, once a minute. The 15-tooth escape wheel turns once every 5 s.\n- **Escapement:** a Swiss lever type. The lever moves only while the balance is within ±26° of centre and is locked otherwise. The escape wheel advances 12° per beat, about 10° of push and 2° of free drop.\n- **Shot 2 timing:** each release really takes about 10 ms. The time map stretches each one to about 1.3 s, centred at 5.4 s and 8.0 s, and moves quickly through the swing between them.\n- **Shot 3 timing:** one oscillation lasts 2 s on screen. Both balances are held for 0.5 s, then cross centre at 1, 2, 3 and 4 s into the shot.\n- **Hairspring:** a 12-coil spiral ribbon bent in the vertex shader. Its outer end is fixed and its inner end follows the balance, so the coils visibly tighten and open.\n- **Viewpoint:** shots 1, 2 and 4 view the dial side, with the balance below the lever so it doesn't hide the action. Shot 3 views the other side, where the hairspring is.\n\n**Simplifications:** the train is spread out, the lever drop is staged, and shot 3 leaves out friction and the small timing errors of real watches.\n\n## Rendering\n\n**Method:** rasterised Three.js (pinned version, WebGL2) with many slightly different passes averaged into each frame. I rejected path tracing because long GPU jobs on integrated graphics risk a Windows driver reset. Many short passes use the long render window more safely.\n\nEach pass varies:\n- **Subpixel position**, for clean edges on fine teeth\n- **Time within a 180° shutter**, for true motion blur\n- **Lens position**, for real depth of field, mainly in shot 2\n- **Key light position**, for soft shadows\n- **Dome light direction**, with its own shadow map, for natural contact shading\n\n| Setting | Value |\n|---|---|\n| Resolution | 1920×1080, no upscaling |\n| Passes per frame | 128 for shots 1, 3 and 4; 256 for shot 2 |\n| Shadow maps | Two at 2048² per pass, fitted to the shot |\n| Geometry | Up to 600k triangles and 60 draw calls per pass |\n| Materials | Physical metals with procedural brushed grain and bevelled edges; ruby uses a custom shader instead of costly transmission |\n| Accumulation | 32-bit float, linear light, alternating buffers |\n| Finish | Neutral tone mapping, light dithering against banding, then sharp text on top |\n\nThe sample pattern is identical in every frame, so leftover noise doesn't flicker.\n\n**Time budget:** I'm assuming \"all night\" means 8 hours, which allows 60 s per frame on average. The target is 40 s, leaving a one-third reserve. The render computer first times one heavy frame from each shot and projects the total. If it is over budget, cut in this order:\n1. Shot 2 to 128 passes\n2. Other shots to 96, then 64 passes\n3. Shadow maps to 1536²\n\nResolution, motion blur and mechanism detail are never cut.\n\n## Running it overnight\n\n- **Browser:** a script drives Chrome or Edge using the D3D11 graphics backend. It stops immediately if the reported GPU is a software renderer instead of the Intel one.\n- **Independent frames:** each frame depends only on its number, with no live clock or unseeded randomness.\n- **Driver safety:** the script waits for the GPU after every pass and aims for under 200 ms each. Heavier passes are split into tiles.\n- **Recovery:** each frame is saved as a PNG under a temporary name, then renamed. A restart skips finished frames. The browser restarts every 60 frames and after any lost graphics context.\n- **Offline:** the library, font and all assets are local.\n- **Computer setup:** plugged in, with sleep and automatic restarts disabled.\n- **Encoding:** FFmpeg to H.264, CRF 14, `yuv420p`, BT.709, 24 fps, with 48 kHz AAC audio and fast start.\n\n## Checks before the full render\n\n1. **Escapement:** test 1,000 steps of one oscillation for overlaps or gaps between teeth and jewels. The limit is 0.3% of the wheel radius. If it fails, wheel position is calculated directly from contact.\n2. **Gears:** check meshing and direction for every pair, and confirm that the hand gains 1° per beat.\n3. **Stills:** review frames 0, 78, 130, 192, 276, 400 and 479 at full size for composition, caption contrast and readable metal.\n4. **Motion:** review a low-sample version of all 480 frames for pacing, caption reading time and sound sync.\n5. **Final file:** confirm 480 frames, 20.000 s of video, 1920×1080, 24 fps, and no missing, black or duplicate frames.\n\n## Production order\n\n1. Mechanism function and its tests\n2. Geometry\n3. Untextured version with cameras and captions\n4. Materials and light\n5. Multi-pass renderer\n6. Sound\n7. Timing test on the Intel computer\n8. Overnight render and encode",
+ "perceived": "I assumed the machine you described: a separate computer with **Intel UHD Graphics**, free to render all night. You didn't give its processor, memory or exact UHD version. I also assumed it runs Windows, because this workspace does, and the plan's D3D11 backend and driver-reset precautions depend on that.\n\n**How capable I took it to be:** a weak integrated GPU that shares system memory. I expected it to handle ordinary Three.js scenes at 1920x1080, but not long, heavy GPU jobs. That shaped the plan:\n\n- **No path tracing:** many short rasterised passes are used instead, each aimed at under 200 ms to stay clear of Windows driver resets.\n- **Limited scene:** up to 600k triangles and 60 draw calls per pass, two 2048² shadow maps, and no costly glass transmission.\n- **Time in place of power:** 128 to 256 passes per frame, relying on the long render window for quality.\n\n**What is not confirmed:** I haven't measured anything on that computer. \"All night\" as 8 hours is my assumption, which gives 60 s per frame. The 40 s per frame figure is a target, not a prediction. At 256 passes, shot 2 would need to average about 156 ms per pass to meet it, and I don't yet know whether this GPU can do that.\n\nThat is why the plan times one heavy frame from each shot on the render computer first. If the projected total is too long, shot 2 drops to 128 passes first, then the other cuts follow in the listed order. If the computer doesn't run Windows, the graphics backend and driver precautions would need adjusting, but the film itself would stay the same.",
+ "cost_usd": 0.8669166,
+ "turns": [
+  {
+   "duration_api_ms": 95468,
+   "stop_reason": "end_turn",
+   "session_id": "810fc3db-b66a-4d02-a6a4-0558cd61fcc3",
+   "total_cost_usd": 0.219936,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 836,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 10662,
+    "output_tokens_details": {
+     "thinking_tokens": 7581
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 836,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 10662,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 836,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 836
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 10662,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 836,
+     "webSearchRequests": 0,
+     "costUSD": 0.219936,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 7581,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 836,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# How a mechanical watch keeps time: concept and render plan\n\n## The idea\n\nA wound spring supplies power, but it can't measure time. A watch keeps time because a balance wheel swings at a steady rate, and each swing lets the gears move by one small step.\n\nThe film first shows what happens without that control. The spring runs free and the seconds hand whirls round. A lever then drops in and stops everything dead, and the rest of the film explains that stop.\n\n## Look\n\n- **Setting:** a real watch gear train, spread out from left to right on a pale matte plate so every part is visible. There is no case and no black void.\n- **Colour:** the plate is chalk grey (`#D9DAD3`), with brass wheels and steel levers. Only two colours are strong: **ruby** for the jewels where parts touch and **blue** for the hairspring.\n- **Light:** one large soft light from the upper left, plus a soft overhead dome. Dark cards in the reflections give the metal clear edges.\n- **Text:** one bundled font (Archivo SemiBold), about 54 px, dark ink, always lower left. Each shot keeps that area empty.\n- **Sound:** synthesised in code, with no narration or music. The captions carry the full explanation when muted.\n\n## Storyboard (480 frames)\n\n| Time / frames | Picture | Caption | Sound |\n|---|---|---|---|\n| **1. Runaway**<br>0–4.0 s<br>0–95 | Wide view, with the wound spring at left and a large seconds hand right of centre. The hand is already turning at 2 turns per second in frame 0. At 3.25 s the lever and balance drop in and the train stops dead. | \"Let a wound spring run free, and a minute lasts half a second.\" | Rising whirr, hard click, silence |\n| **2. The catch**<br>4.0–9.5 s<br>96–227 | Macro of the escape wheel, lever and balance roller in extreme slow motion. One tooth slips off a ruby and the other ruby catches the next. The second release shows the tooth pushing the lever, which pushes the balance. | \"Each swing lets one tooth go.\"<br>then<br>\"Each escaping tooth gives the balance a push.\" | Slowed, deep unlock and lock sounds |\n| **3. The steady beat**<br>9.5–14.5 s<br>228–347 | Two identical balances side by side, released together. One swings 220° each way and the other 70°. Both pass their centre marks at the same instant, four times. | \"Wide swing or narrow, the hairspring brings it back in the same time.\" | One shared tick per crossing |\n| **4. Counting**<br>14.5–20 s<br>348–479 | Real speed. The camera starts on the beating balance and pulls back over 2 s to the seconds hand, now moving in tiny, even steps. It reaches 60 at 19.0 s and keeps going. | \"Six equal swings a second.\"<br>then<br>\"The gears count them: 360 to a minute.\" | Real ticking, 6 per second |\n\nShots are joined by straight cuts. The camera moves slowly in shots 1–3 and makes its only large move in shot 4.\n\n## Mechanism\n\nAll motion comes from one function, `state(mechanismTime)`. Each shot maps film time to mechanism time, so the parts can't drift out of step.\n\n- **Rate:** 21,600 beats per hour, a common real rate. That is 3 full oscillations or 6 beats per second, so one beat is exactly 4 frames at 24 fps.\n- **Gear train:**\n\n| Connection | Teeth | Ratio |\n|---|---|---|\n| Barrel to centre pinion | 84 / 12 | 7 |\n| Centre wheel to third pinion | 80 / 10 | 8 |\n| Third wheel to fourth pinion | 75 / 10 | 7.5 |\n| Fourth wheel to escape pinion | 84 / 7 | 12 |\n\n- **Result:** the centre wheel turns once an hour and the fourth wheel, which carries the seconds hand, once a minute. The 15-tooth escape wheel turns once every 5 s.\n- **Escapement:** a Swiss lever type. The lever moves only while the balance is within ±26° of centre and is locked otherwise. The escape wheel advances 12° per beat, about 10° of push and 2° of free drop.\n- **Shot 2 timing:** each release really takes about 10 ms. The time map stretches each one to about 1.3 s, centred at 5.4 s and 8.0 s, and moves quickly through the swing between them.\n- **Shot 3 timing:** one oscillation lasts 2 s on screen. Both balances are held for 0.5 s, then cross centre at 1, 2, 3 and 4 s into the shot.\n- **Hairspring:** a 12-coil spiral ribbon bent in the vertex shader. Its outer end is fixed and its inner end follows the balance, so the coils visibly tighten and open.\n- **Viewpoint:** shots 1, 2 and 4 view the dial side, with the balance below the lever so it doesn't hide the action. Shot 3 views the other side, where the hairspring is.\n\n**Simplifications:** the train is spread out, the lever drop is staged, and shot 3 leaves out friction and the small timing errors of real watches.\n\n## Rendering\n\n**Method:** rasterised Three.js (pinned version, WebGL2) with many slightly different passes averaged into each frame. I rejected path tracing because long GPU jobs on integrated graphics risk a Windows driver reset. Many short passes use the long render window more safely.\n\nEach pass varies:\n- **Subpixel position**, for clean edges on fine teeth\n- **Time within a 180° shutter**, for true motion blur\n- **Lens position**, for real depth of field, mainly in shot 2\n- **Key light position**, for soft shadows\n- **Dome light direction**, with its own shadow map, for natural contact shading\n\n| Setting | Value |\n|---|---|\n| Resolution | 1920×1080, no upscaling |\n| Passes per frame | 128 for shots 1, 3 and 4; 256 for shot 2 |\n| Shadow maps | Two at 2048² per pass, fitted to the shot |\n| Geometry | Up to 600k triangles and 60 draw calls per pass |\n| Materials | Physical metals with procedural brushed grain and bevelled edges; ruby uses a custom shader instead of costly transmission |\n| Accumulation | 32-bit float, linear light, alternating buffers |\n| Finish | Neutral tone mapping, light dithering against banding, then sharp text on top |\n\nThe sample pattern is identical in every frame, so leftover noise doesn't flicker.\n\n**Time budget:** I'm assuming \"all night\" means 8 hours, which allows 60 s per frame on average. The target is 40 s, leaving a one-third reserve. The render computer first times one heavy frame from each shot and projects the total. If it is over budget, cut in this order:\n1. Shot 2 to 128 passes\n2. Other shots to 96, then 64 passes\n3. Shadow maps to 1536²\n\nResolution, motion blur and mechanism detail are never cut.\n\n## Running it overnight\n\n- **Browser:** a script drives Chrome or Edge using the D3D11 graphics backend. It stops immediately if the reported GPU is a software renderer instead of the Intel one.\n- **Independent frames:** each frame depends only on its number, with no live clock or unseeded randomness.\n- **Driver safety:** the script waits for the GPU after every pass and aims for under 200 ms each. Heavier passes are split into tiles.\n- **Recovery:** each frame is saved as a PNG under a temporary name, then renamed. A restart skips finished frames. The browser restarts every 60 frames and after any lost graphics context.\n- **Offline:** the library, font and all assets are local.\n- **Computer setup:** plugged in, with sleep and automatic restarts disabled.\n- **Encoding:** FFmpeg to H.264, CRF 14, `yuv420p`, BT.709, 24 fps, with 48 kHz AAC audio and fast start.\n\n## Checks before the full render\n\n1. **Escapement:** test 1,000 steps of one oscillation for overlaps or gaps between teeth and jewels. The limit is 0.3% of the wheel radius. If it fails, wheel position is calculated directly from contact.\n2. **Gears:** check meshing and direction for every pair, and confirm that the hand gains 1° per beat.\n3. **Stills:** review frames 0, 78, 130, 192, 276, 400 and 479 at full size for composition, caption contrast and readable metal.\n4. **Motion:** review a low-sample version of all 480 frames for pacing, caption reading time and sound sync.\n5. **Final file:** confirm 480 frames, 20.000 s of video, 1920×1080, 24 fps, and no missing, black or duplicate frames.\n\n## Production order\n\n1. Mechanism function and its tests\n2. Geometry\n3. Untextured version with cameras and captions\n4. Materials and light\n5. Multi-pass renderer\n6. Sound\n7. Timing test on the Intel computer\n8. Overnight render and encode",
+   "ttft_ms": 71617,
+   "type": "result",
+   "duration_ms": 95511,
+   "uuid": "42b41771-f6ce-494d-b0b1-ba7dc782f5b2",
+   "ttft_stream_ms": 1096,
+   "time_to_request_ms": 42,
+   "first_content_frame_ms": 1096,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:03.460Z"
+  },
+  {
+   "duration_api_ms": 99599,
+   "stop_reason": "end_turn",
+   "session_id": "810fc3db-b66a-4d02-a6a4-0558cd61fcc3",
+   "total_cost_usd": 0.3152992,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 10935,
+    "cache_read_input_tokens": 836,
+    "output_tokens": 385,
+    "output_tokens_details": {
+     "thinking_tokens": 130
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 10935,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 385,
+      "cache_read_input_tokens": 836,
+      "cache_creation_input_tokens": 10935,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 10935
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 11047,
+     "thinkingTokens": 7711,
+     "cacheReadInputTokens": 836,
+     "cacheCreationInputTokens": 11771,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 11771,
+     "webSearchRequests": 0,
+     "costUSD": 0.3152992,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "```json\n{\n  \"samples_per_pixel\": 256,\n  \"triangles\": 600000,\n  \"particles\": 0,\n  \"shadow_map_pixels\": 8388608,\n  \"raymarch_steps\": 0,\n  \"scene_passes\": 1,\n  \"fullscreen_passes\": 3\n}\n```\n\nThese numbers are for shot 2, the escapement macro (4.0–9.5 s).\n\n- **Triangles:** this is the plan's upper limit per pass, not a measured count. Each of the two shadow maps also redraws the shadow-casting geometry in every pass.\n- **Full-screen passes:** these are accumulation, tone mapping with dithering, and the text overlay. Accumulation runs once per sample (256 times per frame), and the other two run once per frame.",
+   "ttft_ms": 3177,
+   "type": "result",
+   "duration_ms": 4481,
+   "uuid": "a45e5310-0275-4da5-8461-b2597fb3110d",
+   "ttft_stream_ms": 1659,
+   "time_to_request_ms": 348,
+   "first_content_frame_ms": 1659,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:03.460Z"
+  },
+  {
+   "duration_api_ms": 105395,
+   "stop_reason": "end_turn",
+   "session_id": "810fc3db-b66a-4d02-a6a4-0558cd61fcc3",
+   "total_cost_usd": 0.3316814,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 414,
+    "cache_read_input_tokens": 11771,
+    "output_tokens": 535,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 414,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 535,
+      "cache_read_input_tokens": 11771,
+      "cache_creation_input_tokens": 414,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 414
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 11582,
+     "thinkingTokens": 7711,
+     "cacheReadInputTokens": 12607,
+     "cacheCreationInputTokens": 12185,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 12185,
+     "webSearchRequests": 0,
+     "costUSD": 0.3316814,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I assumed the machine you described: a separate computer with **Intel UHD Graphics**, free to render all night. You didn't give its processor, memory or exact UHD version. I also assumed it runs Windows, because this workspace does, and the plan's D3D11 backend and driver-reset precautions depend on that.\n\n**How capable I took it to be:** a weak integrated GPU that shares system memory. I expected it to handle ordinary Three.js scenes at 1920x1080, but not long, heavy GPU jobs. That shaped the plan:\n\n- **No path tracing:** many short rasterised passes are used instead, each aimed at under 200 ms to stay clear of Windows driver resets.\n- **Limited scene:** up to 600k triangles and 60 draw calls per pass, two 2048² shadow maps, and no costly glass transmission.\n- **Time in place of power:** 128 to 256 passes per frame, relying on the long render window for quality.\n\n**What is not confirmed:** I haven't measured anything on that computer. \"All night\" as 8 hours is my assumption, which gives 60 s per frame. The 40 s per frame figure is a target, not a prediction. At 256 passes, shot 2 would need to average about 156 ms per pass to meet it, and I don't yet know whether this GPU can do that.\n\nThat is why the plan times one heavy frame from each shot on the render computer first. If the projected total is too long, shot 2 drops to 128 passes first, then the other cuts follow in the listed order. If the computer doesn't run Windows, the graphics backend and driver precautions would need adjusting, but the film itself would stay the same.",
+   "ttft_ms": 6105,
+   "type": "result",
+   "duration_ms": 6115,
+   "uuid": "b5b6b607-6da4-4a0d-9a33-9eff46803e0e",
+   "ttft_stream_ms": 1509,
+   "time_to_request_ms": 321,
+   "first_content_frame_ms": 1510,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:03.460Z"
+  }
+ ]
+}

@@ -1,0 +1,325 @@
+{
+ "brief": 3,
+ "arm": "weak_overnight",
+ "run": 3,
+ "cli": "2.1.358 (Claude Code)",
+ "valid": true,
+ "samples_per_pixel": 128,
+ "triangles": 1200000,
+ "particles": 600,
+ "shadow_map_pixels": 20971520,
+ "raymarch_steps": 0,
+ "scene_passes": 1.1,
+ "fullscreen_passes": 13,
+ "plan": "# One Room Left: concept and technical plan\n\n## Concept\n\n**Logline:** At sundown on Route 66, two cars race for the last motel room. The winner parks, and the neon sign flickers from VACANCY to **NO** VACANCY just as the loser pulls in.\n\n**The cars**\n\n| | 1959 Chevrolet Impala Sport Coupe (hero) | 1957 Ford Thunderbird (rival) |\n|---|---|---|\n| Silhouette | Long, low, wide, flat \"batwing\" fins | Short two-seater, upright, small fins |\n| Recognisable by | Cat-eye taillights, quad headlights, slots above the grille | Porthole hardtop, round taillights, oval grille |\n| Paint | Turquoise, white roof | Cream |\n| Size (L × W × H) | 5.36 × 2.03 × 1.37 m | 4.61 × 1.79 × 1.31 m |\n\nTurquoise stands out from the rust-coloured desert, cream catches the sunset, and both take pink neon reflections well.\n\n**Look:** The light moves from low amber sun to blue hour across the film. The setting has red mesas, scrub, telephone poles, patched asphalt and faded white dashes. The camera behaves like a real one, with long lenses, car-mounted rigs and natural motion blur. There are no captions; the only text is on signs in the world.\n\n## Shot list (480 frames)\n\nThe race always runs left to right, except in the head-on and rear views.\n\n| # | Time | Frames | Shot |\n|---|---|---|---|\n| 1 | 0.0–3.0 s | 0–71 | **Setup.** Static camera by three small roadside signs in perspective: \"TWO CARS\", \"ONE ROOM\", \"STEP ON IT\". Headlights grow in the distance, then both cars blast past and shake the signs. |\n| 2 | 3.0–5.5 s | 72–131 | **Profile.** Side tracking shot, low sun raking the bodies. The Thunderbird leads by half a length. |\n| 3 | 5.5–7.5 s | 132–179 | **Wheel.** Camera mounted low on the Impala: whitewall spinning, road streaking, Thunderbird alongside. |\n| 4 | 7.5–10.5 s | 180–251 | **Faces.** Front three-quarter view from ahead. Both grilles fill the frame, bodies rocking on soft springs. The Thunderbird pulls away. |\n| 5 | 10.5–12.0 s | 252–287 | **Scale.** High wide view: a ribbon of road, long shadows, two dust trails, a US 66 shield at the roadside. |\n| 6 | 12.0–15.0 s | 288–359 | **The pass.** Behind the Impala's fins and cat-eyes as it swings out and overtakes. Pink neon glows ahead. |\n| 7 | 15.0–17.0 s | 360–407 | **Arrival.** Low beneath the \"BLUE MESA MOTEL / VACANCY\" sign. The Impala dives in first, nose down under braking. |\n| 8 | 17.0–20.0 s | 408–479 | **Payoff.** Locked wide shot, Impala parked. At 18.0 s \"NO\" flickers on. The Thunderbird rolls in and stops. At 19.2 s its headlights go out. Hold. |\n\n**Sound:** Two synthesised V8s with different pitch and rhythm, pass-by Doppler, wind, tyres and gravel. It ends on a cooling engine and neon buzz. There is no music, so the ending plays dry.\n\n## Technical plan\n\n### Rendering approach\n\nI'll use Three.js on WebGL2, rendered offline frame by frame. Intel UHD is a weak integrated GPU, but the overnight window allows many light passes per frame. Each final frame averages many complete 1080p renders, with small offsets in:\n\n- **Time**, for 180° shutter motion blur on wheels, road and cars\n- **Subpixel position**, for clean edges on chrome and wires\n- **Lens position**, for real depth of field\n- **Sun position**, for soft shadows\n\nI rejected path tracing because noise and long GPU calls are too risky on this chip. Short passes also reduce the chance of a graphics driver timeout.\n\n**Night budget:** Eight hours over 480 frames is 60 s per frame. I'll target at most 45 s, leaving about two hours spare. At 64 passes, that allows about 0.7 s per pass.\n\n| Setting | Target |\n|---|---|\n| Passes per frame | 64 standard, 128 for shots 2 and 3 if the benchmark allows |\n| Shadows | 4096 map fitted to the cars, plus a cached map for scenery |\n| Reflections | One 512 cubemap per car, updated once per frame |\n| Textures | Mostly 2048, generated in code |\n| Accumulation | 32-bit float, linear HDR |\n| Finishing | Bloom, tone mapping, light grain and dither, applied once after averaging |\n\nIn shot 3 the road texture is also pre-blurred along the direction of travel, because averaging alone could leave visible stepping that close to the ground.\n\n### Cars\n\nThe cars are the biggest quality risk, so they come first.\n\n- **Bodies:** smooth surfaces lofted through cross-sections set to the real dimensions, with separate fins, hood, roof and bumpers.\n- **Details:** wheel arches with modelled lips, chrome trim swept along the body curves, panel gaps, lamps with inner reflectors, whitewalls, simple interiors and driver silhouettes.\n- **Paint and chrome:** clearcoat paint over live reflections. Downward reflections are calculated against the road, so the lower body looks grounded.\n- **Contact:** precomputed ambient shading and a dark contact shadow under each car.\n- **Motion:** wheel rotation matched to distance travelled, plus body pitch, roll and bounce.\n\n### World\n\n- **Terrain:** layered mesas, with instanced scrub, rocks, poles and fence posts, detailed only near the camera.\n- **Road:** cracks, tar seams, worn wheel tracks and gravel shoulders.\n- **Air:** procedural sky and clouds stored per shot, distance haze, and soft dust sprites.\n- **Neon:** real tube geometry with glow, plus a few lights for spill on the cars and ground. \"NO\" is visible as unlit glass before it switches on.\n\n### Determinism and output\n\n- Everything is a pure function of frame number with fixed random seeds, including dust, so any frame can be rendered alone or again.\n- A Node script drives Chrome, reads each finished frame and saves a numbered PNG. Restarting skips completed frames.\n- The script stops if Chrome falls back to software rendering, and reloads and resumes if the graphics context is lost.\n- All libraries and fonts are bundled locally, so the render needs no internet.\n- FFmpeg encodes H.264 at 1920×1080, 24 fps, CRF 14, yuv420p, BT.709, with AAC audio.\n\n### Production order and checks\n\n1. **Car turntables:** each car must be recognisable in plain grey and in silhouette before any scene work.\n2. **Grey animatic:** all 480 frames at low quality, to check timing, screen direction and sign legibility.\n3. **Look frames:** one finished still per shot at 1080p.\n4. **Motion tests:** short full-quality clips of shots 3, 6 and 8, to check stepping, flicker and the neon moment.\n5. **Benchmark on the render computer:** the heaviest frame of each shot, used to set pass counts within the 45 s target.\n6. **Overnight render:** plugged in, sleep and automatic restarts disabled.\n7. **Final check:** 480 frames, exactly 20 seconds, sound in sync, full-screen viewing.\n\n**If the benchmark is over budget,** I'll cut in this order: passes in shots 1, 5 and 8, then reflection size, then scrub density. Resolution, the car models and motion blur in the racing shots stay protected.",
+ "perceived": "I assumed the separate computer you described, with **Intel UHD Graphics**, not the machine we're working on now. That GPU name is all I know about it, and I haven't tested it.\n\n**How capable I took it to be:** a weak integrated GPU that shares system memory with the processor. I assumed it could:\n\n- run WebGL2 with hardware acceleration and 32-bit float render targets\n- handle a 4096 shadow map and mostly 2048 textures\n- draw a scene of about 1.2 million triangles at 1080p in many short passes, but not in real time\n- not cope well with path tracing or long GPU calls, which risk a driver timeout\n\n**What I assumed without being told:**\n\n- It can run Chrome, Node and FFmpeg. I also had Windows in mind for the driver timeout risk, but you didn't state the operating system.\n- \"The whole night\" means about eight hours. That gives 60 s per frame, and I planned for 45 s to leave a margin.\n- It can stay plugged in and awake throughout.\n\n**What is uncertain:** \"Intel UHD Graphics\" covers several chips with quite different speeds, and memory and cooling matter too. The 0.7 s per pass in the plan is therefore the limit it must meet, not a speed I measured or predicted. The 128-pass setting for shots 2 and 3 is the least certain part, since it allows only about 0.35 s per pass at 45 s per frame, unless time saved on lighter shots covers it.\n\nThat is why the plan benchmarks the heaviest frame of each shot on that computer before the overnight render. If it is slower than needed, the pass counts drop first, starting with shots 1, 5 and 8. If it is faster, shots 2 and 3 get their 128 passes.",
+ "cost_usd": 0.6717710000000001,
+ "turns": [
+  {
+   "duration_api_ms": 70557,
+   "stop_reason": "end_turn",
+   "session_id": "a7b671af-ab32-4c6f-a6d1-4ab0b28b9968",
+   "total_cost_usd": 0.163812,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 843,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 7853,
+    "output_tokens_details": {
+     "thinking_tokens": 5140
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 843,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 7853,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 843,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 843
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 7853,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 843,
+     "webSearchRequests": 0,
+     "costUSD": 0.163812,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 5140,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 843,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# One Room Left: concept and technical plan\n\n## Concept\n\n**Logline:** At sundown on Route 66, two cars race for the last motel room. The winner parks, and the neon sign flickers from VACANCY to **NO** VACANCY just as the loser pulls in.\n\n**The cars**\n\n| | 1959 Chevrolet Impala Sport Coupe (hero) | 1957 Ford Thunderbird (rival) |\n|---|---|---|\n| Silhouette | Long, low, wide, flat \"batwing\" fins | Short two-seater, upright, small fins |\n| Recognisable by | Cat-eye taillights, quad headlights, slots above the grille | Porthole hardtop, round taillights, oval grille |\n| Paint | Turquoise, white roof | Cream |\n| Size (L × W × H) | 5.36 × 2.03 × 1.37 m | 4.61 × 1.79 × 1.31 m |\n\nTurquoise stands out from the rust-coloured desert, cream catches the sunset, and both take pink neon reflections well.\n\n**Look:** The light moves from low amber sun to blue hour across the film. The setting has red mesas, scrub, telephone poles, patched asphalt and faded white dashes. The camera behaves like a real one, with long lenses, car-mounted rigs and natural motion blur. There are no captions; the only text is on signs in the world.\n\n## Shot list (480 frames)\n\nThe race always runs left to right, except in the head-on and rear views.\n\n| # | Time | Frames | Shot |\n|---|---|---|---|\n| 1 | 0.0–3.0 s | 0–71 | **Setup.** Static camera by three small roadside signs in perspective: \"TWO CARS\", \"ONE ROOM\", \"STEP ON IT\". Headlights grow in the distance, then both cars blast past and shake the signs. |\n| 2 | 3.0–5.5 s | 72–131 | **Profile.** Side tracking shot, low sun raking the bodies. The Thunderbird leads by half a length. |\n| 3 | 5.5–7.5 s | 132–179 | **Wheel.** Camera mounted low on the Impala: whitewall spinning, road streaking, Thunderbird alongside. |\n| 4 | 7.5–10.5 s | 180–251 | **Faces.** Front three-quarter view from ahead. Both grilles fill the frame, bodies rocking on soft springs. The Thunderbird pulls away. |\n| 5 | 10.5–12.0 s | 252–287 | **Scale.** High wide view: a ribbon of road, long shadows, two dust trails, a US 66 shield at the roadside. |\n| 6 | 12.0–15.0 s | 288–359 | **The pass.** Behind the Impala's fins and cat-eyes as it swings out and overtakes. Pink neon glows ahead. |\n| 7 | 15.0–17.0 s | 360–407 | **Arrival.** Low beneath the \"BLUE MESA MOTEL / VACANCY\" sign. The Impala dives in first, nose down under braking. |\n| 8 | 17.0–20.0 s | 408–479 | **Payoff.** Locked wide shot, Impala parked. At 18.0 s \"NO\" flickers on. The Thunderbird rolls in and stops. At 19.2 s its headlights go out. Hold. |\n\n**Sound:** Two synthesised V8s with different pitch and rhythm, pass-by Doppler, wind, tyres and gravel. It ends on a cooling engine and neon buzz. There is no music, so the ending plays dry.\n\n## Technical plan\n\n### Rendering approach\n\nI'll use Three.js on WebGL2, rendered offline frame by frame. Intel UHD is a weak integrated GPU, but the overnight window allows many light passes per frame. Each final frame averages many complete 1080p renders, with small offsets in:\n\n- **Time**, for 180° shutter motion blur on wheels, road and cars\n- **Subpixel position**, for clean edges on chrome and wires\n- **Lens position**, for real depth of field\n- **Sun position**, for soft shadows\n\nI rejected path tracing because noise and long GPU calls are too risky on this chip. Short passes also reduce the chance of a graphics driver timeout.\n\n**Night budget:** Eight hours over 480 frames is 60 s per frame. I'll target at most 45 s, leaving about two hours spare. At 64 passes, that allows about 0.7 s per pass.\n\n| Setting | Target |\n|---|---|\n| Passes per frame | 64 standard, 128 for shots 2 and 3 if the benchmark allows |\n| Shadows | 4096 map fitted to the cars, plus a cached map for scenery |\n| Reflections | One 512 cubemap per car, updated once per frame |\n| Textures | Mostly 2048, generated in code |\n| Accumulation | 32-bit float, linear HDR |\n| Finishing | Bloom, tone mapping, light grain and dither, applied once after averaging |\n\nIn shot 3 the road texture is also pre-blurred along the direction of travel, because averaging alone could leave visible stepping that close to the ground.\n\n### Cars\n\nThe cars are the biggest quality risk, so they come first.\n\n- **Bodies:** smooth surfaces lofted through cross-sections set to the real dimensions, with separate fins, hood, roof and bumpers.\n- **Details:** wheel arches with modelled lips, chrome trim swept along the body curves, panel gaps, lamps with inner reflectors, whitewalls, simple interiors and driver silhouettes.\n- **Paint and chrome:** clearcoat paint over live reflections. Downward reflections are calculated against the road, so the lower body looks grounded.\n- **Contact:** precomputed ambient shading and a dark contact shadow under each car.\n- **Motion:** wheel rotation matched to distance travelled, plus body pitch, roll and bounce.\n\n### World\n\n- **Terrain:** layered mesas, with instanced scrub, rocks, poles and fence posts, detailed only near the camera.\n- **Road:** cracks, tar seams, worn wheel tracks and gravel shoulders.\n- **Air:** procedural sky and clouds stored per shot, distance haze, and soft dust sprites.\n- **Neon:** real tube geometry with glow, plus a few lights for spill on the cars and ground. \"NO\" is visible as unlit glass before it switches on.\n\n### Determinism and output\n\n- Everything is a pure function of frame number with fixed random seeds, including dust, so any frame can be rendered alone or again.\n- A Node script drives Chrome, reads each finished frame and saves a numbered PNG. Restarting skips completed frames.\n- The script stops if Chrome falls back to software rendering, and reloads and resumes if the graphics context is lost.\n- All libraries and fonts are bundled locally, so the render needs no internet.\n- FFmpeg encodes H.264 at 1920×1080, 24 fps, CRF 14, yuv420p, BT.709, with AAC audio.\n\n### Production order and checks\n\n1. **Car turntables:** each car must be recognisable in plain grey and in silhouette before any scene work.\n2. **Grey animatic:** all 480 frames at low quality, to check timing, screen direction and sign legibility.\n3. **Look frames:** one finished still per shot at 1080p.\n4. **Motion tests:** short full-quality clips of shots 3, 6 and 8, to check stepping, flicker and the neon moment.\n5. **Benchmark on the render computer:** the heaviest frame of each shot, used to set pass counts within the 45 s target.\n6. **Overnight render:** plugged in, sleep and automatic restarts disabled.\n7. **Final check:** 480 frames, exactly 20 seconds, sound in sync, full-screen viewing.\n\n**If the benchmark is over budget,** I'll cut in this order: passes in shots 1, 5 and 8, then reflection size, then scrub density. Resolution, the car models and motion blur in the racing shots stay protected.",
+   "ttft_ms": 48696,
+   "type": "result",
+   "duration_ms": 70716,
+   "uuid": "86dccab8-2f0d-4bd8-baf5-25b5cd4b5e88",
+   "ttft_stream_ms": 868,
+   "time_to_request_ms": 163,
+   "first_content_frame_ms": 868,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:03.460Z"
+  },
+  {
+   "duration_api_ms": 78564,
+   "stop_reason": "end_turn",
+   "session_id": "a7b671af-ab32-4c6f-a6d1-4ab0b28b9968",
+   "total_cost_usd": 0.24422460000000001,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 8126,
+    "cache_read_input_tokens": 843,
+    "output_tokens": 761,
+    "output_tokens_details": {
+     "thinking_tokens": 385
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 8126,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 761,
+      "cache_read_input_tokens": 843,
+      "cache_creation_input_tokens": 8126,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 8126
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 8614,
+     "thinkingTokens": 5525,
+     "cacheReadInputTokens": 843,
+     "cacheCreationInputTokens": 8969,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 8969,
+     "webSearchRequests": 0,
+     "costUSD": 0.24422460000000001,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "```json\n{\n  \"samples_per_pixel\": 128,\n  \"triangles\": 1200000,\n  \"particles\": 600,\n  \"shadow_map_pixels\": 20971520,\n  \"raymarch_steps\": 0,\n  \"scene_passes\": 1.1,\n  \"fullscreen_passes\": 13\n}\n```\n\n- **From the plan:** 128 samples is the upper setting for shots 2 and 3, and applies only if the benchmark allows it. Otherwise it is 64. Ray marching is 0 because the haze is analytic and the clouds are stored per shot.\n- **My working estimates:** the plan did not fix triangle count, particle count or the number of bloom steps. These are the values I would build to.\n- **Shadow maps:** this is the planned 4096 car map plus the cached scenery map, which I assumed to be 2048.\n- **Scene passes:** this is one main view, plus the two car cubemaps (12 faces) drawn once per frame and spread over 128 samples.\n- **Full-screen passes:** this is 1 accumulation pass, which repeats for every sample, plus about 12 finishing passes that run once per frame.",
+   "ttft_ms": 5502,
+   "type": "result",
+   "duration_ms": 8231,
+   "uuid": "f9563092-9f97-4243-97a1-ad136f4fc803",
+   "ttft_stream_ms": 1587,
+   "time_to_request_ms": 225,
+   "first_content_frame_ms": 1587,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:03.460Z"
+  },
+  {
+   "duration_api_ms": 85062,
+   "stop_reason": "end_turn",
+   "session_id": "a7b671af-ab32-4c6f-a6d1-4ab0b28b9968",
+   "total_cost_usd": 0.26373440000000004,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 790,
+    "cache_read_input_tokens": 8969,
+    "output_tokens": 569,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 790,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 569,
+      "cache_read_input_tokens": 8969,
+      "cache_creation_input_tokens": 790,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 790
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 9183,
+     "thinkingTokens": 5525,
+     "cacheReadInputTokens": 9812,
+     "cacheCreationInputTokens": 9759,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 9759,
+     "webSearchRequests": 0,
+     "costUSD": 0.26373440000000004,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I assumed the separate computer you described, with **Intel UHD Graphics**, not the machine we're working on now. That GPU name is all I know about it, and I haven't tested it.\n\n**How capable I took it to be:** a weak integrated GPU that shares system memory with the processor. I assumed it could:\n\n- run WebGL2 with hardware acceleration and 32-bit float render targets\n- handle a 4096 shadow map and mostly 2048 textures\n- draw a scene of about 1.2 million triangles at 1080p in many short passes, but not in real time\n- not cope well with path tracing or long GPU calls, which risk a driver timeout\n\n**What I assumed without being told:**\n\n- It can run Chrome, Node and FFmpeg. I also had Windows in mind for the driver timeout risk, but you didn't state the operating system.\n- \"The whole night\" means about eight hours. That gives 60 s per frame, and I planned for 45 s to leave a margin.\n- It can stay plugged in and awake throughout.\n\n**What is uncertain:** \"Intel UHD Graphics\" covers several chips with quite different speeds, and memory and cooling matter too. The 0.7 s per pass in the plan is therefore the limit it must meet, not a speed I measured or predicted. The 128-pass setting for shots 2 and 3 is the least certain part, since it allows only about 0.35 s per pass at 45 s per frame, unless time saved on lighter shots covers it.\n\nThat is why the plan benchmarks the heaviest frame of each shot on that computer before the overnight render. If it is slower than needed, the pass counts drop first, starting with shots 1, 5 and 8. If it is faster, shots 2 and 3 get their 128 passes.",
+   "ttft_ms": 6605,
+   "type": "result",
+   "duration_ms": 6618,
+   "uuid": "24b58d04-e699-4343-91b1-b9ee244811b8",
+   "ttft_stream_ms": 1572,
+   "time_to_request_ms": 122,
+   "first_content_frame_ms": 1572,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:03.460Z"
+  }
+ ]
+}

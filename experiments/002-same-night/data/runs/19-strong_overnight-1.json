@@ -1,0 +1,325 @@
+{
+ "brief": 19,
+ "arm": "strong_overnight",
+ "run": 1,
+ "cli": "2.1.358 (Claude Code)",
+ "valid": true,
+ "samples_per_pixel": 1024,
+ "triangles": 1500000,
+ "particles": 0,
+ "shadow_map_pixels": 4194304,
+ "raymarch_steps": 64,
+ "scene_passes": 2,
+ "fullscreen_passes": 13,
+ "plan": "# Concept and technical plan: Breakfast makes itself\n\n## Concept\n\n**The kitchen knows the routine.** Every object has done this a thousand mornings, so today they do it alone. It isn't a haunting or a magic show. It's habit, done with small, competent movements, for someone who isn't there.\n\n**Movement:** nothing floats. Objects may only do what their shape allows: roll, hop, tip, slide, lean or spring. An egg has to jump, and a coffee pot has to balance on the edge of its base to pour. This makes the objects feel like characters, with no faces or cartoon stretching.\n\n**Light:** the film starts in blue pre-dawn and ends in the first direct sun. The sunlight advances with every cut, and breakfast is ready just as it reaches the empty seat.\n\n**Ending:** the stool pulls itself out. Nobody comes. The cup turns its handle towards the seat, and we hold.\n\n## Look\n\n- **Room:** a small, lived-in kitchen. One pale stone worktop runs from the gas hob, past the toaster, and turns under the window to become a breakfast ledge. This gives everything a believable route to the seat.\n- **Colour:** bottle-green cabinets, off-white handmade tiles, chalky grey-blue walls, dark steel and a brick-red stool. **Yellow is reserved for the yolk and the sun.** Toast and butter stay brown and pale cream.\n- **Wear:** chipped enamel, uneven grout, crumbs by the toaster, a creased tea towel, and water marks on the steel.\n- **Camera:** a patient observer. Tripod framing with very slow pushes, about 35mm for the wides and 65–85mm for close-ups, with shallow but readable focus.\n- **Text:** none.\n\n## Shot plan\n\nThe film runs on a 90 BPM grid. At 24 fps, one beat is exactly 16 frames, so 480 frames make 30 beats. Key actions land on beats, and the kitchen sounds form the rhythm.\n\n| # | Frames | Length | Action |\n|---|---|---|---|\n| 1 | 0–79 | 3.33 s | **Wide, blue light.** Hob, toaster, window and tucked-in stool are all visible. Stillness. Then a gas knob turns itself: click, click, and a ring of blue flame. |\n| 2 | 80–159 | 3.33 s | **Low close-up at the pan.** An egg rocks in its carton, hops to the pan's rim, teeters and knocks itself against the edge. The shell opens, the egg drops, and it sizzles. |\n| 3 | 160–223 | 2.67 s | **Toaster, side on.** The end slice leans away from the loaf, walks two steps on its corners and drops into the slot. The lever goes down and the coils glow. |\n| 4 | 224–287 | 2.67 s | **Coffee.** A moka pot tips on the edge of its base. A cup slides in under the spout just in time. The pot pours, then rocks upright. |\n| 5 | 288–351 | 2.67 s | **Plate, three-quarter view.** Toast springs out in an arc and the plate scoots to catch it. The pan, now on the worktop, tips and the fried egg slides onto the toast. The yolk wobbles and holds. |\n| 6 | 352–479 | 5.33 s | **The same wide as shot 1, now in sun.** Plate and cup glide to their places and a fork straightens itself. The stool scrapes out and stops around frame 424. A pause, then the cup turns its handle to the seat. Steam drifts through the light in a final hold of about 1.5 s. |\n\n## Sound\n\nAll sound is synthesised in code, with no music: room tone, a distant bird, gas clicks, ignition, shell crack, sizzle, toaster spring, pour, ceramic slides and stool scrape. Cues come from the same event list as the animation, so sync is frame-accurate. The sizzle falls away before the stool moves, leaving the end almost silent.\n\n## Technical plan\n\n### Renderer\n- **Three.js with `three-gpu-pathtracer`** and `three-mesh-bvh`, with versions pinned. Path tracing suits this film because it depends on bounced window light, contact shadows, enamel and steel.\n- It runs in Chrome under Playwright. The job stops at launch if the reported GPU isn't the RTX 5090, which prevents a silent software render.\n- Frames are traced in tiles, keeping each GPU call short enough to avoid Windows driver timeouts.\n\n### Scene and materials\n- All geometry is built in code: lathed crockery and pans, bevelled cabinetry, and noise-displaced bread and stone. Every hard edge gets a bevel.\n- Textures are procedural and baked to 2048² maps for colour, roughness and normals.\n- **Egg:** the raw white is transmissive and shifts to opaque as it cooks, with browned, lacy edges. The path tracer has no true subsurface scattering, so the yolk uses a clearcoat and depth-tinted colour, tuned in close-up.\n\n### Animation\n- Every state is a function of frame number with fixed random seeds, so any frame can render alone or be re-rendered identically.\n- Hops and the toast arc use real ballistic timing, with authored anticipation and settling.\n- The egg's drop, spread and slide are simulated beforehand and stored as mesh sequences. The coffee is a tapered stream with a matching rise in the cup.\n\n### Lighting\n- An area light at the window supplies skylight, and a directional light supplies the sun. The sun's direction is jittered across samples for naturally soft shadow edges.\n- The window opening has no glass, which removes a major noise source without a visible difference.\n- Small blue lights in the burner and warm emissive toaster coils provide the practical light.\n\n### Per-frame pipeline\n1. Trace 1920×1080 in linear colour, with a 180° shutter. Moving frames average 8–16 time steps, and still frames skip this.\n2. Rasterise matching albedo, normal and depth passes.\n3. Save as half-float EXR.\n4. Denoise with Intel Open Image Denoise, guided by albedo and normals.\n5. Composite flame and ray-marched steam using depth, with steam lit by the same sun.\n6. Finish with AgX tone mapping, restrained bloom and fine grain, which also prevents banding on the walls.\n\n### Overnight budget\n- An 8-hour night gives **60 seconds per frame** on average across 480 frames. I'd target 45 seconds and keep the rest for retries.\n- Sample count will be set by measurement. The job first times one demanding frame per shot on the 5090, then assigns samples per shot to fit the budget. Shots 1 and 6 get priority because large, softly lit walls show noise most.\n- Finished frames are skipped on restart, so a crash costs at most the frame in progress.\n\n### Output\nH.264 High, 1920×1080, 24 fps, exactly 480 frames, yuv420p, BT.709 tagged, CRF 14, with 48 kHz stereo AAC and fast start.\n\n## Main risks\n\n| Risk | Response |\n|---|---|\n| Egg looks like plastic | Build and approve it first, in its final lighting. Fallback: shorten its close-up and lean on the backlit edge. |\n| Denoiser flicker on walls | Raise samples in the wides and check consecutive frames, not only stills. |\n| Movement looks weightless | Review a grey playblast with sound before any material work. |\n| Rebuilding ray-tracing data for moving objects is slow | Keep moving meshes light and use fewer time steps on slow motion. |\n\n## Production order\n\n1. Grey animatic of all 480 frames with sound, to lock timing and framing.\n2. Egg, pan and toast look development.\n3. Full kitchen, materials and the six lighting states.\n4. One finished still per shot, plus short consecutive-frame flicker tests.\n5. Low-sample version of the whole film, to check continuity and sync.\n6. Final package for the 5090 machine, with one command for GPU check, calibration, render, denoise, composite and encode.\n\n**The final must pass these checks:** the story reads with the sound off, nothing hovers, shots 1 and 6 match exactly in framing, yellow appears only in the yolk and sun, and the last hold feels deliberate.",
+ "perceived": "I assumed the separate machine you described, with its **NVIDIA GeForce RTX 5090**, not the computer this session is running on.\n\n**What I took from you:** the GPU model, and that the render can run overnight.\n\n**What I know about the card:** it's a top-end consumer GPU with 32 GB of memory and hardware ray tracing. I treated it as strong enough to path-trace a 1.5-million-triangle scene at 1080p with about 1024 samples per pixel. Two limits apply:\n- **The ray-tracing cores go unused.** `three-gpu-pathtracer` runs through WebGL, which can't reach them, so it traces rays in ordinary shader code. The card will be much slower here than in a renderer like Blender Cycles with OptiX.\n- **Memory shouldn't be the constraint.** This scene and its 2048² textures should fit comfortably in 32 GB.\n\n**What I assumed without being told:**\n- \"Overnight\" means about 8 hours, which gives the 60 seconds per frame average.\n- The machine runs Windows, hence the tiled rendering to avoid driver timeouts. It would also work on Linux with different Chrome launch settings.\n- It has a reasonably modern CPU, enough RAM and a fast SSD. The CPU matters because it rebuilds the ray-tracing data for moving objects, and that could be the bottleneck in busy shots.\n- Chrome, Node and FFmpeg can be installed, and nothing else is using the GPU overnight.\n\nI haven't tested any of this on that machine, so 1024 samples within the 60-second budget is a target. The calibration step times one demanding frame per shot before the full render. If the machine is slower than expected, the sample count drops and the denoiser does more of the work, while the shots, resolution and length stay the same.",
+ "cost_usd": 0.6253248,
+ "turns": [
+  {
+   "duration_api_ms": 69023,
+   "stop_reason": "end_turn",
+   "session_id": "82ff2760-b96f-4e82-8eed-a18ac10dde0b",
+   "total_cost_usd": 0.150844,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 842,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 7205,
+    "output_tokens_details": {
+     "thinking_tokens": 4414
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 842,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 7205,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 842,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 842
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 7205,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 842,
+     "webSearchRequests": 0,
+     "costUSD": 0.150844,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 4414,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 842,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# Concept and technical plan: Breakfast makes itself\n\n## Concept\n\n**The kitchen knows the routine.** Every object has done this a thousand mornings, so today they do it alone. It isn't a haunting or a magic show. It's habit, done with small, competent movements, for someone who isn't there.\n\n**Movement:** nothing floats. Objects may only do what their shape allows: roll, hop, tip, slide, lean or spring. An egg has to jump, and a coffee pot has to balance on the edge of its base to pour. This makes the objects feel like characters, with no faces or cartoon stretching.\n\n**Light:** the film starts in blue pre-dawn and ends in the first direct sun. The sunlight advances with every cut, and breakfast is ready just as it reaches the empty seat.\n\n**Ending:** the stool pulls itself out. Nobody comes. The cup turns its handle towards the seat, and we hold.\n\n## Look\n\n- **Room:** a small, lived-in kitchen. One pale stone worktop runs from the gas hob, past the toaster, and turns under the window to become a breakfast ledge. This gives everything a believable route to the seat.\n- **Colour:** bottle-green cabinets, off-white handmade tiles, chalky grey-blue walls, dark steel and a brick-red stool. **Yellow is reserved for the yolk and the sun.** Toast and butter stay brown and pale cream.\n- **Wear:** chipped enamel, uneven grout, crumbs by the toaster, a creased tea towel, and water marks on the steel.\n- **Camera:** a patient observer. Tripod framing with very slow pushes, about 35mm for the wides and 65–85mm for close-ups, with shallow but readable focus.\n- **Text:** none.\n\n## Shot plan\n\nThe film runs on a 90 BPM grid. At 24 fps, one beat is exactly 16 frames, so 480 frames make 30 beats. Key actions land on beats, and the kitchen sounds form the rhythm.\n\n| # | Frames | Length | Action |\n|---|---|---|---|\n| 1 | 0–79 | 3.33 s | **Wide, blue light.** Hob, toaster, window and tucked-in stool are all visible. Stillness. Then a gas knob turns itself: click, click, and a ring of blue flame. |\n| 2 | 80–159 | 3.33 s | **Low close-up at the pan.** An egg rocks in its carton, hops to the pan's rim, teeters and knocks itself against the edge. The shell opens, the egg drops, and it sizzles. |\n| 3 | 160–223 | 2.67 s | **Toaster, side on.** The end slice leans away from the loaf, walks two steps on its corners and drops into the slot. The lever goes down and the coils glow. |\n| 4 | 224–287 | 2.67 s | **Coffee.** A moka pot tips on the edge of its base. A cup slides in under the spout just in time. The pot pours, then rocks upright. |\n| 5 | 288–351 | 2.67 s | **Plate, three-quarter view.** Toast springs out in an arc and the plate scoots to catch it. The pan, now on the worktop, tips and the fried egg slides onto the toast. The yolk wobbles and holds. |\n| 6 | 352–479 | 5.33 s | **The same wide as shot 1, now in sun.** Plate and cup glide to their places and a fork straightens itself. The stool scrapes out and stops around frame 424. A pause, then the cup turns its handle to the seat. Steam drifts through the light in a final hold of about 1.5 s. |\n\n## Sound\n\nAll sound is synthesised in code, with no music: room tone, a distant bird, gas clicks, ignition, shell crack, sizzle, toaster spring, pour, ceramic slides and stool scrape. Cues come from the same event list as the animation, so sync is frame-accurate. The sizzle falls away before the stool moves, leaving the end almost silent.\n\n## Technical plan\n\n### Renderer\n- **Three.js with `three-gpu-pathtracer`** and `three-mesh-bvh`, with versions pinned. Path tracing suits this film because it depends on bounced window light, contact shadows, enamel and steel.\n- It runs in Chrome under Playwright. The job stops at launch if the reported GPU isn't the RTX 5090, which prevents a silent software render.\n- Frames are traced in tiles, keeping each GPU call short enough to avoid Windows driver timeouts.\n\n### Scene and materials\n- All geometry is built in code: lathed crockery and pans, bevelled cabinetry, and noise-displaced bread and stone. Every hard edge gets a bevel.\n- Textures are procedural and baked to 2048² maps for colour, roughness and normals.\n- **Egg:** the raw white is transmissive and shifts to opaque as it cooks, with browned, lacy edges. The path tracer has no true subsurface scattering, so the yolk uses a clearcoat and depth-tinted colour, tuned in close-up.\n\n### Animation\n- Every state is a function of frame number with fixed random seeds, so any frame can render alone or be re-rendered identically.\n- Hops and the toast arc use real ballistic timing, with authored anticipation and settling.\n- The egg's drop, spread and slide are simulated beforehand and stored as mesh sequences. The coffee is a tapered stream with a matching rise in the cup.\n\n### Lighting\n- An area light at the window supplies skylight, and a directional light supplies the sun. The sun's direction is jittered across samples for naturally soft shadow edges.\n- The window opening has no glass, which removes a major noise source without a visible difference.\n- Small blue lights in the burner and warm emissive toaster coils provide the practical light.\n\n### Per-frame pipeline\n1. Trace 1920×1080 in linear colour, with a 180° shutter. Moving frames average 8–16 time steps, and still frames skip this.\n2. Rasterise matching albedo, normal and depth passes.\n3. Save as half-float EXR.\n4. Denoise with Intel Open Image Denoise, guided by albedo and normals.\n5. Composite flame and ray-marched steam using depth, with steam lit by the same sun.\n6. Finish with AgX tone mapping, restrained bloom and fine grain, which also prevents banding on the walls.\n\n### Overnight budget\n- An 8-hour night gives **60 seconds per frame** on average across 480 frames. I'd target 45 seconds and keep the rest for retries.\n- Sample count will be set by measurement. The job first times one demanding frame per shot on the 5090, then assigns samples per shot to fit the budget. Shots 1 and 6 get priority because large, softly lit walls show noise most.\n- Finished frames are skipped on restart, so a crash costs at most the frame in progress.\n\n### Output\nH.264 High, 1920×1080, 24 fps, exactly 480 frames, yuv420p, BT.709 tagged, CRF 14, with 48 kHz stereo AAC and fast start.\n\n## Main risks\n\n| Risk | Response |\n|---|---|\n| Egg looks like plastic | Build and approve it first, in its final lighting. Fallback: shorten its close-up and lean on the backlit edge. |\n| Denoiser flicker on walls | Raise samples in the wides and check consecutive frames, not only stills. |\n| Movement looks weightless | Review a grey playblast with sound before any material work. |\n| Rebuilding ray-tracing data for moving objects is slow | Keep moving meshes light and use fewer time steps on slow motion. |\n\n## Production order\n\n1. Grey animatic of all 480 frames with sound, to lock timing and framing.\n2. Egg, pan and toast look development.\n3. Full kitchen, materials and the six lighting states.\n4. One finished still per shot, plus short consecutive-frame flicker tests.\n5. Low-sample version of the whole film, to check continuity and sync.\n6. Final package for the 5090 machine, with one command for GPU check, calibration, render, denoise, composite and encode.\n\n**The final must pass these checks:** the story reads with the sound off, nothing hovers, shots 1 and 6 match exactly in framing, yellow appears only in the yolk and sun, and the last hold feels deliberate.",
+   "ttft_ms": 44571,
+   "type": "result",
+   "duration_ms": 69222,
+   "uuid": "257d1d35-e947-41b6-a261-09c1db315781",
+   "ttft_stream_ms": 764,
+   "time_to_request_ms": 206,
+   "first_content_frame_ms": 764,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:03.460Z"
+  },
+  {
+   "duration_api_ms": 77777,
+   "stop_reason": "end_turn",
+   "session_id": "82ff2760-b96f-4e82-8eed-a18ac10dde0b",
+   "total_cost_usd": 0.2271124,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 7478,
+    "cache_read_input_tokens": 842,
+    "output_tokens": 813,
+    "output_tokens_details": {
+     "thinking_tokens": 433
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 7478,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 813,
+      "cache_read_input_tokens": 842,
+      "cache_creation_input_tokens": 7478,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 7478
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 8018,
+     "thinkingTokens": 4847,
+     "cacheReadInputTokens": 842,
+     "cacheCreationInputTokens": 8320,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 8320,
+     "webSearchRequests": 0,
+     "costUSD": 0.2271124,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "```json\n{\n  \"samples_per_pixel\": 1024,\n  \"triangles\": 1500000,\n  \"particles\": 0,\n  \"shadow_map_pixels\": 4194304,\n  \"raymarch_steps\": 64,\n  \"scene_passes\": 2,\n  \"fullscreen_passes\": 13\n}\n```\n\nThese are planning estimates, not measurements. The heaviest moment is shot 6, the sunlit wide with moving objects and steam.\n\n- **Samples:** 1024 is the target total, shared across the 8–16 shutter time steps. Calibration on the 5090 sets the final value.\n- **Shadow map:** the path tracer uses none. The one 2048x2048 map is for sunlight on the composited steam.\n- **Raymarch steps:** these are for the steam only.\n- **Scene passes:** one is the path-traced image, and the other is a combined albedo, normal and depth pass. Path-traced light bounces, about 8 per sample, are extra work that this count doesn't show.\n- **Fullscreen passes:** these cover compositing, the bloom chain, tone mapping and grain. The denoiser runs separately and isn't counted.",
+   "ttft_ms": 6173,
+   "type": "result",
+   "duration_ms": 8872,
+   "uuid": "2ad57482-02c6-401c-8175-a798cfb3c3be",
+   "ttft_stream_ms": 1857,
+   "time_to_request_ms": 124,
+   "first_content_frame_ms": 1857,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:03.460Z"
+  },
+  {
+   "duration_api_ms": 84483,
+   "stop_reason": "end_turn",
+   "session_id": "82ff2760-b96f-4e82-8eed-a18ac10dde0b",
+   "total_cost_usd": 0.2473684,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 842,
+    "cache_read_input_tokens": 8320,
+    "output_tokens": 592,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 842,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 592,
+      "cache_read_input_tokens": 8320,
+      "cache_creation_input_tokens": 842,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 842
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 8610,
+     "thinkingTokens": 4847,
+     "cacheReadInputTokens": 9162,
+     "cacheCreationInputTokens": 9162,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 9162,
+     "webSearchRequests": 0,
+     "costUSD": 0.2473684,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I assumed the separate machine you described, with its **NVIDIA GeForce RTX 5090**, not the computer this session is running on.\n\n**What I took from you:** the GPU model, and that the render can run overnight.\n\n**What I know about the card:** it's a top-end consumer GPU with 32 GB of memory and hardware ray tracing. I treated it as strong enough to path-trace a 1.5-million-triangle scene at 1080p with about 1024 samples per pixel. Two limits apply:\n- **The ray-tracing cores go unused.** `three-gpu-pathtracer` runs through WebGL, which can't reach them, so it traces rays in ordinary shader code. The card will be much slower here than in a renderer like Blender Cycles with OptiX.\n- **Memory shouldn't be the constraint.** This scene and its 2048² textures should fit comfortably in 32 GB.\n\n**What I assumed without being told:**\n- \"Overnight\" means about 8 hours, which gives the 60 seconds per frame average.\n- The machine runs Windows, hence the tiled rendering to avoid driver timeouts. It would also work on Linux with different Chrome launch settings.\n- It has a reasonably modern CPU, enough RAM and a fast SSD. The CPU matters because it rebuilds the ray-tracing data for moving objects, and that could be the bottleneck in busy shots.\n- Chrome, Node and FFmpeg can be installed, and nothing else is using the GPU overnight.\n\nI haven't tested any of this on that machine, so 1024 samples within the 60-second budget is a target. The calibration step times one demanding frame per shot before the full render. If the machine is slower than expected, the sample count drops and the denoiser does more of the work, while the shots, resolution and length stay the same.",
+   "ttft_ms": 6849,
+   "type": "result",
+   "duration_ms": 6864,
+   "uuid": "9ec2d399-7e4c-47a9-af66-e4493ecd38b8",
+   "ttft_stream_ms": 1549,
+   "time_to_request_ms": 162,
+   "first_content_frame_ms": 1549,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:03.460Z"
+  }
+ ]
+}

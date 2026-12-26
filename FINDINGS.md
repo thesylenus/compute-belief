@@ -6,6 +6,7 @@ What this project has found so far, newest first. The [README](README.md) tells 
 
 | ID | Finding | Type | Suggested by | Date |
 |---|---|---|---|---|
+| [F006](experiments/002-same-night/RESULTS.md) | Given the same night, Intel UHD plans still had about seven times fewer samples per pixel than RTX 5090 plans, on 20 of 20 briefs. Half the RTX 5090 agents switched to path tracing. No Intel UHD agent did | Exploratory experiment, protocol published first | follow-up to F005 | 26 Dec 2026 |
 | [F005](experiments/001-time-budget/RESULTS.md) | "The final render can run overnight" made plans about as heavy as naming an RTX 5090. On Intel UHD it helped a lot, but the GPU name still mattered | Exploratory experiment | alex_creatorriver, [Reddit](https://www.reddit.com/r/ClaudeAI/s/3MtgYV7KBv) | 26 Dec 2026 |
 | [F004](#f004) | Most Intel UHD agents noted that the render didn't need to run in real time. They still planned lighter | Exploratory | | 26 Dec 2026 |
 | [F003](docs/FOLLOWUP_RESULTS.md) | Asking for ambition helped, but didn't cancel the effect of naming Intel UHD | Exploratory follow-up | | 24 Dec 2026 |

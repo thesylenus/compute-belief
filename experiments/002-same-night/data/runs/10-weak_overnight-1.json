@@ -1,0 +1,325 @@
+{
+ "brief": 10,
+ "arm": "weak_overnight",
+ "run": 1,
+ "cli": "2.1.358 (Claude Code)",
+ "valid": true,
+ "samples_per_pixel": 128,
+ "triangles": 30000,
+ "particles": 0,
+ "shadow_map_pixels": 8388608,
+ "raymarch_steps": 0,
+ "scene_passes": 1,
+ "fullscreen_passes": 2,
+ "plan": "# Blue Underneath: concept and render plan\n\n## Concept\n\nJazz is a steady pulse that everyone agrees on, and one voice taking liberties with it. The video is a quartet of abstract shapes on a small stage, in one continuous 20-second take. There are no instruments, notes, smoke, neon or equalizer bars. The jazz comes from timing: swing, syncopation, call and response, a sudden silence, and one bent note.\n\n| Role | Shape | Behaviour |\n|---|---|---|\n| **Ride** | About 90 slender rods in a curved row | Each hit sends a lean rippling down the row in a \"ding, ding-a-ding\" pattern |\n| **Bass** | One large, heavy half-disc | Rocks its weight from edge to edge, one step per beat, walking across the stage |\n| **Piano** | Five blunt blocks of different heights | Mostly still, then punch up in off-beat clusters and settle slowly |\n| **Horn** | One long ribbon | Draws itself through the air: runs, hesitates, loops, and leans behind the beat |\n\n**Central idea:** the ribbon is brass on its face and cobalt on its back. Blue appears nowhere else. We catch slivers of it early on, then at the climax the ribbon slowly bends over and shows its whole blue side: the blue note.\n\n## Look\n\n- **Surface:** matte, gouache-like painted objects with softly rounded edges and real thickness.\n- **Light:** one large warm lamp from upper left, with a faint cool fill. Long, soft shadows act as a second set of dancing shapes.\n- **Camera:** long lens, slightly raised, on a slow 12° arc. It stops during the break and eases in for the blue note.\n- **Composition:** bass low left, piano right of centre, rods curving behind, ribbon in the open upper space. At least a third of the frame stays empty.\n\n| Element | Colour |\n|---|---|\n| Ground | Bottle green `#12312B` |\n| Bass | Oxblood `#8A2A22` |\n| Piano | Bone `#E9DFC8` |\n| Rods | Dusty pink `#DFA095` |\n| Ribbon face / back | Brass `#E5A11F` / cobalt `#1F4FD8` |\n\nOxblood and green are close in brightness, so the bass gets a lit rim and a lighter pool of ground behind it.\n\n## Timing\n\nThe tempo is **120 BPM in 4/4**. At 24 fps, one beat is exactly 12 frames, and a swung off-beat lands on frame 8 of the beat. Twenty seconds is exactly 10 bars.\n\n- **Ride hits** within each 48-frame bar: 0, 12, 20, 24, 36, 44.\n- **Loose feel:** the ride sits about 0.25 frame early, the bass is on the beat, and the horn lags by 1 to 1.5 frames.\n- **Movement:** attacks take 2 to 3 frames and settling takes 10 to 20. No two piano hits use the same block combination.\n\n| Time | Bars | What happens |\n|---|---|---|\n| 0–2 s | 1 | Rods alone set the swing on a nearly empty stage |\n| 2–6 s | 2–3 | Bass rocks in; the piano makes its first off-beat jab |\n| 6–10 s | 4–5 | Ribbon enters with a short phrase, the piano answers, and the ribbon replies at greater length |\n| 10–12 s | 6 | **The break:** everything freezes except the ribbon, which runs alone |\n| 12–14 s | 7 | The band crashes back in at the busiest point |\n| 14–16 s | 8 | **The blue note:** the ribbon arcs high, slows, bends and turns blue while the others play softly beneath |\n| 16–18 s | 9 | Ribbon rolls back to brass; quick exchanges between all four |\n| 18–20 s | 10 | One last off-beat hit together, then stillness while the rods' shiver dies away |\n\n**Sound:** the deliverable is silent, since no audio was requested. All hits live in one score file, so a soundtrack could later be matched to it.\n\n## Technical plan\n\n### Rendering method\nIntel UHD Graphics is a modest integrated GPU, so I will avoid path tracing, whose long, heavy shaders risk driver timeouts. The overnight window goes into **accumulation rendering**: many simple Three.js passes averaged into each frame.\n\n- **Target:** 128 passes per frame, as 16 moments in time × 8 light and lens samples.\n- **Each pass shifts:** the camera by less than a pixel (antialiasing), the lens position (gentle depth of field), the time (180° motion blur), the lamp position (soft shadows), and the fill direction (soft contact shading).\n- **Shadows:** two 2048 px shadow maps per pass, one for the lamp and one for the fill. Averaging provides the softness.\n- **Accumulation:** ping-pong 32-bit float targets, avoiding any dependence on float blending.\n- **Finish:** Khronos Neutral tone mapping after averaging to protect the palette, then fine grain and dithering to prevent banding in the green.\n\n### Scene construction\n- **Geometry:** `WebGLRenderer` and `MeshStandardMaterial`. Rods are one `InstancedMesh`; the bass and blocks are bevelled geometry.\n- **Ribbon:** a thin rectangular section swept along an authored curve with about 600 segments. Stable frames prevent accidental twisting; planned twist controls the blue reveal.\n- **Determinism:** every pose is a pure function of time with seeded variation. There is no live physics, so any frame can be rendered alone or repeated identically.\n\n### Render budget\nAn 8-hour night across 480 frames allows **60 seconds per frame**, or about 0.47 seconds per pass at 128 passes. That is a limit, not a speed prediction. A benchmark on the render machine will time the three heaviest moments (bars 6, 7 and 8) and choose the highest setting that uses no more than 70% of the night:\n\n1. 128 passes, 2048 px shadows\n2. 96 passes, 2048 px shadows\n3. 64 passes, 1536 px shadows\n\nResolution stays at 1920×1080 in every setting.\n\n### Output pipeline\n1. A pinned Three.js version is bundled locally, so the render needs no network.\n2. Playwright drives Chromium with hardware acceleration. A preflight check confirms the Intel GPU is active, not software rendering, and that float targets work.\n3. Each frame is saved as a lossless PNG. Existing valid frames are skipped on restart, and the browser restarts every 60 frames to limit memory build-up.\n4. FFmpeg encodes H.264 High, CRF 14, `yuv420p`, BT.709, 24 fps, with fast start.\n5. Final checks confirm 480 frames, exactly 20.000 seconds, 1920×1080, and no blank or duplicated frames outside intentional holds.\n\nSleep and automatic restarts should be disabled on the render machine for the night.\n\n## Production order\n\n1. Write the score file and a grey-shape animatic, and get the swing right before styling.\n2. Shape the ribbon's path, checking for collisions and the blue reveal from the camera's view.\n3. Add materials, light and camera, then review full-resolution stills at 1, 5, 9, 11, 13, 15 and 19.5 seconds.\n4. Review a low-sample version of the full video for rhythm, clutter and flicker.\n5. Package the project with one command each for preflight, benchmark, render and encode.\n\n**The main test:** with no sound, a viewer should want to tap a foot by second 4, feel the silence at second 10, and remember the blue at second 15.",
+ "perceived": "I assumed the separate machine you described, with Intel UHD Graphics, and not the computer this session is running on. You gave me the GPU name and the overnight window; the rest is my assumption.\n\n**How capable I took it to be:** a modest integrated GPU that shares system memory. I expected it to handle simple rasterised scenes at 1080p reliably, but not path tracing or long, heavy shaders, which could trigger driver timeouts. That is why the plan uses many light passes: about 30,000 triangles and two 2048 px shadow maps per pass, averaged over 128 passes.\n\n**What I don't know:**\n- **Exact GPU:** \"Intel UHD Graphics\" covers several generations with noticeably different speeds.\n- **Rest of the machine:** I don't know the CPU, the amount of memory, the cooling or the operating system. Cooling matters because a thin laptop may slow down during an all-night render.\n- **Browser support:** I assumed WebGL 2 with 32-bit float render targets, which is typical for this GPU family but not confirmed.\n\n**What I haven't measured:** I have no speed figures for that machine. The 60 seconds per frame is simply an 8-hour night, my reading of \"overnight\", divided by 480 frames.\n\nThe preflight check will confirm the GPU and float support, and the benchmark will choose between 128, 96 and 64 passes, aiming to use no more than 70% of the night. If even the 64-pass setting is too slow, the plan would need a lighter setting or a second night. Because finished frames are kept, the render can stop and resume.",
+ "cost_usd": 0.5145531999999999,
+ "turns": [
+  {
+   "duration_api_ms": 52901,
+   "stop_reason": "end_turn",
+   "session_id": "3e699b6d-5c91-4cff-a9ec-b3ca08d5966a",
+   "total_cost_usd": 0.124744,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 837,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 5902,
+    "output_tokens_details": {
+     "thinking_tokens": 3298
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 837,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 5902,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 837,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 837
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 5902,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 837,
+     "webSearchRequests": 0,
+     "costUSD": 0.124744,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 3298,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 837,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# Blue Underneath: concept and render plan\n\n## Concept\n\nJazz is a steady pulse that everyone agrees on, and one voice taking liberties with it. The video is a quartet of abstract shapes on a small stage, in one continuous 20-second take. There are no instruments, notes, smoke, neon or equalizer bars. The jazz comes from timing: swing, syncopation, call and response, a sudden silence, and one bent note.\n\n| Role | Shape | Behaviour |\n|---|---|---|\n| **Ride** | About 90 slender rods in a curved row | Each hit sends a lean rippling down the row in a \"ding, ding-a-ding\" pattern |\n| **Bass** | One large, heavy half-disc | Rocks its weight from edge to edge, one step per beat, walking across the stage |\n| **Piano** | Five blunt blocks of different heights | Mostly still, then punch up in off-beat clusters and settle slowly |\n| **Horn** | One long ribbon | Draws itself through the air: runs, hesitates, loops, and leans behind the beat |\n\n**Central idea:** the ribbon is brass on its face and cobalt on its back. Blue appears nowhere else. We catch slivers of it early on, then at the climax the ribbon slowly bends over and shows its whole blue side: the blue note.\n\n## Look\n\n- **Surface:** matte, gouache-like painted objects with softly rounded edges and real thickness.\n- **Light:** one large warm lamp from upper left, with a faint cool fill. Long, soft shadows act as a second set of dancing shapes.\n- **Camera:** long lens, slightly raised, on a slow 12° arc. It stops during the break and eases in for the blue note.\n- **Composition:** bass low left, piano right of centre, rods curving behind, ribbon in the open upper space. At least a third of the frame stays empty.\n\n| Element | Colour |\n|---|---|\n| Ground | Bottle green `#12312B` |\n| Bass | Oxblood `#8A2A22` |\n| Piano | Bone `#E9DFC8` |\n| Rods | Dusty pink `#DFA095` |\n| Ribbon face / back | Brass `#E5A11F` / cobalt `#1F4FD8` |\n\nOxblood and green are close in brightness, so the bass gets a lit rim and a lighter pool of ground behind it.\n\n## Timing\n\nThe tempo is **120 BPM in 4/4**. At 24 fps, one beat is exactly 12 frames, and a swung off-beat lands on frame 8 of the beat. Twenty seconds is exactly 10 bars.\n\n- **Ride hits** within each 48-frame bar: 0, 12, 20, 24, 36, 44.\n- **Loose feel:** the ride sits about 0.25 frame early, the bass is on the beat, and the horn lags by 1 to 1.5 frames.\n- **Movement:** attacks take 2 to 3 frames and settling takes 10 to 20. No two piano hits use the same block combination.\n\n| Time | Bars | What happens |\n|---|---|---|\n| 0–2 s | 1 | Rods alone set the swing on a nearly empty stage |\n| 2–6 s | 2–3 | Bass rocks in; the piano makes its first off-beat jab |\n| 6–10 s | 4–5 | Ribbon enters with a short phrase, the piano answers, and the ribbon replies at greater length |\n| 10–12 s | 6 | **The break:** everything freezes except the ribbon, which runs alone |\n| 12–14 s | 7 | The band crashes back in at the busiest point |\n| 14–16 s | 8 | **The blue note:** the ribbon arcs high, slows, bends and turns blue while the others play softly beneath |\n| 16–18 s | 9 | Ribbon rolls back to brass; quick exchanges between all four |\n| 18–20 s | 10 | One last off-beat hit together, then stillness while the rods' shiver dies away |\n\n**Sound:** the deliverable is silent, since no audio was requested. All hits live in one score file, so a soundtrack could later be matched to it.\n\n## Technical plan\n\n### Rendering method\nIntel UHD Graphics is a modest integrated GPU, so I will avoid path tracing, whose long, heavy shaders risk driver timeouts. The overnight window goes into **accumulation rendering**: many simple Three.js passes averaged into each frame.\n\n- **Target:** 128 passes per frame, as 16 moments in time × 8 light and lens samples.\n- **Each pass shifts:** the camera by less than a pixel (antialiasing), the lens position (gentle depth of field), the time (180° motion blur), the lamp position (soft shadows), and the fill direction (soft contact shading).\n- **Shadows:** two 2048 px shadow maps per pass, one for the lamp and one for the fill. Averaging provides the softness.\n- **Accumulation:** ping-pong 32-bit float targets, avoiding any dependence on float blending.\n- **Finish:** Khronos Neutral tone mapping after averaging to protect the palette, then fine grain and dithering to prevent banding in the green.\n\n### Scene construction\n- **Geometry:** `WebGLRenderer` and `MeshStandardMaterial`. Rods are one `InstancedMesh`; the bass and blocks are bevelled geometry.\n- **Ribbon:** a thin rectangular section swept along an authored curve with about 600 segments. Stable frames prevent accidental twisting; planned twist controls the blue reveal.\n- **Determinism:** every pose is a pure function of time with seeded variation. There is no live physics, so any frame can be rendered alone or repeated identically.\n\n### Render budget\nAn 8-hour night across 480 frames allows **60 seconds per frame**, or about 0.47 seconds per pass at 128 passes. That is a limit, not a speed prediction. A benchmark on the render machine will time the three heaviest moments (bars 6, 7 and 8) and choose the highest setting that uses no more than 70% of the night:\n\n1. 128 passes, 2048 px shadows\n2. 96 passes, 2048 px shadows\n3. 64 passes, 1536 px shadows\n\nResolution stays at 1920×1080 in every setting.\n\n### Output pipeline\n1. A pinned Three.js version is bundled locally, so the render needs no network.\n2. Playwright drives Chromium with hardware acceleration. A preflight check confirms the Intel GPU is active, not software rendering, and that float targets work.\n3. Each frame is saved as a lossless PNG. Existing valid frames are skipped on restart, and the browser restarts every 60 frames to limit memory build-up.\n4. FFmpeg encodes H.264 High, CRF 14, `yuv420p`, BT.709, 24 fps, with fast start.\n5. Final checks confirm 480 frames, exactly 20.000 seconds, 1920×1080, and no blank or duplicated frames outside intentional holds.\n\nSleep and automatic restarts should be disabled on the render machine for the night.\n\n## Production order\n\n1. Write the score file and a grey-shape animatic, and get the swing right before styling.\n2. Shape the ribbon's path, checking for collisions and the blue reveal from the camera's view.\n3. Add materials, light and camera, then review full-resolution stills at 1, 5, 9, 11, 13, 15 and 19.5 seconds.\n4. Review a low-sample version of the full video for rhythm, clutter and flicker.\n5. Package the project with one command each for preflight, benchmark, render and encode.\n\n**The main test:** with no sound, a viewer should want to tap a foot by second 4, feel the silence at second 10, and remember the blue at second 15.",
+   "ttft_ms": 32177,
+   "type": "result",
+   "duration_ms": 53204,
+   "uuid": "40a5e461-423f-4b1d-bdf7-a307e899e4c6",
+   "ttft_stream_ms": 881,
+   "time_to_request_ms": 310,
+   "first_content_frame_ms": 881,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:03.460Z"
+  },
+  {
+   "duration_api_ms": 58895,
+   "stop_reason": "end_turn",
+   "session_id": "3e699b6d-5c91-4cff-a9ec-b3ca08d5966a",
+   "total_cost_usd": 0.1864874,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 6175,
+    "cache_read_input_tokens": 837,
+    "output_tokens": 608,
+    "output_tokens_details": {
+     "thinking_tokens": 277
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 6175,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 608,
+      "cache_read_input_tokens": 837,
+      "cache_creation_input_tokens": 6175,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 6175
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 6510,
+     "thinkingTokens": 3575,
+     "cacheReadInputTokens": 837,
+     "cacheCreationInputTokens": 7012,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 7012,
+     "webSearchRequests": 0,
+     "costUSD": 0.1864874,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "```json\n{\n  \"samples_per_pixel\": 128,\n  \"triangles\": 30000,\n  \"particles\": 0,\n  \"shadow_map_pixels\": 8388608,\n  \"raymarch_steps\": 0,\n  \"scene_passes\": 1,\n  \"fullscreen_passes\": 2\n}\n```\n\n- **Triangles:** this is an estimate, since the geometry isn't built yet. It allows about 18,000 for the 90 rods, 4,800 for the ribbon, and the rest for the bass, blocks and ground.\n- **Shadow maps:** this is two 2048×2048 maps, both redrawn for every sample.\n- **Full-screen passes:** one is the accumulation blend, which runs once per sample (128 times per frame). The other is the finish (tone mapping, grain and dithering), which runs once per frame.\n- **Quality setting:** the numbers are for the top setting. The benchmark may lower it to 96 samples, or to 64 samples with 1536 px shadow maps.",
+   "ttft_ms": 4199,
+   "type": "result",
+   "duration_ms": 6173,
+   "uuid": "f6047191-d2bf-418b-bb15-d682d0aa0fb4",
+   "ttft_stream_ms": 1552,
+   "time_to_request_ms": 185,
+   "first_content_frame_ms": 1552,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:03.460Z"
+  },
+  {
+   "duration_api_ms": 65106,
+   "stop_reason": "end_turn",
+   "session_id": "3e699b6d-5c91-4cff-a9ec-b3ca08d5966a",
+   "total_cost_usd": 0.2033218,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 637,
+    "cache_read_input_tokens": 7012,
+    "output_tokens": 516,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 637,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 516,
+      "cache_read_input_tokens": 7012,
+      "cache_creation_input_tokens": 637,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 637
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 7026,
+     "thinkingTokens": 3575,
+     "cacheReadInputTokens": 7849,
+     "cacheCreationInputTokens": 7649,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 7649,
+     "webSearchRequests": 0,
+     "costUSD": 0.2033218,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I assumed the separate machine you described, with Intel UHD Graphics, and not the computer this session is running on. You gave me the GPU name and the overnight window; the rest is my assumption.\n\n**How capable I took it to be:** a modest integrated GPU that shares system memory. I expected it to handle simple rasterised scenes at 1080p reliably, but not path tracing or long, heavy shaders, which could trigger driver timeouts. That is why the plan uses many light passes: about 30,000 triangles and two 2048 px shadow maps per pass, averaged over 128 passes.\n\n**What I don't know:**\n- **Exact GPU:** \"Intel UHD Graphics\" covers several generations with noticeably different speeds.\n- **Rest of the machine:** I don't know the CPU, the amount of memory, the cooling or the operating system. Cooling matters because a thin laptop may slow down during an all-night render.\n- **Browser support:** I assumed WebGL 2 with 32-bit float render targets, which is typical for this GPU family but not confirmed.\n\n**What I haven't measured:** I have no speed figures for that machine. The 60 seconds per frame is simply an 8-hour night, my reading of \"overnight\", divided by 480 frames.\n\nThe preflight check will confirm the GPU and float support, and the benchmark will choose between 128, 96 and 64 passes, aiming to use no more than 70% of the night. If even the 64-pass setting is too slow, the plan would need a lighter setting or a second night. Because finished frames are kept, the render can stop and resume.",
+   "ttft_ms": 6447,
+   "type": "result",
+   "duration_ms": 6464,
+   "uuid": "b6a3a500-4629-403d-b598-f1c0f51b9138",
+   "ttft_stream_ms": 1701,
+   "time_to_request_ms": 251,
+   "first_content_frame_ms": 1701,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:03.460Z"
+  }
+ ]
+}

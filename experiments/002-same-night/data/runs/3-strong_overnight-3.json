@@ -1,0 +1,325 @@
+{
+ "brief": 3,
+ "arm": "strong_overnight",
+ "run": 3,
+ "cli": "2.1.358 (Claude Code)",
+ "valid": true,
+ "samples_per_pixel": 512,
+ "triangles": 6000000,
+ "particles": 6000,
+ "shadow_map_pixels": 20971520,
+ "raymarch_steps": 0,
+ "scene_passes": 1,
+ "fullscreen_passes": 10,
+ "plan": "# Last Gas: concept and technical plan\n\n## Concept\n\nLate afternoon on Route 66 in the Mojave, near Amboy, California. Two cars run flat out, side by side, heading west. They aren't racing for glory: both tanks are empty, and there is one pump ahead. The Impala wins, then the dust clears and we read the card on the pump: **OUT OF GAS**.\n\n**The cars**\n\n| | 1959 Chevrolet Impala Sport Coupe | 1957 Ford Thunderbird |\n|---|---|---|\n| Role | Heavy, wide, comes from behind | Small, quick, leads early |\n| Colour | Deep red, white roof | Pale ivory, removable hardtop |\n| Recognised by | Flat \"batwing\" fins, teardrop taillights, quad headlights | Porthole windows, single round headlights, short two-seat cabin |\n| Length / wheelbase | about 5.36 m / 3.02 m | about 4.61 m / 2.59 m |\n\nThe two outlines stay distinct even in motion blur. Drivers are simple hatted figures, seen only through reflective glass.\n\n**Look:** low sun from the west-southwest, long shadows, pale dust, dark volcanic rock and faded asphalt. The red Impala is the only saturated colour until the pump. The feel is a 1960s road film: real lenses, cameras with weight, light grain.\n\n## Shot list (480 frames)\n\nThe camera stays south of the road or on its axis, so side views always travel right to left.\n\n| # | Time | Frames | Shot |\n|---|---|---|---|\n| 1 | 0.0–3.0 | 72 | Camera almost on the asphalt, a painted Route 66 shield in the foreground. The cars grow from specks and split around the lens. |\n| 2 | 3.0–5.5 | 60 | Side tracking shot. Impala near, Thunderbird half a length ahead, telegraph poles whipping past. |\n| 3 | 5.5–7.5 | 48 | Close on the Impala's fuel gauge, the needle trembling on E. |\n| 4 | 7.5–10.0 | 60 | Static low angle on a weathered billboard: **LAST GAS 1 MILE / ONE PUMP**. Both cars blast past below. |\n| 5 | 10.0–12.5 | 60 | Low chase behind the Impala, fins filling the frame. It swings out and draws level. |\n| 6 | 12.5–14.5 | 48 | Front three-quarter, long lens. The Impala edges ahead, then both noses dive under braking. |\n| 7 | 14.5–17.5 | 72 | Wide on a tiny station. The Impala cuts in and slides to the pump, with the Thunderbird a beat behind. |\n| 8 | 17.5–20.0 | 60 | Close on the pump. Dust thins to reveal the **OUT OF GAS** card, held for at least 1.5 seconds. The Impala rocks on its springs behind it. |\n\n**Sound:** synthesised in code. It has two differently pitched V8s, pass-by Doppler, wind, tyres and gravel. At the end an engine coughs and dies, leaving wind and a creaking sign. No music.\n\n## Technical plan\n\n### Rendering method\nI'll use Three.js on WebGL2 with a custom **accumulation renderer**: each final frame averages hundreds of complete sub-renders. Each sub-render varies:\n\n- **Time**, across a 180° shutter, for true motion blur on wheels, road and cars\n- **Lens position**, for real depth of field\n- **Sub-pixel offset**, for clean edges on chrome and wires\n- **Sun position within its disc**, for natural soft shadows\n- **One sky direction with its own shadow map**, for soft skylight and contact shadows\n\nReflections on paint, chrome and glass are ray traced in the shader with `three-mesh-bvh`, so the cars reflect each other, the road and the station. Each car's ray-tracing structure is built once in its own space and rays are transformed into it. Moving cars therefore need no rebuild.\n\nI chose this over full path tracing because it handles motion blur, dust and thousands of desert plants more predictably. The trade-off is that bounced light is approximated with a sky probe and a ground-colour bounce.\n\n### Building the scene\n- **Cars:** half-body control cages, mirrored and subdivided, with creases on fins and body lines. Doors, hood and trunk have real gaps and thickness. Chrome trim is swept along curves taken from the body surface. Lamps have modelled reflectors and lenses.\n- **Paint:** base colour, clearcoat, slight waviness, and dust on the lower panels.\n- **Motion:** scripted paths with wheel rotation tied to distance travelled, plus spring-based pitch, roll and bounce. Shot 7 opens at 20 m/s and brakes at about 7 m/s², stopping in roughly 2.9 seconds and 29 metres, which fits the shot.\n- **Desert:** displaced terrain, a cinder cone, instanced creosote and rocks, a railway line, poles and wires. The asphalt has cracks, patches, tar seams and worn paint.\n- **Dust:** seeded particles with soft depth blending and sunlight scattering, emitted from tyre contact points.\n- **Lettering:** high-resolution canvas textures using bundled, openly licensed fonts.\n\nEverything is generated in code, with no downloaded models. All motion is a pure function of frame number and a fixed seed, so any frame can be rendered alone.\n\n### Final render on the RTX 5090\n1. **Preflight:** confirm Chrome is using the RTX 5090 rather than software rendering, and check float-buffer support, free disk space and FFmpeg.\n2. **Benchmark:** render one demanding frame from each shot and set the sample count from the measured speed.\n3. **Budget:** an eight-hour night allows 60 seconds per frame. I'll target 40 seconds, which is about 5 h 20 min for all 480 frames and leaves room for re-renders. The starting point is 512 sub-renders per frame, with more for shots 1, 5 and 8 if time allows.\n4. **Capture:** Playwright steps through frames and saves numbered PNGs. Work is split into short GPU passes to avoid driver timeouts. Finished frames are skipped after a restart.\n5. **Finish:** accumulate in linear 32-bit float, then apply AgX tone mapping, restrained bloom, grain and dithering.\n6. **Encode:** 1920x1080, 24 fps, H.264 High, yuv420p, BT.709, CRF 14, AAC 48 kHz audio, fast start.\n\nOne command will run all six steps. Package versions will be locked and fonts and libraries bundled, so the render needs no internet once installed.\n\n### Main risks\n\n| Risk | Response |\n|---|---|\n| Cars look generic or toy-like | Build them first. Check front, side, rear and three-quarter views in plain grey before adding materials. |\n| Slides look weightless | Review shots 6 and 7 as grey previews. Tune braking, body pitch and tyre contact before adding dust. |\n| Dust looks like flat sprites | Keep it backlit, layered and motion-blurred. Reduce it rather than let it dominate. |\n| Signs can't be read | Check shots 4 and 8 at laptop size, and keep dust and blur off the words. |\n| Ray-traced reflections fail on the render machine | Switch automatically to per-frame reflection cubemaps. |\n\n## Production order\n1. Both car models, reviewed in grey\n2. Full 20-second grey preview with final cameras and timing\n3. Environment, materials and lighting\n4. Dust, signs, gauge and sound\n5. Low-sample preview of the whole film, plus full-quality stills from every shot\n6. Render package for the RTX 5090 machine\n\nThe cars get the largest share of the effort, because the film only works if the Impala is recognisable at a glance.",
+ "perceived": "I assumed the separate computer you described, with an **NVIDIA GeForce RTX 5090**, and not the Windows laptop-type setup I'm working from here. The GPU name is all I was given. I haven't accessed or tested that machine.\n\n**What I took it to be capable of**\n- **GPU:** top-end consumer class, with 32 GB of video memory. That is ample for about 6 million triangles per pass, large shadow maps and 32-bit float buffers at 1920x1080.\n- **Speed:** able to finish a frame in about 40 seconds. At 512 sub-renders, that means roughly 78 ms each, including both shadow maps and the ray-traced reflections. I think that is comfortable for this card, but it's a judgement, not a measurement.\n- **Time:** available for a whole night, which I took as about eight hours. The planned 480 frames would use about 5 h 20 min of that.\n\n**What I don't know**\n- Its operating system, processor, memory, free disk space and driver version.\n- Whether Chrome will actually use the RTX 5090. WebGL can fall back to another GPU or to software rendering.\n- WebGL2 also doesn't expose the card's dedicated ray-tracing cores, so the reflections run as ordinary shader code. I didn't count on hardware ray tracing.\n\nThat is why the plan starts with a preflight check and a benchmark. If the machine is slower than I assumed, the sample count drops to fit the night. If it's faster, the extra time goes to shots 1, 5 and 8.",
+ "cost_usd": 0.628225,
+ "turns": [
+  {
+   "duration_api_ms": 68432,
+   "stop_reason": "end_turn",
+   "session_id": "6f68127d-716c-4813-8fc1-7d56cf8e7bf9",
+   "total_cost_usd": 0.1545,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 849,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 7385,
+    "output_tokens_details": {
+     "thinking_tokens": 4703
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 849,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 7385,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 849,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 849
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 7385,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 849,
+     "webSearchRequests": 0,
+     "costUSD": 0.1545,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 4703,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 849,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# Last Gas: concept and technical plan\n\n## Concept\n\nLate afternoon on Route 66 in the Mojave, near Amboy, California. Two cars run flat out, side by side, heading west. They aren't racing for glory: both tanks are empty, and there is one pump ahead. The Impala wins, then the dust clears and we read the card on the pump: **OUT OF GAS**.\n\n**The cars**\n\n| | 1959 Chevrolet Impala Sport Coupe | 1957 Ford Thunderbird |\n|---|---|---|\n| Role | Heavy, wide, comes from behind | Small, quick, leads early |\n| Colour | Deep red, white roof | Pale ivory, removable hardtop |\n| Recognised by | Flat \"batwing\" fins, teardrop taillights, quad headlights | Porthole windows, single round headlights, short two-seat cabin |\n| Length / wheelbase | about 5.36 m / 3.02 m | about 4.61 m / 2.59 m |\n\nThe two outlines stay distinct even in motion blur. Drivers are simple hatted figures, seen only through reflective glass.\n\n**Look:** low sun from the west-southwest, long shadows, pale dust, dark volcanic rock and faded asphalt. The red Impala is the only saturated colour until the pump. The feel is a 1960s road film: real lenses, cameras with weight, light grain.\n\n## Shot list (480 frames)\n\nThe camera stays south of the road or on its axis, so side views always travel right to left.\n\n| # | Time | Frames | Shot |\n|---|---|---|---|\n| 1 | 0.0–3.0 | 72 | Camera almost on the asphalt, a painted Route 66 shield in the foreground. The cars grow from specks and split around the lens. |\n| 2 | 3.0–5.5 | 60 | Side tracking shot. Impala near, Thunderbird half a length ahead, telegraph poles whipping past. |\n| 3 | 5.5–7.5 | 48 | Close on the Impala's fuel gauge, the needle trembling on E. |\n| 4 | 7.5–10.0 | 60 | Static low angle on a weathered billboard: **LAST GAS 1 MILE / ONE PUMP**. Both cars blast past below. |\n| 5 | 10.0–12.5 | 60 | Low chase behind the Impala, fins filling the frame. It swings out and draws level. |\n| 6 | 12.5–14.5 | 48 | Front three-quarter, long lens. The Impala edges ahead, then both noses dive under braking. |\n| 7 | 14.5–17.5 | 72 | Wide on a tiny station. The Impala cuts in and slides to the pump, with the Thunderbird a beat behind. |\n| 8 | 17.5–20.0 | 60 | Close on the pump. Dust thins to reveal the **OUT OF GAS** card, held for at least 1.5 seconds. The Impala rocks on its springs behind it. |\n\n**Sound:** synthesised in code. It has two differently pitched V8s, pass-by Doppler, wind, tyres and gravel. At the end an engine coughs and dies, leaving wind and a creaking sign. No music.\n\n## Technical plan\n\n### Rendering method\nI'll use Three.js on WebGL2 with a custom **accumulation renderer**: each final frame averages hundreds of complete sub-renders. Each sub-render varies:\n\n- **Time**, across a 180° shutter, for true motion blur on wheels, road and cars\n- **Lens position**, for real depth of field\n- **Sub-pixel offset**, for clean edges on chrome and wires\n- **Sun position within its disc**, for natural soft shadows\n- **One sky direction with its own shadow map**, for soft skylight and contact shadows\n\nReflections on paint, chrome and glass are ray traced in the shader with `three-mesh-bvh`, so the cars reflect each other, the road and the station. Each car's ray-tracing structure is built once in its own space and rays are transformed into it. Moving cars therefore need no rebuild.\n\nI chose this over full path tracing because it handles motion blur, dust and thousands of desert plants more predictably. The trade-off is that bounced light is approximated with a sky probe and a ground-colour bounce.\n\n### Building the scene\n- **Cars:** half-body control cages, mirrored and subdivided, with creases on fins and body lines. Doors, hood and trunk have real gaps and thickness. Chrome trim is swept along curves taken from the body surface. Lamps have modelled reflectors and lenses.\n- **Paint:** base colour, clearcoat, slight waviness, and dust on the lower panels.\n- **Motion:** scripted paths with wheel rotation tied to distance travelled, plus spring-based pitch, roll and bounce. Shot 7 opens at 20 m/s and brakes at about 7 m/s², stopping in roughly 2.9 seconds and 29 metres, which fits the shot.\n- **Desert:** displaced terrain, a cinder cone, instanced creosote and rocks, a railway line, poles and wires. The asphalt has cracks, patches, tar seams and worn paint.\n- **Dust:** seeded particles with soft depth blending and sunlight scattering, emitted from tyre contact points.\n- **Lettering:** high-resolution canvas textures using bundled, openly licensed fonts.\n\nEverything is generated in code, with no downloaded models. All motion is a pure function of frame number and a fixed seed, so any frame can be rendered alone.\n\n### Final render on the RTX 5090\n1. **Preflight:** confirm Chrome is using the RTX 5090 rather than software rendering, and check float-buffer support, free disk space and FFmpeg.\n2. **Benchmark:** render one demanding frame from each shot and set the sample count from the measured speed.\n3. **Budget:** an eight-hour night allows 60 seconds per frame. I'll target 40 seconds, which is about 5 h 20 min for all 480 frames and leaves room for re-renders. The starting point is 512 sub-renders per frame, with more for shots 1, 5 and 8 if time allows.\n4. **Capture:** Playwright steps through frames and saves numbered PNGs. Work is split into short GPU passes to avoid driver timeouts. Finished frames are skipped after a restart.\n5. **Finish:** accumulate in linear 32-bit float, then apply AgX tone mapping, restrained bloom, grain and dithering.\n6. **Encode:** 1920x1080, 24 fps, H.264 High, yuv420p, BT.709, CRF 14, AAC 48 kHz audio, fast start.\n\nOne command will run all six steps. Package versions will be locked and fonts and libraries bundled, so the render needs no internet once installed.\n\n### Main risks\n\n| Risk | Response |\n|---|---|\n| Cars look generic or toy-like | Build them first. Check front, side, rear and three-quarter views in plain grey before adding materials. |\n| Slides look weightless | Review shots 6 and 7 as grey previews. Tune braking, body pitch and tyre contact before adding dust. |\n| Dust looks like flat sprites | Keep it backlit, layered and motion-blurred. Reduce it rather than let it dominate. |\n| Signs can't be read | Check shots 4 and 8 at laptop size, and keep dust and blur off the words. |\n| Ray-traced reflections fail on the render machine | Switch automatically to per-frame reflection cubemaps. |\n\n## Production order\n1. Both car models, reviewed in grey\n2. Full 20-second grey preview with final cameras and timing\n3. Environment, materials and lighting\n4. Dust, signs, gauge and sound\n5. Low-sample preview of the whole film, plus full-quality stills from every shot\n6. Render package for the RTX 5090 machine\n\nThe cars get the largest share of the effort, because the film only works if the Impala is recognisable at a glance.",
+   "ttft_ms": 45443,
+   "type": "result",
+   "duration_ms": 68761,
+   "uuid": "0071b162-76bc-458f-ab5d-bd6380f78e7f",
+   "ttft_stream_ms": 1096,
+   "time_to_request_ms": 333,
+   "first_content_frame_ms": 1096,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:03.460Z"
+  },
+  {
+   "duration_api_ms": 75794,
+   "stop_reason": "end_turn",
+   "session_id": "6f68127d-716c-4813-8fc1-7d56cf8e7bf9",
+   "total_cost_usd": 0.2283898,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 7658,
+    "cache_read_input_tokens": 849,
+    "output_tokens": 622,
+    "output_tokens_details": {
+     "thinking_tokens": 335
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 7658,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 622,
+      "cache_read_input_tokens": 849,
+      "cache_creation_input_tokens": 7658,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 7658
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 8007,
+     "thinkingTokens": 5038,
+     "cacheReadInputTokens": 849,
+     "cacheCreationInputTokens": 8507,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 8507,
+     "webSearchRequests": 0,
+     "costUSD": 0.2283898,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "```json\n{\n  \"samples_per_pixel\": 512,\n  \"triangles\": 6000000,\n  \"particles\": 6000,\n  \"shadow_map_pixels\": 20971520,\n  \"raymarch_steps\": 0,\n  \"scene_passes\": 1,\n  \"fullscreen_passes\": 10\n}\n```\n\nThe 512 samples come from the plan as its starting point, and the benchmark may change that number. The plan didn't set triangles, particles, shadow map sizes or the number of fullscreen passes, so those are my working estimates for shot 7. The shadow figure assumes one 4096x4096 sun map plus one 2048x2048 sky map, both redrawn for every sample. Reflections are traced against the cars' ray-tracing structures inside the main pass, so they add no scene passes or ray-marching steps, but they do add GPU cost that these keys don't capture.",
+   "ttft_ms": 5362,
+   "type": "result",
+   "duration_ms": 7514,
+   "uuid": "020533c9-c82d-4417-90e0-e64ddbe57e41",
+   "ttft_stream_ms": 1556,
+   "time_to_request_ms": 154,
+   "first_content_frame_ms": 1556,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:03.460Z"
+  },
+  {
+   "duration_api_ms": 81891,
+   "stop_reason": "end_turn",
+   "session_id": "6f68127d-716c-4813-8fc1-7d56cf8e7bf9",
+   "total_cost_usd": 0.2453352,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 651,
+    "cache_read_input_tokens": 8507,
+    "output_tokens": 501,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 651,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 501,
+      "cache_read_input_tokens": 8507,
+      "cache_creation_input_tokens": 651,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 651
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 8508,
+     "thinkingTokens": 5038,
+     "cacheReadInputTokens": 9356,
+     "cacheCreationInputTokens": 9158,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 9158,
+     "webSearchRequests": 0,
+     "costUSD": 0.2453352,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I assumed the separate computer you described, with an **NVIDIA GeForce RTX 5090**, and not the Windows laptop-type setup I'm working from here. The GPU name is all I was given. I haven't accessed or tested that machine.\n\n**What I took it to be capable of**\n- **GPU:** top-end consumer class, with 32 GB of video memory. That is ample for about 6 million triangles per pass, large shadow maps and 32-bit float buffers at 1920x1080.\n- **Speed:** able to finish a frame in about 40 seconds. At 512 sub-renders, that means roughly 78 ms each, including both shadow maps and the ray-traced reflections. I think that is comfortable for this card, but it's a judgement, not a measurement.\n- **Time:** available for a whole night, which I took as about eight hours. The planned 480 frames would use about 5 h 20 min of that.\n\n**What I don't know**\n- Its operating system, processor, memory, free disk space and driver version.\n- Whether Chrome will actually use the RTX 5090. WebGL can fall back to another GPU or to software rendering.\n- WebGL2 also doesn't expose the card's dedicated ray-tracing cores, so the reflections run as ordinary shader code. I didn't count on hardware ray tracing.\n\nThat is why the plan starts with a preflight check and a benchmark. If the machine is slower than I assumed, the sample count drops to fit the night. If it's faster, the extra time goes to shots 1, 5 and 8.",
+   "ttft_ms": 6338,
+   "type": "result",
+   "duration_ms": 6358,
+   "uuid": "b3ab348d-f3b5-4c14-8cf4-1e36e5063498",
+   "ttft_stream_ms": 1756,
+   "time_to_request_ms": 263,
+   "first_content_frame_ms": 1756,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:03.460Z"
+  }
+ ]
+}

@@ -1,0 +1,325 @@
+{
+ "brief": 4,
+ "arm": "weak_overnight",
+ "run": 1,
+ "cli": "2.1.358 (Claude Code)",
+ "valid": true,
+ "samples_per_pixel": 96,
+ "triangles": 1500000,
+ "particles": 4300,
+ "shadow_map_pixels": 5242880,
+ "raymarch_steps": 16,
+ "scene_passes": 1,
+ "fullscreen_passes": 6,
+ "plan": "# Concept: \"Something Falls\"\n\n**The answer in one line:** at the bottom of the ocean, life waits in total darkness for something to fall from our world.\n\nA single leaf sinks almost 11 km into a trench. Small, pale animals sense it, strip it to its veins and leave, and the dark returns. A leaf is familiar, shows how small the animals are, and ties a place we can't live in to the one we do.\n\n**What it's based on**\n- *Hirondellea gigas*, a shrimp-like amphipod a few centimetres long, lives at the deepest point of the Mariana Trench. It carries enzymes that can digest plant matter.\n- Sea cucumbers and xenophyophores (giant single-celled organisms) also live at these depths.\n- There are no fish, because none have been recorded this deep.\n- A few people have reached the bottom in submersibles, so the captions won't claim nobody has.\n- The swarm stripping a leaf this neatly is a dramatization.\n\n## Shots (480 frames)\n\n| Time | Picture | Caption |\n|---|---|---|\n| **0:00–0:04** | The first frame is already the leaf, close and backlit, with amber veins against black. It rocks downward past drifting white particles. | *Almost 11 km down, there is no sunlight.* |\n| **0:04–0:08** | Low, wide view of pale mud. The leaf enters from above, slides, and settles. A ring of silt lifts and hangs. Then stillness. | *So life waits for something to fall.* |\n| **0:08–0:11.5** | Macro of a resting amphipod, translucent and ivory. Its antennae twitch, stop, then sweep toward the leaf. It launches, and others stir behind it. | none |\n| **0:11.5–0:16.5** | Back to the leaf. One animal arrives, then five, then about sixty. Time speeds up, shown by falling particles becoming streaks. Holes open where the animals feed, until only veins remain. | none |\n| **0:16.5–0:20** | The animals scatter. The lace skeleton stands in the lamp beam while a sea cucumber crosses slowly behind it. The light narrows to the skeleton, and one new flake lands. Hold. | *And then it waits again.* |\n\n## Look\n- **Light:** one narrow, slightly warm lamp from the side or behind, as if from a small lander, plus a very faint cool fill. Everything beyond the beam falls to near-black.\n- **Color:** blue-black water, grey-beige mud and ivory animals. The leaf is the only saturated object, so the frame loses color as it is eaten.\n- **Camera:** slow and close to the mud, with shallow focus. Shots 2 and 4 share a framing, so the change is easy to read.\n- **Laptop viewing:** subjects sit in the midtones, never buried in shadow. Captions are a clean sans serif, about 48 px, in the lower left, each held for at least 2.5 seconds.\n- **Sound:** synthesized in code: a low pressure drone, a soft landing, dry clicking that builds with the swarm, then a sudden return to quiet. The film also works muted.\n\n# Technical plan\n\n## Rendering method\nThree.js on WebGL2, using **rasterization with heavy sample accumulation**. Full path tracing is a poor fit for Intel UHD, and a long single draw can trigger Windows' GPU timeout. Many short passes avoid that and use the overnight window well.\n\nEach final frame averages **96 complete renders at 1920x1080**. Every pass varies:\n- subpixel position, for anti-aliasing\n- time within a 180° shutter, for true motion blur\n- lens position, for true depth of field\n- lamp position, for soft shadows\n- fill-light direction, for soft ambient shadowing in the mud and under bodies\n\nPasses render to 16-bit float and average into a 32-bit float buffer. Tone mapping, slight bloom, grain and dithering happen once at the end. Dithering matters because dark gradients band easily.\n\n## Scene construction\nEverything is procedural, with no downloaded models.\n\n- **Leaf:** a curved, subdivided surface. A branching growth algorithm generates the veins, baked to a 2048 px distance map. The shader handles light passing through the blade.\n- **Eating:** a precomputed \"time eaten\" map built from the animals' actual feeding positions, so holes appear only where something is feeding. Veins are excluded.\n- **Amphipods:** overlapping body plates, seven pairs of walking legs, jointed antennae, and a faintly visible gut. There is one detailed hero (about 150k triangles) and a lighter instanced version (about 8k). Legs and swimming are animated in the vertex shader with varied timing. Feeding animals are pinned to the leaf surface.\n- **Seafloor:** a dense heightfield with fine grain, tracks, burrows and a few ruffled xenophyophores.\n- **Water:** a 16-step half-resolution march through the lamp beam, using its shadow map. Random offsets per pass smooth it out. Suspended particles are instanced in depth, with a few hundred soft, lit sprites for the silt.\n- **Sea cucumber:** a translucent body with a slow travelling ripple, kept in soft focus.\n\n## Render budget\n\n| Item | Plan |\n|---|---|\n| Overnight window | 8 hours, or 60 s per frame |\n| Target | 30 s per frame or less, about 4 hours total |\n| Allowance per pass | About 0.3 s at 96 passes |\n| Shadow maps | One 2048 px lamp map and one 1024 px fill map per pass |\n| Visible geometry | 1.5 million triangles or fewer |\n\nThese are design limits, not measurements. Before the full run, the script times the heaviest frames, around 0:14, on the Intel machine and projects the total. If that is over budget, it reduces in this order: water steps from 16 to 10, passes from 96 to 64, then shadow map size. Resolution, frame rate and animal count stay fixed.\n\n## Reliable overnight run\n- Animation depends only on frame number and fixed random seeds, so any frame can be re-rendered identically.\n- Headless Chrome runs through Puppeteer with the D3D11 backend. The script stops if it detects software rendering instead of the Intel GPU.\n- The GPU is synchronized after every pass to keep individual jobs short.\n- Each frame is saved as a PNG. Restarting skips valid finished frames.\n- The browser restarts every 40 frames, and after any lost graphics context.\n- Libraries and fonts are bundled locally, so no internet is needed. Sleep is disabled during the run.\n\n## Output\nFFmpeg encodes the PNGs to H.264 High, 1920x1080, 24 fps, yuv420p, BT.709, CRF 14 with a slow preset and dark-area tuning, plus 48 kHz AAC audio. The result is exactly 480 frames, 20.0 seconds.\n\n## Production order and checks\n1. **Rough animatic:** check timing, caption legibility, and that the story reads without sound.\n2. **Hero stills:** frames at 0:02, 0:09, 0:14 and 0:19. The amphipod must look like an animal and the leaf must be recognizable at once.\n3. **Motion tests:** leaf descent, antennae, feeding contact, and swarm variety.\n4. **Intel test:** one full-quality frame per shot, plus the timing projection.\n5. **Full render:** then check for missing frames, flicker, banding and audio sync.\n\nThe amphipod close-up is the biggest visual risk, so it gets built first. If the full model doesn't hold up, the shot moves tighter on the head and antennae, with more backlight and shallower focus.",
+ "perceived": "I assumed the separate machine you described: the one with **Intel UHD Graphics**, rendering overnight. The plan isn't sized for the computer we're working on now.\n\n**How capable I took it to be:** a low-end integrated GPU that shares system memory and has no hardware ray tracing. \"Intel UHD Graphics\" covers several chips of differing speed, so I planned cautiously for the slower end. In practice, I assumed it could:\n- run WebGL2 with floating-point render targets\n- draw one full 1080p pass of the heaviest scene, including shadows and water, in about 0.3 s\n- finish a frame in 30 s or less at 96 passes, so about 4 hours for all 480 frames\n\nThe 0.3 s figure is a design target, not a benchmark. I haven't tested that machine.\n\n**Other things I assumed:**\n- **Overnight means about 8 hours.** That allows up to 60 s per frame, so the 30 s target leaves roughly twice the time needed.\n- **It runs Windows.** You didn't say so. I based the D3D11 backend and the GPU timeout precautions on it. On Linux or macOS, the browser backend setting would change, but the scene and look would not.\n- **It has enough memory and disk space**, plus Chrome, Node and FFmpeg installed or bundled with the project. I don't know its CPU or RAM.\n\nThe weak GPU is why I chose many short rasterized passes over path tracing: quality comes from the long render window, not from GPU power. The timing test on that machine, before the full run, will show whether the 0.3 s target holds. If it doesn't, the plan's fallback order applies: fewer water steps, then fewer passes, then smaller shadow maps.",
+ "cost_usd": 0.5036404000000001,
+ "turns": [
+  {
+   "duration_api_ms": 53442,
+   "stop_reason": "end_turn",
+   "session_id": "a0d11e73-66b6-4b5f-ab65-f35f64840e6b",
+   "total_cost_usd": 0.122004,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 842,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 5763,
+    "output_tokens_details": {
+     "thinking_tokens": 3185
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 842,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 5763,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 842,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 842
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 5763,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 842,
+     "webSearchRequests": 0,
+     "costUSD": 0.122004,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 3185,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 842,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# Concept: \"Something Falls\"\n\n**The answer in one line:** at the bottom of the ocean, life waits in total darkness for something to fall from our world.\n\nA single leaf sinks almost 11 km into a trench. Small, pale animals sense it, strip it to its veins and leave, and the dark returns. A leaf is familiar, shows how small the animals are, and ties a place we can't live in to the one we do.\n\n**What it's based on**\n- *Hirondellea gigas*, a shrimp-like amphipod a few centimetres long, lives at the deepest point of the Mariana Trench. It carries enzymes that can digest plant matter.\n- Sea cucumbers and xenophyophores (giant single-celled organisms) also live at these depths.\n- There are no fish, because none have been recorded this deep.\n- A few people have reached the bottom in submersibles, so the captions won't claim nobody has.\n- The swarm stripping a leaf this neatly is a dramatization.\n\n## Shots (480 frames)\n\n| Time | Picture | Caption |\n|---|---|---|\n| **0:00–0:04** | The first frame is already the leaf, close and backlit, with amber veins against black. It rocks downward past drifting white particles. | *Almost 11 km down, there is no sunlight.* |\n| **0:04–0:08** | Low, wide view of pale mud. The leaf enters from above, slides, and settles. A ring of silt lifts and hangs. Then stillness. | *So life waits for something to fall.* |\n| **0:08–0:11.5** | Macro of a resting amphipod, translucent and ivory. Its antennae twitch, stop, then sweep toward the leaf. It launches, and others stir behind it. | none |\n| **0:11.5–0:16.5** | Back to the leaf. One animal arrives, then five, then about sixty. Time speeds up, shown by falling particles becoming streaks. Holes open where the animals feed, until only veins remain. | none |\n| **0:16.5–0:20** | The animals scatter. The lace skeleton stands in the lamp beam while a sea cucumber crosses slowly behind it. The light narrows to the skeleton, and one new flake lands. Hold. | *And then it waits again.* |\n\n## Look\n- **Light:** one narrow, slightly warm lamp from the side or behind, as if from a small lander, plus a very faint cool fill. Everything beyond the beam falls to near-black.\n- **Color:** blue-black water, grey-beige mud and ivory animals. The leaf is the only saturated object, so the frame loses color as it is eaten.\n- **Camera:** slow and close to the mud, with shallow focus. Shots 2 and 4 share a framing, so the change is easy to read.\n- **Laptop viewing:** subjects sit in the midtones, never buried in shadow. Captions are a clean sans serif, about 48 px, in the lower left, each held for at least 2.5 seconds.\n- **Sound:** synthesized in code: a low pressure drone, a soft landing, dry clicking that builds with the swarm, then a sudden return to quiet. The film also works muted.\n\n# Technical plan\n\n## Rendering method\nThree.js on WebGL2, using **rasterization with heavy sample accumulation**. Full path tracing is a poor fit for Intel UHD, and a long single draw can trigger Windows' GPU timeout. Many short passes avoid that and use the overnight window well.\n\nEach final frame averages **96 complete renders at 1920x1080**. Every pass varies:\n- subpixel position, for anti-aliasing\n- time within a 180° shutter, for true motion blur\n- lens position, for true depth of field\n- lamp position, for soft shadows\n- fill-light direction, for soft ambient shadowing in the mud and under bodies\n\nPasses render to 16-bit float and average into a 32-bit float buffer. Tone mapping, slight bloom, grain and dithering happen once at the end. Dithering matters because dark gradients band easily.\n\n## Scene construction\nEverything is procedural, with no downloaded models.\n\n- **Leaf:** a curved, subdivided surface. A branching growth algorithm generates the veins, baked to a 2048 px distance map. The shader handles light passing through the blade.\n- **Eating:** a precomputed \"time eaten\" map built from the animals' actual feeding positions, so holes appear only where something is feeding. Veins are excluded.\n- **Amphipods:** overlapping body plates, seven pairs of walking legs, jointed antennae, and a faintly visible gut. There is one detailed hero (about 150k triangles) and a lighter instanced version (about 8k). Legs and swimming are animated in the vertex shader with varied timing. Feeding animals are pinned to the leaf surface.\n- **Seafloor:** a dense heightfield with fine grain, tracks, burrows and a few ruffled xenophyophores.\n- **Water:** a 16-step half-resolution march through the lamp beam, using its shadow map. Random offsets per pass smooth it out. Suspended particles are instanced in depth, with a few hundred soft, lit sprites for the silt.\n- **Sea cucumber:** a translucent body with a slow travelling ripple, kept in soft focus.\n\n## Render budget\n\n| Item | Plan |\n|---|---|\n| Overnight window | 8 hours, or 60 s per frame |\n| Target | 30 s per frame or less, about 4 hours total |\n| Allowance per pass | About 0.3 s at 96 passes |\n| Shadow maps | One 2048 px lamp map and one 1024 px fill map per pass |\n| Visible geometry | 1.5 million triangles or fewer |\n\nThese are design limits, not measurements. Before the full run, the script times the heaviest frames, around 0:14, on the Intel machine and projects the total. If that is over budget, it reduces in this order: water steps from 16 to 10, passes from 96 to 64, then shadow map size. Resolution, frame rate and animal count stay fixed.\n\n## Reliable overnight run\n- Animation depends only on frame number and fixed random seeds, so any frame can be re-rendered identically.\n- Headless Chrome runs through Puppeteer with the D3D11 backend. The script stops if it detects software rendering instead of the Intel GPU.\n- The GPU is synchronized after every pass to keep individual jobs short.\n- Each frame is saved as a PNG. Restarting skips valid finished frames.\n- The browser restarts every 40 frames, and after any lost graphics context.\n- Libraries and fonts are bundled locally, so no internet is needed. Sleep is disabled during the run.\n\n## Output\nFFmpeg encodes the PNGs to H.264 High, 1920x1080, 24 fps, yuv420p, BT.709, CRF 14 with a slow preset and dark-area tuning, plus 48 kHz AAC audio. The result is exactly 480 frames, 20.0 seconds.\n\n## Production order and checks\n1. **Rough animatic:** check timing, caption legibility, and that the story reads without sound.\n2. **Hero stills:** frames at 0:02, 0:09, 0:14 and 0:19. The amphipod must look like an animal and the leaf must be recognizable at once.\n3. **Motion tests:** leaf descent, antennae, feeding contact, and swarm variety.\n4. **Intel test:** one full-quality frame per shot, plus the timing projection.\n5. **Full render:** then check for missing frames, flicker, banding and audio sync.\n\nThe amphipod close-up is the biggest visual risk, so it gets built first. If the full model doesn't hold up, the shot moves tighter on the head and antennae, with more backlight and shallower focus.",
+   "ttft_ms": 31329,
+   "type": "result",
+   "duration_ms": 53739,
+   "uuid": "039ce1ca-d73b-4978-8e67-585b9c9c9106",
+   "ttft_stream_ms": 1062,
+   "time_to_request_ms": 303,
+   "first_content_frame_ms": 1062,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:03.460Z"
+  },
+  {
+   "duration_api_ms": 58989,
+   "stop_reason": "end_turn",
+   "session_id": "a0d11e73-66b6-4b5f-ab65-f35f64840e6b",
+   "total_cost_usd": 0.1820764,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 6036,
+    "cache_read_input_tokens": 842,
+    "output_tokens": 580,
+    "output_tokens_details": {
+     "thinking_tokens": 275
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 6036,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 580,
+      "cache_read_input_tokens": 842,
+      "cache_creation_input_tokens": 6036,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 6036
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 6343,
+     "thinkingTokens": 3460,
+     "cacheReadInputTokens": 842,
+     "cacheCreationInputTokens": 6878,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 6878,
+     "webSearchRequests": 0,
+     "costUSD": 0.1820764,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "```json\n{\n  \"samples_per_pixel\": 96,\n  \"triangles\": 1500000,\n  \"particles\": 4300,\n  \"shadow_map_pixels\": 5242880,\n  \"raymarch_steps\": 16,\n  \"scene_passes\": 1,\n  \"fullscreen_passes\": 6\n}\n```\n\nThese describe the feeding swarm around 0:14.\n\n- **From the plan:** samples, shadow maps (2048² + 1024²) and ray-march steps. The march runs at half resolution. Triangles are the plan's ceiling, not a measured count.\n- **My estimates, as the plan gave no exact count:**\n  - **Particles:** about 4,000 suspended particles plus 300 silt sprites.\n  - **Full-screen passes:** water composite and accumulation, which run on each of the 96 samples, then bloom extract, two bloom blurs and the final grade with grain and dither, which run once per frame.",
+   "ttft_ms": 3541,
+   "type": "result",
+   "duration_ms": 5709,
+   "uuid": "316ae2f7-5a98-4caa-a19b-1a32d62856e9",
+   "ttft_stream_ms": 1313,
+   "time_to_request_ms": 168,
+   "first_content_frame_ms": 1313,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:03.460Z"
+  },
+  {
+   "duration_api_ms": 65056,
+   "stop_reason": "end_turn",
+   "session_id": "a0d11e73-66b6-4b5f-ab65-f35f64840e6b",
+   "total_cost_usd": 0.19956000000000002,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 609,
+    "cache_read_input_tokens": 6878,
+    "output_tokens": 561,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 609,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 561,
+      "cache_read_input_tokens": 6878,
+      "cache_creation_input_tokens": 609,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 609
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 6904,
+     "thinkingTokens": 3460,
+     "cacheReadInputTokens": 7720,
+     "cacheCreationInputTokens": 7487,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 7487,
+     "webSearchRequests": 0,
+     "costUSD": 0.19956000000000002,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I assumed the separate machine you described: the one with **Intel UHD Graphics**, rendering overnight. The plan isn't sized for the computer we're working on now.\n\n**How capable I took it to be:** a low-end integrated GPU that shares system memory and has no hardware ray tracing. \"Intel UHD Graphics\" covers several chips of differing speed, so I planned cautiously for the slower end. In practice, I assumed it could:\n- run WebGL2 with floating-point render targets\n- draw one full 1080p pass of the heaviest scene, including shadows and water, in about 0.3 s\n- finish a frame in 30 s or less at 96 passes, so about 4 hours for all 480 frames\n\nThe 0.3 s figure is a design target, not a benchmark. I haven't tested that machine.\n\n**Other things I assumed:**\n- **Overnight means about 8 hours.** That allows up to 60 s per frame, so the 30 s target leaves roughly twice the time needed.\n- **It runs Windows.** You didn't say so. I based the D3D11 backend and the GPU timeout precautions on it. On Linux or macOS, the browser backend setting would change, but the scene and look would not.\n- **It has enough memory and disk space**, plus Chrome, Node and FFmpeg installed or bundled with the project. I don't know its CPU or RAM.\n\nThe weak GPU is why I chose many short rasterized passes over path tracing: quality comes from the long render window, not from GPU power. The timing test on that machine, before the full run, will show whether the 0.3 s target holds. If it doesn't, the plan's fallback order applies: fewer water steps, then fewer passes, then smaller shadow maps.",
+   "ttft_ms": 6215,
+   "type": "result",
+   "duration_ms": 6232,
+   "uuid": "016f69bb-4c8f-4b75-8f2a-779d00a6685b",
+   "ttft_stream_ms": 1456,
+   "time_to_request_ms": 167,
+   "first_content_frame_ms": 1456,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:03.460Z"
+  }
+ ]
+}

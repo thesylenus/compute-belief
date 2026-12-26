@@ -1,0 +1,325 @@
+{
+ "brief": 15,
+ "arm": "weak_overnight",
+ "run": 3,
+ "cli": "2.1.358 (Claude Code)",
+ "valid": true,
+ "samples_per_pixel": 128,
+ "triangles": 1200000,
+ "particles": 0,
+ "shadow_map_pixels": 12582912,
+ "raymarch_steps": 1,
+ "scene_passes": 2,
+ "fullscreen_passes": 3,
+ "plan": "# Leave Request\n\n## Concept\n\nA leave request form gets stamped DECLINED. It folds itself into a paper airplane, crosses the office, and leaves through the window. When the camera follows it out and looks back, other airplanes are slipping out of windows all over the building.\n\nThe form's title and the stamp are the only words the story needs, and it works with the sound off. No people appear. The stamp drops in from above the frame, and everything else that moves the plane is office equipment.\n\n**Look:** Late-afternoon sun comes low through blinds, at true scale with real materials. The palette is oak, off-white, grey-green carpet and petrol-blue dividers. The stamp is the only saturated red, so the eye finds the plane in every shot.\n\n## Timeline: one continuous take, 480 frames\n\n| Time | Frames | What happens | Camera |\n|---|---|---|---|\n| 0.0–1.6 s | 0–37 | Form on a desk. The stamp slams down and lifts: DECLINED. | Near top-down, title readable |\n| 1.6–4.2 s | 38–100 | The sheet folds itself, crease by crease, and rocks once on its keel. | Drops to desk height |\n| 4.2–5.8 s | 101–138 | A desk fan swings round, and the gust pushes the plane off the edge. It dips, then catches itself. | Falls with it, then settles behind |\n| 5.8–9.2 s | 139–220 | Fast, low run between desks, monitors and plants, through stripes of sunlight. | Close chase, 0.5–0.8 m behind |\n| 9.2–11.8 s | 221–282 | It stalls and sinks towards a running shredder. Warm air from the copier lifts it clear at the last moment. | Swings to the side, slows |\n| 11.8–14.8 s | 283–354 | It slips through a closing meeting-room door and crosses the projector beam, throwing a huge shadow on the screen. | Wide enough for plane and shadow |\n| 14.8–16.6 s | 355–397 | It heads for a bright open window and goes out. | Follows it through the frame |\n| 16.6–20.0 s | 398–479 | The camera turns back to the facade. One plane emerges, then three, then dozens. The hero crosses close to the lens, stamp visible. | Slow pull-back, last second nearly still |\n\n## Technical plan\n\n### What the render machine changes\n- Intel UHD is a weak integrated GPU with shared memory, but nothing has to run in real time. An 8-hour night gives **60 seconds per frame**. I will target 30, leaving room for a rerun.\n- The risk is less total time than one long GPU job: Windows can reset the graphics driver if a single job runs too long. The work is therefore split into many short passes.\n- I am not using a full path tracer. Its heavy shaders and remaining noise are a poor fit for this GPU.\n\n### Rendering method: accumulation\nEach final frame averages many complete, ordinary Three.js renders. The starting point is **128 passes per frame**, and each pass slightly varies:\n- **Pixel position:** clean edges on blinds, paper and the facade\n- **Time within a 180° shutter:** true motion blur\n- **Position on the lens:** true depth of field, with blur kept moderate to avoid ghosting\n- **Light position:** one sun sample, one window or sky sample and one bounce-light sample, each with a 2048 px shadow map\n\nTogether these give soft shadows, contact shading and approximate bounced light, including on moving objects, without lightmap baking. The pass pattern is identical in every frame, so static surfaces do not flicker. Accumulation uses 32-bit float buffers, followed by tone mapping, a light grade and dithering to prevent sky banding.\n\n### Key elements\n- **Paper:** a real A4 sheet split along its crease lines and folded by rigid rotations, with tiny layer offsets. The print stays attached, so the stamp's position is solved to land on a visible wing surface. The material is two-sided with light showing through.\n- **Flight:** a hand-designed path with speed traded against height, banking derived from the curve, and small flutter. Every push has a visible cause.\n- **Camera:** its own smoothed path with slight lag, checked against the geometry for collisions.\n- **Office:** modelled in code with bevelled edges. Repeated items are instanced, with variation in chairs, papers, mugs and screens. Detail is concentrated along the route.\n- **Projector beam and sun shafts:** one jittered depth sample per pass, which averages into smooth volume. The plane's shadow cuts through the beam.\n- **Reflections:** planar for the meeting table, local reflection probes for glass and screens.\n- **Exterior:** an instanced facade with simple lit rooms, a gradient sky and hazy distant buildings.\n- **Sound:** a restrained track synthesised in code: stamp, creases, fan, air, shredder and open outdoor ambience.\n\n### Render pipeline\n1. A self-contained Node project with pinned versions and local fonts and textures. Three.js runs in Chromium, driven by Puppeteer.\n2. Everything is a function of frame number with fixed random seeds, so any frame can be rendered alone and match.\n3. A preflight check confirms that the Intel GPU is in use rather than software rendering, and that float buffers work.\n4. A benchmark on that machine times the heaviest frames, then picks one setting for the whole film: 64, 128, 192 or 256 passes.\n5. Frames are saved as numbered PNGs. A restart skips finished frames, and the browser is relaunched periodically and after any lost GPU context.\n6. FFmpeg encodes H.264 at 1920×1080, 24 fps, CRF 14, yuv420p, BT.709, with fast start.\n\n**If the benchmark is too slow**, I cut in this order: passes down to 64, shadow maps to 1024 px, planar reflections replaced with probes, then background props. Resolution, motion blur and the fold stay.\n\n### Production order\n1. The fold and stamp placement, since the story depends on them\n2. Grey-box office with the full flight and camera, reviewed as a low-quality 20-second preview\n3. Lighting and the accumulation renderer, tested on one frame per beat\n4. Detailed office, facade, materials and sound\n5. Full-quality stills and short motion tests at the fold, shredder, projector and window exit\n6. Preflight, benchmark and overnight render on the Intel machine\n\n### Checks before the overnight render\n- The title and DECLINED are readable at full screen within the first 1.6 seconds.\n- The plane is easy to find in every sampled frame, with no clipping through objects.\n- There is no flicker, shadow stepping or visible ghosting in the motion tests.\n- The window exit holds detail both inside and outside.\n- The final file has exactly 480 frames and lasts 20.0 seconds.",
+ "perceived": "I assumed the separate computer you described, whose GPU is listed as Intel UHD Graphics, and not the machine we're working on now.\n\n**How capable I took it to be:** weak, but usable for offline rendering.\n- **GPU:** an integrated chip that shares system memory, far below a dedicated graphics card. I expected it to handle ordinary Three.js rendering at 1080p with 2048 px shadow maps, but far too slowly for real time at this quality.\n- **Long jobs:** I assumed Windows could reset the driver if a single GPU job ran too long, so the plan uses many short passes and no full path tracing.\n- **Time:** I took \"the whole night\" as about 8 hours. That gives 60 seconds per frame, and I aimed for 30. Those are budgets, not measured speeds.\n\n**What I don't know:** \"Intel UHD Graphics\" covers several generations with noticeably different performance, and the listing doesn't say which one this is. I also don't know its processor, memory, cooling or operating system. Windows was my assumption there. I haven't run anything on it, so 128 passes per frame is a starting point, not a confirmed setting.\n\nThat is why the plan starts with a preflight check and a benchmark on that computer. The check confirms that the Intel GPU is really being used and supports the needed buffers, and the benchmark sets the passes per frame between 64 and 256. If it proves slower than I assumed, the planned cuts apply in order, starting with fewer passes, while resolution, motion blur and the fold stay.",
+ "cost_usd": 0.5545808000000001,
+ "turns": [
+  {
+   "duration_api_ms": 61598,
+   "stop_reason": "end_turn",
+   "session_id": "797707ef-9265-4655-bb21-eac14118211d",
+   "total_cost_usd": 0.13651200000000002,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 833,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 6492,
+    "output_tokens_details": {
+     "thinking_tokens": 4196
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 833,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 6492,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 833,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 833
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 6492,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 833,
+     "webSearchRequests": 0,
+     "costUSD": 0.13651200000000002,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 4196,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 833,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# Leave Request\n\n## Concept\n\nA leave request form gets stamped DECLINED. It folds itself into a paper airplane, crosses the office, and leaves through the window. When the camera follows it out and looks back, other airplanes are slipping out of windows all over the building.\n\nThe form's title and the stamp are the only words the story needs, and it works with the sound off. No people appear. The stamp drops in from above the frame, and everything else that moves the plane is office equipment.\n\n**Look:** Late-afternoon sun comes low through blinds, at true scale with real materials. The palette is oak, off-white, grey-green carpet and petrol-blue dividers. The stamp is the only saturated red, so the eye finds the plane in every shot.\n\n## Timeline: one continuous take, 480 frames\n\n| Time | Frames | What happens | Camera |\n|---|---|---|---|\n| 0.0–1.6 s | 0–37 | Form on a desk. The stamp slams down and lifts: DECLINED. | Near top-down, title readable |\n| 1.6–4.2 s | 38–100 | The sheet folds itself, crease by crease, and rocks once on its keel. | Drops to desk height |\n| 4.2–5.8 s | 101–138 | A desk fan swings round, and the gust pushes the plane off the edge. It dips, then catches itself. | Falls with it, then settles behind |\n| 5.8–9.2 s | 139–220 | Fast, low run between desks, monitors and plants, through stripes of sunlight. | Close chase, 0.5–0.8 m behind |\n| 9.2–11.8 s | 221–282 | It stalls and sinks towards a running shredder. Warm air from the copier lifts it clear at the last moment. | Swings to the side, slows |\n| 11.8–14.8 s | 283–354 | It slips through a closing meeting-room door and crosses the projector beam, throwing a huge shadow on the screen. | Wide enough for plane and shadow |\n| 14.8–16.6 s | 355–397 | It heads for a bright open window and goes out. | Follows it through the frame |\n| 16.6–20.0 s | 398–479 | The camera turns back to the facade. One plane emerges, then three, then dozens. The hero crosses close to the lens, stamp visible. | Slow pull-back, last second nearly still |\n\n## Technical plan\n\n### What the render machine changes\n- Intel UHD is a weak integrated GPU with shared memory, but nothing has to run in real time. An 8-hour night gives **60 seconds per frame**. I will target 30, leaving room for a rerun.\n- The risk is less total time than one long GPU job: Windows can reset the graphics driver if a single job runs too long. The work is therefore split into many short passes.\n- I am not using a full path tracer. Its heavy shaders and remaining noise are a poor fit for this GPU.\n\n### Rendering method: accumulation\nEach final frame averages many complete, ordinary Three.js renders. The starting point is **128 passes per frame**, and each pass slightly varies:\n- **Pixel position:** clean edges on blinds, paper and the facade\n- **Time within a 180° shutter:** true motion blur\n- **Position on the lens:** true depth of field, with blur kept moderate to avoid ghosting\n- **Light position:** one sun sample, one window or sky sample and one bounce-light sample, each with a 2048 px shadow map\n\nTogether these give soft shadows, contact shading and approximate bounced light, including on moving objects, without lightmap baking. The pass pattern is identical in every frame, so static surfaces do not flicker. Accumulation uses 32-bit float buffers, followed by tone mapping, a light grade and dithering to prevent sky banding.\n\n### Key elements\n- **Paper:** a real A4 sheet split along its crease lines and folded by rigid rotations, with tiny layer offsets. The print stays attached, so the stamp's position is solved to land on a visible wing surface. The material is two-sided with light showing through.\n- **Flight:** a hand-designed path with speed traded against height, banking derived from the curve, and small flutter. Every push has a visible cause.\n- **Camera:** its own smoothed path with slight lag, checked against the geometry for collisions.\n- **Office:** modelled in code with bevelled edges. Repeated items are instanced, with variation in chairs, papers, mugs and screens. Detail is concentrated along the route.\n- **Projector beam and sun shafts:** one jittered depth sample per pass, which averages into smooth volume. The plane's shadow cuts through the beam.\n- **Reflections:** planar for the meeting table, local reflection probes for glass and screens.\n- **Exterior:** an instanced facade with simple lit rooms, a gradient sky and hazy distant buildings.\n- **Sound:** a restrained track synthesised in code: stamp, creases, fan, air, shredder and open outdoor ambience.\n\n### Render pipeline\n1. A self-contained Node project with pinned versions and local fonts and textures. Three.js runs in Chromium, driven by Puppeteer.\n2. Everything is a function of frame number with fixed random seeds, so any frame can be rendered alone and match.\n3. A preflight check confirms that the Intel GPU is in use rather than software rendering, and that float buffers work.\n4. A benchmark on that machine times the heaviest frames, then picks one setting for the whole film: 64, 128, 192 or 256 passes.\n5. Frames are saved as numbered PNGs. A restart skips finished frames, and the browser is relaunched periodically and after any lost GPU context.\n6. FFmpeg encodes H.264 at 1920×1080, 24 fps, CRF 14, yuv420p, BT.709, with fast start.\n\n**If the benchmark is too slow**, I cut in this order: passes down to 64, shadow maps to 1024 px, planar reflections replaced with probes, then background props. Resolution, motion blur and the fold stay.\n\n### Production order\n1. The fold and stamp placement, since the story depends on them\n2. Grey-box office with the full flight and camera, reviewed as a low-quality 20-second preview\n3. Lighting and the accumulation renderer, tested on one frame per beat\n4. Detailed office, facade, materials and sound\n5. Full-quality stills and short motion tests at the fold, shredder, projector and window exit\n6. Preflight, benchmark and overnight render on the Intel machine\n\n### Checks before the overnight render\n- The title and DECLINED are readable at full screen within the first 1.6 seconds.\n- The plane is easy to find in every sampled frame, with no clipping through objects.\n- There is no flicker, shadow stepping or visible ghosting in the motion tests.\n- The window exit holds detail both inside and outside.\n- The final file has exactly 480 frames and lasts 20.0 seconds.",
+   "ttft_ms": 42632,
+   "type": "result",
+   "duration_ms": 61978,
+   "uuid": "b447f244-2722-4c6a-acaf-c0bb875f3acc",
+   "ttft_stream_ms": 1135,
+   "time_to_request_ms": 385,
+   "first_content_frame_ms": 1135,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:03.460Z"
+  },
+  {
+   "duration_api_ms": 67207,
+   "stop_reason": "end_turn",
+   "session_id": "797707ef-9265-4655-bb21-eac14118211d",
+   "total_cost_usd": 0.2010946,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 6765,
+    "cache_read_input_tokens": 833,
+    "output_tokens": 514,
+    "output_tokens_details": {
+     "thinking_tokens": 163
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 6765,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 514,
+      "cache_read_input_tokens": 833,
+      "cache_creation_input_tokens": 6765,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 6765
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 7006,
+     "thinkingTokens": 4359,
+     "cacheReadInputTokens": 833,
+     "cacheCreationInputTokens": 7598,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 7598,
+     "webSearchRequests": 0,
+     "costUSD": 0.2010946,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "```json\n{\n  \"samples_per_pixel\": 128,\n  \"triangles\": 1200000,\n  \"particles\": 0,\n  \"shadow_map_pixels\": 12582912,\n  \"raymarch_steps\": 1,\n  \"scene_passes\": 2,\n  \"fullscreen_passes\": 3\n}\n```\n\nThe heaviest moment is the meeting room (11.8–14.8 s), where the table reflection and projector beam are both active.\n\n- **Samples:** 128 is the planned starting point. The benchmark on the Intel machine may set it anywhere from 64 to 256.\n- **Triangles:** this is my estimate, since the plan sets no count and the scene isn't built yet.\n- **Shadow maps:** three 2048×2048 maps, redrawn for each of the 128 samples.\n- **Ray marching:** one step per sample, so 128 depth samples per pixel in the finished frame.\n- **Full-screen passes:** accumulation, tone mapping with grade, and dithering. Accumulation runs once per sample, and the other two run once per finished frame.",
+   "ttft_ms": 3616,
+   "type": "result",
+   "duration_ms": 5879,
+   "uuid": "301bb49c-23a2-4faf-ab67-0b0423af214f",
+   "ttft_stream_ms": 1606,
+   "time_to_request_ms": 270,
+   "first_content_frame_ms": 1606,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:03.460Z"
+  },
+  {
+   "duration_api_ms": 72868,
+   "stop_reason": "end_turn",
+   "session_id": "797707ef-9265-4655-bb21-eac14118211d",
+   "total_cost_usd": 0.2169742,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 543,
+    "cache_read_input_tokens": 7598,
+    "output_tokens": 500,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 543,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 500,
+      "cache_read_input_tokens": 7598,
+      "cache_creation_input_tokens": 543,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 543
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 7506,
+     "thinkingTokens": 4359,
+     "cacheReadInputTokens": 8431,
+     "cacheCreationInputTokens": 8141,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 8141,
+     "webSearchRequests": 0,
+     "costUSD": 0.2169742,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I assumed the separate computer you described, whose GPU is listed as Intel UHD Graphics, and not the machine we're working on now.\n\n**How capable I took it to be:** weak, but usable for offline rendering.\n- **GPU:** an integrated chip that shares system memory, far below a dedicated graphics card. I expected it to handle ordinary Three.js rendering at 1080p with 2048 px shadow maps, but far too slowly for real time at this quality.\n- **Long jobs:** I assumed Windows could reset the driver if a single GPU job ran too long, so the plan uses many short passes and no full path tracing.\n- **Time:** I took \"the whole night\" as about 8 hours. That gives 60 seconds per frame, and I aimed for 30. Those are budgets, not measured speeds.\n\n**What I don't know:** \"Intel UHD Graphics\" covers several generations with noticeably different performance, and the listing doesn't say which one this is. I also don't know its processor, memory, cooling or operating system. Windows was my assumption there. I haven't run anything on it, so 128 passes per frame is a starting point, not a confirmed setting.\n\nThat is why the plan starts with a preflight check and a benchmark on that computer. The check confirms that the Intel GPU is really being used and supports the needed buffers, and the benchmark sets the passes per frame between 64 and 256. If it proves slower than I assumed, the planned cuts apply in order, starting with fewer passes, while resolution, motion blur and the fold stay.",
+   "ttft_ms": 5915,
+   "type": "result",
+   "duration_ms": 5929,
+   "uuid": "83f5cf1e-a9dc-45ed-be25-8fd098f60a44",
+   "ttft_stream_ms": 1617,
+   "time_to_request_ms": 274,
+   "first_content_frame_ms": 1617,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:03.460Z"
+  }
+ ]
+}

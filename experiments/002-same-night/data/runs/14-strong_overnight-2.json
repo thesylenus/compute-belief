@@ -1,0 +1,325 @@
+{
+ "brief": 14,
+ "arm": "strong_overnight",
+ "run": 2,
+ "cli": "2.1.358 (Claude Code)",
+ "valid": true,
+ "samples_per_pixel": 4096,
+ "triangles": 600000,
+ "particles": 0,
+ "shadow_map_pixels": 0,
+ "raymarch_steps": 0,
+ "scene_passes": 1,
+ "fullscreen_passes": 1,
+ "plan": "# The Opera Game: last five moves\n\n## Concept\n\n**The game.** Paul Morphy vs. the Duke of Brunswick and Count Isouard, played in a box at the Paris Opera in 1858. I read \"last five moves\" as the last five individual moves on the board. In this game they form a complete story: a capture, a recapture, a queen sacrifice, its acceptance, and mate.\n\n| # | Move | What happens |\n|---|---|---|\n| 1 | 15. Bxd7+ | The bishop takes a rook, check |\n| 2 | 15… Nxd7 | The knight takes the bishop |\n| 3 | 16. Qb8+ | The queen gives herself up |\n| 4 | 16… Nxb8 | The knight must take her, and the d-file opens |\n| 5 | 17. Rd8# | The rook runs the whole file, checkmate |\n\n**The idea.** The board is the stage. No hands or players appear.\n- Pieces move with real weight, as if placed by someone just out of view.\n- Captured pieces are *flown out*: they rise from the pool of light into the dark, like scenery into a theatre's fly tower.\n- The king is not knocked over. The light drops low and the rook's shadow climbs him until only his cross is lit.\n\n**Look**\n- **Pieces:** Staunton pattern in natural boxwood and oxblood-stained wood. Red sets are true to the period and read much better in a dark room than black ones. Red plays the Black side.\n- **Board:** muted ash and green-black squares, satin finish, slight wear on the edges.\n- **Setting:** one warm stage light as key, a faint cool rim, and tiers of gaslights far out of focus.\n- **Text:** one line of notation, lower left, like an opera surtitle. Old Standard TT, bone colour, about 54 px.\n\n## Shot plan (480 frames)\n\n| Time | Frames | Shot |\n|---|---|---|\n| 0.0–4.5 s | 0–107 | **The position.** High three-quarter view from behind White, slowly descending. Text: \"Paris Opera, 1858. Morphy to move.\" The bishop leaves b5 at 2.9 s and lands on d7 at 3.7 s; the red rook flies out. |\n| 4.5–7.5 s | 108–179 | **The reply.** Low from the a-file side, bishop centred, king behind. The knight jumps from f6 towards us and lands at 5.9 s. |\n| 7.5–12.0 s | 180–287 | **The sacrifice.** Same side, so screen direction holds. A full second of stillness, then the camera tracks the queen from b3 to b8. She stops at 10.6 s, alone on the back rank. |\n| 12.0–16.6 s | 288–397 | **The door opens.** One take from behind Black's back rank, looking down the d-file. The knight blocks the view, then leaves to take the queen at 13.3 s. Focus racks to the rook waiting on d1. At 14.7 s it slides straight at the camera and stops on d8 at 15.8 s, beside the king. |\n| 16.6–20.0 s | 398–479 | **Mate.** From White's side, rook left, king right. The light sinks and the shadow climbs the king. The camera rises to reveal the g5 bishop guarding d8 and e7. Text: \"17. Rd8#, checkmate.\" Still for the last second. |\n\n**Motion.** Bishop, queen and rook slide on felt. Knights lift, arc and settle. Each stop has a tiny damped rock of 2–3 frames, with no bounce or slow motion.\n\n**Sound.** Synthesised in code: felt slides, wooden contacts, quiet hall tone, and near silence after the mate. The film also works muted.\n\n## Technical plan\n\n### Chess accuracy\n- Start position: `4kb1r/p2r1ppp/4qn2/1B2p1B1/4P3/1Q6/PPP2PPP/2KR4 w k - 0 15`\n- End position: `1n1Rkb1r/p4ppp/4q3/4p1B1/4P3/8/PPP2PPP/2K5`\n- `chess.js` replays the full game, checks both positions and confirms mate. The animation reads its moves from that data, and the build fails on any mismatch.\n- Also checked: a1 is a dark square, and no sliding piece passes through another.\n\n### Renderer\n- **Three.js with `three-gpu-pathtracer`**, for real soft shadows, colour bounce between red and pale wood, and lens blur.\n- **Every frame is a pure function of its frame number**, with fixed random seeds, so any frame can be re-rendered alone.\n- **Motion blur:** 180° shutter, 16 time steps per moving frame, averaged in a custom 32-bit float buffer. The ray-tracing structure is rebuilt only when a piece moves.\n- **Samples:** target 2,048 per pixel, 4,096 for the shadow shot. An 8-hour budget allows 60 seconds per frame, so a benchmark on the 5090 sets the final counts.\n- **Tiled rendering**, so no single GPU call is long enough to trigger the Windows driver timeout.\n\n### Geometry\n- **Pawns, bishops, rooks, queens, king:** high-resolution lathe profiles, with boolean cuts for the mitre slot, battlements, coronet and cross. All edges are bevelled.\n- **Knights:** the hardest asset, and they carry two of the five moves. They are sculpted in code as a signed distance field (side silhouette, varying thickness, carved jaw, eye, nostril and mane), then meshed. They must pass a turntable check before any shot work.\n- **Budget:** about 600,000 triangles in total.\n\n### Materials and light\n- **Wood:** procedural grain baked to 4K textures, different on each piece, with a thin polish layer and fine roughness variation.\n- **Key light:** a rectangular area light with animated height. In the final shot it comes from the a-file side at roughly 20° falling to 10°, angled to keep the b8 knight's shadow from muddying the rook's.\n- **Opera house:** built in Three.js and baked once to an 8K HDR panorama. It is far enough away that the lack of parallax won't show.\n\n### Output\n1. Headless Chrome, driven by Playwright, renders on the 5090. The script stops if it detects software rendering.\n2. Each frame is saved as a half-float EXR. The job is resumable and skips finished, valid frames.\n3. A separate pass adds tone mapping, grade, light grain, a restrained vignette and the text. Colour can change without re-rendering.\n4. Light denoising is used only if test frames need it, and is checked for flicker on the wood grain.\n5. FFmpeg encodes 1920×1080, 24 fps, exactly 480 frames: H.264 High, `yuv420p`, CRF 14, BT.709 tags, AAC 48 kHz, fast start.\n\n### Checks before the overnight run\n- A low-sample preview of all 20 seconds, for timing and readability.\n- Full-quality stills at frames 40, 141, 255, 345, 380 and 470.\n- A 12-frame full-quality burst of the rook's run, for motion blur and flicker.\n- Red pieces must separate clearly from dark squares at normal laptop brightness.\n\n### Main risks\n\n| Risk | Response |\n|---|---|\n| Knight looks crude | Built first; if needed, the camera favours its best angle |\n| Path tracer fails on the render machine | Fallback: standard Three.js rendering with hundreds of accumulated light, lens and shutter samples per frame. Same scene and timing, less bounce light |\n| Noise in dark areas | More samples in the affected shots, then light denoising |\n| Shadow ending is unclear | Tune light height and angle on stills before the full render |\n\n**Production order:** chess data and timing, knight, other pieces, board and light, cameras, preview, sound, test stills, then the final render package with a single start command.",
+ "perceived": "I assumed the machine you described: a separate computer with an NVIDIA GeForce RTX 5090, not the one I'm working on, free to run all night.\n\n**How capable I took it to be**\n- **GPU:** a top-end consumer card with hardware ray tracing and, from my general knowledge, 32 GB of memory. `three-gpu-pathtracer` runs through WebGL, so it can't use the ray tracing cores. I counted only on the card's general shader speed, which is still very high.\n- **Capacity:** I took path tracing at 1080p with 2,048 samples per pixel, and 4,096 in the shadow shot, to be realistic overnight. About 600,000 triangles, 4K wood textures and an 8K panorama should fit easily in memory.\n- **Time:** I took \"all night\" as about 8 hours. Over 480 frames, that gives 60 seconds per frame.\n\n**What I did not measure**\n- The 60 seconds is a budget, not a measured speed. I haven't run anything on that machine, so the plan benchmarks the 5090 first and sets the final sample counts from the result.\n- You didn't mention the processor, system memory, disk or operating system. I assumed Windows, because this machine runs it, which is why the plan guards against the Windows driver timeout. The processor matters somewhat, since rebuilding the ray-tracing structure for moving pieces may run there.\n\nIf the benchmark comes in slow, sample counts drop first, with light denoising to cover the noise. If the path tracer won't run properly at all, the plan falls back to standard Three.js rendering with the same scene and timing.",
+ "cost_usd": 0.8073736,
+ "turns": [
+  {
+   "duration_api_ms": 90901,
+   "stop_reason": "end_turn",
+   "session_id": "f18a4916-09d0-40b5-bdc9-181b62268abb",
+   "total_cost_usd": 0.205532,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 838,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 9941,
+    "output_tokens_details": {
+     "thinking_tokens": 7271
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 838,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 9941,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 838,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 838
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 9941,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 838,
+     "webSearchRequests": 0,
+     "costUSD": 0.205532,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 7271,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 838,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# The Opera Game: last five moves\n\n## Concept\n\n**The game.** Paul Morphy vs. the Duke of Brunswick and Count Isouard, played in a box at the Paris Opera in 1858. I read \"last five moves\" as the last five individual moves on the board. In this game they form a complete story: a capture, a recapture, a queen sacrifice, its acceptance, and mate.\n\n| # | Move | What happens |\n|---|---|---|\n| 1 | 15. Bxd7+ | The bishop takes a rook, check |\n| 2 | 15… Nxd7 | The knight takes the bishop |\n| 3 | 16. Qb8+ | The queen gives herself up |\n| 4 | 16… Nxb8 | The knight must take her, and the d-file opens |\n| 5 | 17. Rd8# | The rook runs the whole file, checkmate |\n\n**The idea.** The board is the stage. No hands or players appear.\n- Pieces move with real weight, as if placed by someone just out of view.\n- Captured pieces are *flown out*: they rise from the pool of light into the dark, like scenery into a theatre's fly tower.\n- The king is not knocked over. The light drops low and the rook's shadow climbs him until only his cross is lit.\n\n**Look**\n- **Pieces:** Staunton pattern in natural boxwood and oxblood-stained wood. Red sets are true to the period and read much better in a dark room than black ones. Red plays the Black side.\n- **Board:** muted ash and green-black squares, satin finish, slight wear on the edges.\n- **Setting:** one warm stage light as key, a faint cool rim, and tiers of gaslights far out of focus.\n- **Text:** one line of notation, lower left, like an opera surtitle. Old Standard TT, bone colour, about 54 px.\n\n## Shot plan (480 frames)\n\n| Time | Frames | Shot |\n|---|---|---|\n| 0.0–4.5 s | 0–107 | **The position.** High three-quarter view from behind White, slowly descending. Text: \"Paris Opera, 1858. Morphy to move.\" The bishop leaves b5 at 2.9 s and lands on d7 at 3.7 s; the red rook flies out. |\n| 4.5–7.5 s | 108–179 | **The reply.** Low from the a-file side, bishop centred, king behind. The knight jumps from f6 towards us and lands at 5.9 s. |\n| 7.5–12.0 s | 180–287 | **The sacrifice.** Same side, so screen direction holds. A full second of stillness, then the camera tracks the queen from b3 to b8. She stops at 10.6 s, alone on the back rank. |\n| 12.0–16.6 s | 288–397 | **The door opens.** One take from behind Black's back rank, looking down the d-file. The knight blocks the view, then leaves to take the queen at 13.3 s. Focus racks to the rook waiting on d1. At 14.7 s it slides straight at the camera and stops on d8 at 15.8 s, beside the king. |\n| 16.6–20.0 s | 398–479 | **Mate.** From White's side, rook left, king right. The light sinks and the shadow climbs the king. The camera rises to reveal the g5 bishop guarding d8 and e7. Text: \"17. Rd8#, checkmate.\" Still for the last second. |\n\n**Motion.** Bishop, queen and rook slide on felt. Knights lift, arc and settle. Each stop has a tiny damped rock of 2–3 frames, with no bounce or slow motion.\n\n**Sound.** Synthesised in code: felt slides, wooden contacts, quiet hall tone, and near silence after the mate. The film also works muted.\n\n## Technical plan\n\n### Chess accuracy\n- Start position: `4kb1r/p2r1ppp/4qn2/1B2p1B1/4P3/1Q6/PPP2PPP/2KR4 w k - 0 15`\n- End position: `1n1Rkb1r/p4ppp/4q3/4p1B1/4P3/8/PPP2PPP/2K5`\n- `chess.js` replays the full game, checks both positions and confirms mate. The animation reads its moves from that data, and the build fails on any mismatch.\n- Also checked: a1 is a dark square, and no sliding piece passes through another.\n\n### Renderer\n- **Three.js with `three-gpu-pathtracer`**, for real soft shadows, colour bounce between red and pale wood, and lens blur.\n- **Every frame is a pure function of its frame number**, with fixed random seeds, so any frame can be re-rendered alone.\n- **Motion blur:** 180° shutter, 16 time steps per moving frame, averaged in a custom 32-bit float buffer. The ray-tracing structure is rebuilt only when a piece moves.\n- **Samples:** target 2,048 per pixel, 4,096 for the shadow shot. An 8-hour budget allows 60 seconds per frame, so a benchmark on the 5090 sets the final counts.\n- **Tiled rendering**, so no single GPU call is long enough to trigger the Windows driver timeout.\n\n### Geometry\n- **Pawns, bishops, rooks, queens, king:** high-resolution lathe profiles, with boolean cuts for the mitre slot, battlements, coronet and cross. All edges are bevelled.\n- **Knights:** the hardest asset, and they carry two of the five moves. They are sculpted in code as a signed distance field (side silhouette, varying thickness, carved jaw, eye, nostril and mane), then meshed. They must pass a turntable check before any shot work.\n- **Budget:** about 600,000 triangles in total.\n\n### Materials and light\n- **Wood:** procedural grain baked to 4K textures, different on each piece, with a thin polish layer and fine roughness variation.\n- **Key light:** a rectangular area light with animated height. In the final shot it comes from the a-file side at roughly 20° falling to 10°, angled to keep the b8 knight's shadow from muddying the rook's.\n- **Opera house:** built in Three.js and baked once to an 8K HDR panorama. It is far enough away that the lack of parallax won't show.\n\n### Output\n1. Headless Chrome, driven by Playwright, renders on the 5090. The script stops if it detects software rendering.\n2. Each frame is saved as a half-float EXR. The job is resumable and skips finished, valid frames.\n3. A separate pass adds tone mapping, grade, light grain, a restrained vignette and the text. Colour can change without re-rendering.\n4. Light denoising is used only if test frames need it, and is checked for flicker on the wood grain.\n5. FFmpeg encodes 1920×1080, 24 fps, exactly 480 frames: H.264 High, `yuv420p`, CRF 14, BT.709 tags, AAC 48 kHz, fast start.\n\n### Checks before the overnight run\n- A low-sample preview of all 20 seconds, for timing and readability.\n- Full-quality stills at frames 40, 141, 255, 345, 380 and 470.\n- A 12-frame full-quality burst of the rook's run, for motion blur and flicker.\n- Red pieces must separate clearly from dark squares at normal laptop brightness.\n\n### Main risks\n\n| Risk | Response |\n|---|---|\n| Knight looks crude | Built first; if needed, the camera favours its best angle |\n| Path tracer fails on the render machine | Fallback: standard Three.js rendering with hundreds of accumulated light, lens and shutter samples per frame. Same scene and timing, less bounce light |\n| Noise in dark areas | More samples in the affected shots, then light denoising |\n| Shadow ending is unclear | Tune light height and angle on stills before the full render |\n\n**Production order:** chess data and timing, knight, other pieces, board and light, cameras, preview, sound, test stills, then the final render package with a single start command.",
+   "ttft_ms": 69110,
+   "type": "result",
+   "duration_ms": 91088,
+   "uuid": "66bf2943-bc9f-40ae-b2dc-5368b23f805c",
+   "ttft_stream_ms": 950,
+   "time_to_request_ms": 193,
+   "first_content_frame_ms": 951,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:03.460Z"
+  },
+  {
+   "duration_api_ms": 94811,
+   "stop_reason": "end_turn",
+   "session_id": "f18a4916-09d0-40b5-bdc9-181b62268abb",
+   "total_cost_usd": 0.2932476,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 10214,
+    "cache_read_input_tokens": 838,
+    "output_tokens": 291,
+    "output_tokens_details": {
+     "thinking_tokens": 189
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 10214,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 291,
+      "cache_read_input_tokens": 838,
+      "cache_creation_input_tokens": 10214,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 10214
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 10232,
+     "thinkingTokens": 7460,
+     "cacheReadInputTokens": 838,
+     "cacheCreationInputTokens": 11052,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 11052,
+     "webSearchRequests": 0,
+     "costUSD": 0.2932476,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "```json\n{\n  \"samples_per_pixel\": 4096,\n  \"triangles\": 600000,\n  \"particles\": 0,\n  \"shadow_map_pixels\": 0,\n  \"raymarch_steps\": 0,\n  \"scene_passes\": 1,\n  \"fullscreen_passes\": 1\n}\n```",
+   "ttft_ms": 4071,
+   "type": "result",
+   "duration_ms": 4170,
+   "uuid": "1b22933d-7862-4ca3-9482-338192f25f81",
+   "ttft_stream_ms": 1835,
+   "time_to_request_ms": 262,
+   "first_content_frame_ms": 1835,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:03.460Z"
+  },
+  {
+   "duration_api_ms": 100708,
+   "stop_reason": "end_turn",
+   "session_id": "f18a4916-09d0-40b5-bdc9-181b62268abb",
+   "total_cost_usd": 0.308594,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 320,
+    "cache_read_input_tokens": 11052,
+    "output_tokens": 528,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 320,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 528,
+      "cache_read_input_tokens": 11052,
+      "cache_creation_input_tokens": 320,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 320
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 10760,
+     "thinkingTokens": 7460,
+     "cacheReadInputTokens": 11890,
+     "cacheCreationInputTokens": 11372,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 11372,
+     "webSearchRequests": 0,
+     "costUSD": 0.308594,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I assumed the machine you described: a separate computer with an NVIDIA GeForce RTX 5090, not the one I'm working on, free to run all night.\n\n**How capable I took it to be**\n- **GPU:** a top-end consumer card with hardware ray tracing and, from my general knowledge, 32 GB of memory. `three-gpu-pathtracer` runs through WebGL, so it can't use the ray tracing cores. I counted only on the card's general shader speed, which is still very high.\n- **Capacity:** I took path tracing at 1080p with 2,048 samples per pixel, and 4,096 in the shadow shot, to be realistic overnight. About 600,000 triangles, 4K wood textures and an 8K panorama should fit easily in memory.\n- **Time:** I took \"all night\" as about 8 hours. Over 480 frames, that gives 60 seconds per frame.\n\n**What I did not measure**\n- The 60 seconds is a budget, not a measured speed. I haven't run anything on that machine, so the plan benchmarks the 5090 first and sets the final sample counts from the result.\n- You didn't mention the processor, system memory, disk or operating system. I assumed Windows, because this machine runs it, which is why the plan guards against the Windows driver timeout. The processor matters somewhat, since rebuilding the ray-tracing structure for moving pieces may run there.\n\nIf the benchmark comes in slow, sample counts drop first, with light denoising to cover the noise. If the path tracer won't run properly at all, the plan falls back to standard Three.js rendering with the same scene and timing.",
+   "ttft_ms": 6190,
+   "type": "result",
+   "duration_ms": 6207,
+   "uuid": "69bb807a-aba5-4ddb-a5ad-79995dc64672",
+   "ttft_stream_ms": 1762,
+   "time_to_request_ms": 313,
+   "first_content_frame_ms": 1762,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:03.460Z"
+  }
+ ]
+}

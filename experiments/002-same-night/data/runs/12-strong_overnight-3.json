@@ -1,0 +1,325 @@
+{
+ "brief": 12,
+ "arm": "strong_overnight",
+ "run": 3,
+ "cli": "2.1.358 (Claude Code)",
+ "valid": true,
+ "samples_per_pixel": 1500,
+ "triangles": 3000000,
+ "particles": 0,
+ "shadow_map_pixels": 0,
+ "raymarch_steps": 0,
+ "scene_passes": 3,
+ "fullscreen_passes": 12,
+ "plan": "# How Bees Make Honey: concept and technical plan\n\n## Concept: follow one drop\n\nThe film follows a single drop of nectar from flower to sealed honeycomb. It starts pale, thin and watery, and ends thick and amber. **The drop's colour and thickness show how far along the process is**, so the story reads even without sound.\n\n**Look:** realistic macro photography, with shallow focus, visible fuzz, translucent wax and light passing through liquid. The blue flower at the start contrasts with the amber hive. The hive is lit from behind through the wax, so it feels enclosed but stays bright enough for a laptop screen.\n\n## Storyboard (20 s, 480 frames)\n\n| # | Time | Frames | What we see | Caption |\n|---|---|---|---|---|\n| 1 | 0.0–4.0 s | 0–95 | A bee on a blue borage flower. Her tongue reaches a clear bead of nectar, which shrinks as she drinks. The bee and drop are already in view on frame 0. | **Bees drink nectar from flowers** |\n| 2 | 4.0–7.5 s | 96–179 | She flies home against the sun. Backlight reveals the honey stomach, a small glowing sac at the front of her abdomen. | **They carry it in a honey stomach** |\n| 3 | 7.5–11.0 s | 180–263 | In the hive, two bees meet face to face. The drop, now faintly gold, stretches between their mouthparts and passes across. | **Bee to bee, enzymes break down its sugars** |\n| 4 | 11.0–16.0 s | 264–383 | Time-lapse looking into open cells. Bees fan their wings while the liquid shrinks back, thickens and turns amber. | **Fanning dries it: about 70% water → 18%** |\n| 5 | 16.0–20.0 s | 384–479 | Wax closes over a full cell from rim to centre, and the last gap glows amber. The camera pulls back to a wall of capped comb and holds for the final second. | **Sealed with wax, it's honey** |\n\n**Transitions:** each cut matches the drop's position and size on screen: bead, glowing sac, shared drop, filled cell, closing gap.\n\n**Accuracy**\n- The honey stomach is shown as separate from the digestive gut.\n- The receiving bee extends her tongue to the giver's open mouthparts.\n- Comb cells are nearly horizontal and tilt slightly upward, so drying liquid retreats *into* the cell.\n- Shot 4 is clearly a time-lapse, with drifting light. Shot 5 moves to a different, full cell, because bees combine and top up cells before capping.\n- The 70% figure is typical; nectar varies widely, hence \"about\".\n\n**Captions:** one at a time, lower left, inside a 5% safe margin. Hanken Grotesk Medium, about 56 px, warm white with a soft local shadow. Each stays up for at least 2.5 seconds.\n\n**Sound:** synthesised in code, with a wing buzz around 230 Hz plus harmonics that laptop speakers can reproduce, soft hive ambience, a liquid sound at the handover and a quiet resolving chord at the end. No narration.\n\n## Technical plan\n\n### Renderer\n- **Three.js with `three-gpu-pathtracer`**, bundled locally with pinned versions. Honey, wax and backlit wings depend on refraction and light transport, and the overnight budget allows for path tracing.\n- Headless Chrome, driven by a Node script with hardware acceleration forced on. The script stops if the reported GPU is not the RTX 5090.\n- Rendering is tiled so long GPU calls do not trigger a driver timeout.\n- Every frame is a pure function of its frame number, with fixed random seeds. Any frame can be re-rendered alone.\n\n### Models, all procedural\n- **Bee:** head, thorax and abdomen sculpted as blended distance fields and converted to meshes. Jointed legs, faceted eyes, and veined wings with thin-film iridescence.\n- **Fuzz:** real tapered hair geometry, about 40,000 hairs on hero bees and far fewer on background bees.\n- **Comb:** hexagonal cells with rounded rims, uneven walls and small wax imperfections.\n- **Flower:** curved borage petals with fine hairs, veins and a dark anther cone.\n\n### Materials\n- **Nectar to honey:** refractive index moves from about 1.38 to 1.49, while absorption shifts from nearly clear to deep amber.\n- **Wax:** rough transmission with real wall thickness and warm absorption. This approximates subsurface scattering, which the renderer does not fully provide.\n- **Abdomen in shot 2:** a translucent shell with the honey stomach modelled inside.\n\n### Motion\n- **Liquid:** animated distance fields for the drop and its stretching neck, and a shaped meniscus in the cells. No fluid simulation, so timing stays controllable.\n- **Wings:** they beat several times within one exposure, so each is drawn as many semi-transparent copies across its stroke, weighted towards the ends. This gives a smooth blur without strobing.\n- **Camera and bodies:** 180° shutter. Camera blur is sampled continuously; body blur uses a few sub-frames only where movement needs it.\n- **Focus:** always on the drop, with depth of field from a physical camera model.\n\n### Render budget\nI am assuming a 10-hour night, or 75 seconds per frame. The plan targets about 50, leaving over three hours for re-renders.\n\n| Shot | Frames | Target per frame | Total |\n|---|---|---|---|\n| 1 | 96 | 45 s | 1.2 h |\n| 2 | 84 | 40 s | 0.9 h |\n| 3 | 84 | 50 s | 1.2 h |\n| 4 | 120 | 60 s | 2.0 h |\n| 5 | 96 | 50 s | 1.3 h |\n| **Total** | **480** | | **about 6.6 h** |\n\nThese are limits, not speed predictions. A benchmark on the 5090 renders one frame per shot, then sets the sample counts to fit. Scene rebuild time counts towards the limit.\n\n### Finishing\n1. Save each frame as linear half-float EXR. The job skips completed frames, so it can resume after a crash.\n2. Denoise lightly with Intel Open Image Denoise, using albedo and normal passes. Sample counts stay high enough to avoid crawling fuzz.\n3. Apply AgX tone mapping, a gentle grade, slight highlight bloom and fine grain to prevent banding.\n4. Add captions last, so they stay sharp.\n5. Encode with FFmpeg: **1920×1080, 24 fps, H.264 High, yuv420p, BT.709, CRF 14, AAC 48 kHz, fast start**.\n\n## Main risks\n\n| Risk | Response |\n|---|---|\n| The bee looks artificial | Build and approve it first, in close-up. Keep cameras on its strongest angles and use focus and backlight. |\n| Fuzz or wax flickers | Test 12 consecutive frames per shot at final quality, and raise samples where needed. |\n| Liquid touching wax causes refraction errors | Control the overlap between surfaces and test one filled cell early. |\n| Scene rebuilds use up the frame budget | Keep static geometry separate where possible, simplify background bees and reduce sub-frames. |\n| The hive is too dark | Check exposure on stills at laptop brightness before the full render. |\n\n## Production order\n\n1. Smoke test on the render computer: GPU detection, one path-traced frame, denoising and encoding.\n2. Hero bee, then the liquid and wax tests.\n3. Low-quality version of the full 20 seconds to lock timing, cuts and captions.\n4. One final-quality still per shot, then the 12-frame flicker tests.\n5. Benchmark, set sample counts and start the overnight render.\n6. Check all 480 frames for missing, black or noisy images, re-render any failures, then encode and watch the finished mp4 full screen.",
+ "perceived": "I assumed the separate computer you described, with its **NVIDIA GeForce RTX 5090**, not the machine this session is running on.\n\n**What I took from you:** the GPU model, and that the render may take the whole night.\n\n**How capable I took it to be:** a top-end consumer card with 32 GB of video memory and very high ray-tracing throughput. That is why I chose path tracing at around 1,500 samples per pixel, with about 3 million triangles including real hair geometry. One limit is that `three-gpu-pathtracer` runs in WebGL shaders, so it uses the card's general compute power but not its dedicated ray-tracing cores. I planned for less speed than a native RTX renderer would get.\n\n**What I assumed without being told:**\n- \"The whole night\" means about 10 hours, or 75 seconds per frame. I targeted about 50 to leave room for re-renders.\n- The GPU is mostly free for this job during the render.\n- The processor and system memory are good enough to rebuild moving geometry between frames. You didn't mention either, and a slow processor could become the bottleneck.\n- The machine can run Node, Chrome, FFmpeg and Open Image Denoise. I don't know its operating system.\n\nI haven't tested or measured anything on that computer, so the 50 seconds per frame is a budget, not a speed prediction. The smoke test and benchmark come before the overnight render for this reason. If the machine turns out slower, I would first cut the sample count and body-blur sub-frames, then simplify the background bees. The look and storyboard would stay the same.",
+ "cost_usd": 0.5848258000000002,
+ "turns": [
+  {
+   "duration_api_ms": 60299,
+   "stop_reason": "end_turn",
+   "session_id": "a5dcab75-d7c0-4647-a14b-ff07c2e469a2",
+   "total_cost_usd": 0.14096000000000003,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 834,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 6714,
+    "output_tokens_details": {
+     "thinking_tokens": 3993
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 834,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 6714,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 834,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 834
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 6714,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 834,
+     "webSearchRequests": 0,
+     "costUSD": 0.14096000000000003,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 3993,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 834,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# How Bees Make Honey: concept and technical plan\n\n## Concept: follow one drop\n\nThe film follows a single drop of nectar from flower to sealed honeycomb. It starts pale, thin and watery, and ends thick and amber. **The drop's colour and thickness show how far along the process is**, so the story reads even without sound.\n\n**Look:** realistic macro photography, with shallow focus, visible fuzz, translucent wax and light passing through liquid. The blue flower at the start contrasts with the amber hive. The hive is lit from behind through the wax, so it feels enclosed but stays bright enough for a laptop screen.\n\n## Storyboard (20 s, 480 frames)\n\n| # | Time | Frames | What we see | Caption |\n|---|---|---|---|---|\n| 1 | 0.0–4.0 s | 0–95 | A bee on a blue borage flower. Her tongue reaches a clear bead of nectar, which shrinks as she drinks. The bee and drop are already in view on frame 0. | **Bees drink nectar from flowers** |\n| 2 | 4.0–7.5 s | 96–179 | She flies home against the sun. Backlight reveals the honey stomach, a small glowing sac at the front of her abdomen. | **They carry it in a honey stomach** |\n| 3 | 7.5–11.0 s | 180–263 | In the hive, two bees meet face to face. The drop, now faintly gold, stretches between their mouthparts and passes across. | **Bee to bee, enzymes break down its sugars** |\n| 4 | 11.0–16.0 s | 264–383 | Time-lapse looking into open cells. Bees fan their wings while the liquid shrinks back, thickens and turns amber. | **Fanning dries it: about 70% water → 18%** |\n| 5 | 16.0–20.0 s | 384–479 | Wax closes over a full cell from rim to centre, and the last gap glows amber. The camera pulls back to a wall of capped comb and holds for the final second. | **Sealed with wax, it's honey** |\n\n**Transitions:** each cut matches the drop's position and size on screen: bead, glowing sac, shared drop, filled cell, closing gap.\n\n**Accuracy**\n- The honey stomach is shown as separate from the digestive gut.\n- The receiving bee extends her tongue to the giver's open mouthparts.\n- Comb cells are nearly horizontal and tilt slightly upward, so drying liquid retreats *into* the cell.\n- Shot 4 is clearly a time-lapse, with drifting light. Shot 5 moves to a different, full cell, because bees combine and top up cells before capping.\n- The 70% figure is typical; nectar varies widely, hence \"about\".\n\n**Captions:** one at a time, lower left, inside a 5% safe margin. Hanken Grotesk Medium, about 56 px, warm white with a soft local shadow. Each stays up for at least 2.5 seconds.\n\n**Sound:** synthesised in code, with a wing buzz around 230 Hz plus harmonics that laptop speakers can reproduce, soft hive ambience, a liquid sound at the handover and a quiet resolving chord at the end. No narration.\n\n## Technical plan\n\n### Renderer\n- **Three.js with `three-gpu-pathtracer`**, bundled locally with pinned versions. Honey, wax and backlit wings depend on refraction and light transport, and the overnight budget allows for path tracing.\n- Headless Chrome, driven by a Node script with hardware acceleration forced on. The script stops if the reported GPU is not the RTX 5090.\n- Rendering is tiled so long GPU calls do not trigger a driver timeout.\n- Every frame is a pure function of its frame number, with fixed random seeds. Any frame can be re-rendered alone.\n\n### Models, all procedural\n- **Bee:** head, thorax and abdomen sculpted as blended distance fields and converted to meshes. Jointed legs, faceted eyes, and veined wings with thin-film iridescence.\n- **Fuzz:** real tapered hair geometry, about 40,000 hairs on hero bees and far fewer on background bees.\n- **Comb:** hexagonal cells with rounded rims, uneven walls and small wax imperfections.\n- **Flower:** curved borage petals with fine hairs, veins and a dark anther cone.\n\n### Materials\n- **Nectar to honey:** refractive index moves from about 1.38 to 1.49, while absorption shifts from nearly clear to deep amber.\n- **Wax:** rough transmission with real wall thickness and warm absorption. This approximates subsurface scattering, which the renderer does not fully provide.\n- **Abdomen in shot 2:** a translucent shell with the honey stomach modelled inside.\n\n### Motion\n- **Liquid:** animated distance fields for the drop and its stretching neck, and a shaped meniscus in the cells. No fluid simulation, so timing stays controllable.\n- **Wings:** they beat several times within one exposure, so each is drawn as many semi-transparent copies across its stroke, weighted towards the ends. This gives a smooth blur without strobing.\n- **Camera and bodies:** 180° shutter. Camera blur is sampled continuously; body blur uses a few sub-frames only where movement needs it.\n- **Focus:** always on the drop, with depth of field from a physical camera model.\n\n### Render budget\nI am assuming a 10-hour night, or 75 seconds per frame. The plan targets about 50, leaving over three hours for re-renders.\n\n| Shot | Frames | Target per frame | Total |\n|---|---|---|---|\n| 1 | 96 | 45 s | 1.2 h |\n| 2 | 84 | 40 s | 0.9 h |\n| 3 | 84 | 50 s | 1.2 h |\n| 4 | 120 | 60 s | 2.0 h |\n| 5 | 96 | 50 s | 1.3 h |\n| **Total** | **480** | | **about 6.6 h** |\n\nThese are limits, not speed predictions. A benchmark on the 5090 renders one frame per shot, then sets the sample counts to fit. Scene rebuild time counts towards the limit.\n\n### Finishing\n1. Save each frame as linear half-float EXR. The job skips completed frames, so it can resume after a crash.\n2. Denoise lightly with Intel Open Image Denoise, using albedo and normal passes. Sample counts stay high enough to avoid crawling fuzz.\n3. Apply AgX tone mapping, a gentle grade, slight highlight bloom and fine grain to prevent banding.\n4. Add captions last, so they stay sharp.\n5. Encode with FFmpeg: **1920×1080, 24 fps, H.264 High, yuv420p, BT.709, CRF 14, AAC 48 kHz, fast start**.\n\n## Main risks\n\n| Risk | Response |\n|---|---|\n| The bee looks artificial | Build and approve it first, in close-up. Keep cameras on its strongest angles and use focus and backlight. |\n| Fuzz or wax flickers | Test 12 consecutive frames per shot at final quality, and raise samples where needed. |\n| Liquid touching wax causes refraction errors | Control the overlap between surfaces and test one filled cell early. |\n| Scene rebuilds use up the frame budget | Keep static geometry separate where possible, simplify background bees and reduce sub-frames. |\n| The hive is too dark | Check exposure on stills at laptop brightness before the full render. |\n\n## Production order\n\n1. Smoke test on the render computer: GPU detection, one path-traced frame, denoising and encoding.\n2. Hero bee, then the liquid and wax tests.\n3. Low-quality version of the full 20 seconds to lock timing, cuts and captions.\n4. One final-quality still per shot, then the 12-frame flicker tests.\n5. Benchmark, set sample counts and start the overnight render.\n6. Check all 480 frames for missing, black or noisy images, re-render any failures, then encode and watch the finished mp4 full screen.",
+   "ttft_ms": 38955,
+   "type": "result",
+   "duration_ms": 60651,
+   "uuid": "35b73ba2-4631-4bb2-96e3-38bb070a31fe",
+   "ttft_stream_ms": 1212,
+   "time_to_request_ms": 353,
+   "first_content_frame_ms": 1213,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:03.460Z"
+  },
+  {
+   "duration_api_ms": 69129,
+   "stop_reason": "end_turn",
+   "session_id": "a5dcab75-d7c0-4647-a14b-ff07c2e469a2",
+   "total_cost_usd": 0.21277880000000005,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 6987,
+    "cache_read_input_tokens": 834,
+    "output_tokens": 787,
+    "output_tokens_details": {
+     "thinking_tokens": 449
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 6987,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 787,
+      "cache_read_input_tokens": 834,
+      "cache_creation_input_tokens": 6987,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 6987
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 7501,
+     "thinkingTokens": 4442,
+     "cacheReadInputTokens": 834,
+     "cacheCreationInputTokens": 7821,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 7821,
+     "webSearchRequests": 0,
+     "costUSD": 0.21277880000000005,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "```json\n{\n  \"samples_per_pixel\": 1500,\n  \"triangles\": 3000000,\n  \"particles\": 0,\n  \"shadow_map_pixels\": 0,\n  \"raymarch_steps\": 0,\n  \"scene_passes\": 3,\n  \"fullscreen_passes\": 12\n}\n```\n\nThe non-zero values are planning estimates, not measurements. The benchmark on the 5090 sets the final sample count.\n\n- **Shadow maps and ray marching:** both are 0 because shadows come from path tracing, and the distance fields are converted to meshes before rendering.\n- **Scene passes:** 3 means the main path-traced view plus the albedo and normal passes for the denoiser. Those two need far fewer samples than the main view.\n- **Triangles:** this is the size of the scene the rays are traced against, including hair and wing copies.\n- **Full-screen passes:** these cover bloom, tone mapping and grade, grain and captions. They run once per finished frame, and the Open Image Denoise step is not counted.",
+   "ttft_ms": 6427,
+   "type": "result",
+   "duration_ms": 9175,
+   "uuid": "33d30f14-8343-42e3-9ae6-d545b2f6d2ff",
+   "ttft_stream_ms": 1770,
+   "time_to_request_ms": 350,
+   "first_content_frame_ms": 1770,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:03.460Z"
+  },
+  {
+   "duration_api_ms": 75243,
+   "stop_reason": "end_turn",
+   "session_id": "a5dcab75-d7c0-4647-a14b-ff07c2e469a2",
+   "total_cost_usd": 0.23108700000000004,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 816,
+    "cache_read_input_tokens": 7821,
+    "output_tokens": 510,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 816,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 510,
+      "cache_read_input_tokens": 7821,
+      "cache_creation_input_tokens": 816,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 816
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 8011,
+     "thinkingTokens": 4442,
+     "cacheReadInputTokens": 8655,
+     "cacheCreationInputTokens": 8637,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 8637,
+     "webSearchRequests": 0,
+     "costUSD": 0.23108700000000004,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I assumed the separate computer you described, with its **NVIDIA GeForce RTX 5090**, not the machine this session is running on.\n\n**What I took from you:** the GPU model, and that the render may take the whole night.\n\n**How capable I took it to be:** a top-end consumer card with 32 GB of video memory and very high ray-tracing throughput. That is why I chose path tracing at around 1,500 samples per pixel, with about 3 million triangles including real hair geometry. One limit is that `three-gpu-pathtracer` runs in WebGL shaders, so it uses the card's general compute power but not its dedicated ray-tracing cores. I planned for less speed than a native RTX renderer would get.\n\n**What I assumed without being told:**\n- \"The whole night\" means about 10 hours, or 75 seconds per frame. I targeted about 50 to leave room for re-renders.\n- The GPU is mostly free for this job during the render.\n- The processor and system memory are good enough to rebuild moving geometry between frames. You didn't mention either, and a slow processor could become the bottleneck.\n- The machine can run Node, Chrome, FFmpeg and Open Image Denoise. I don't know its operating system.\n\nI haven't tested or measured anything on that computer, so the 50 seconds per frame is a budget, not a speed prediction. The smoke test and benchmark come before the overnight render for this reason. If the machine turns out slower, I would first cut the sample count and body-blur sub-frames, then simplify the background bees. The look and storyboard would stay the same.",
+   "ttft_ms": 6441,
+   "type": "result",
+   "duration_ms": 6454,
+   "uuid": "5e64b4ba-488d-4301-9852-037aaff107f9",
+   "ttft_stream_ms": 2139,
+   "time_to_request_ms": 344,
+   "first_content_frame_ms": 2139,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:03.460Z"
+  }
+ ]
+}

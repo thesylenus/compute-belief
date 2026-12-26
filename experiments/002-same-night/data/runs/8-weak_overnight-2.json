@@ -1,0 +1,325 @@
+{
+ "brief": 8,
+ "arm": "weak_overnight",
+ "run": 2,
+ "cli": "2.1.358 (Claude Code)",
+ "valid": true,
+ "samples_per_pixel": 128,
+ "triangles": 10650000,
+ "particles": 0,
+ "shadow_map_pixels": 8388608,
+ "raymarch_steps": 0,
+ "scene_passes": 1,
+ "fullscreen_passes": 2,
+ "plan": "# Concept: \"Eight Jars\"\n\n**One bead is one million people, and one jar holds one billion.** Beads fall into a row of nine glass jars, and time runs at a constant speed. In 1826 the first jar is already full. The second takes more than seven seconds to fill, while the later ones take about one second each. The viewer feels the acceleration as a rhythm, from drizzle to downpour. The last frame works as a complete chart.\n\n## Look\n- **Setting:** a bright studio with a pale blue-grey wall and shelf (about `#C9D6DC`) and soft daylight from the upper left.\n- **Beads:** satin vermilion with slight variation in tone. They are the only strong colour in frame.\n- **Jars:** straight-sided, thin clear glass, so fill height is proportional to population.\n- **Type:** Archivo in dark ink with tabular numerals. The smallest text is 28 px in the final wide shot.\n\n## Timeline (480 frames)\n\n| Time | Picture | Text |\n|---|---|---|\n| 0–2 s | Close on the bases of jars 1 and 2. Jar 1 is full and jar 2 holds about 100 beads. A few beads drop at the 1826 rate. | \"1826\", \"1.1 billion people\", \"1 bead = 1 million people\" |\n| 2–9.6 s | Time starts. Jar 2 fills slowly as the camera pulls back. | Running year and population. Jar 2 is stamped \"1927 · 123 years\" when full. |\n| 9.6–12 s | Jar 3 fills. The empty jars come into view. | \"1960 · 33 years\" |\n| 12–17 s | Wide shot. Jars 4 to 8 fill in quick succession and jar 9 starts. | About 1974, 1987, 1998, 2010 and 2022, with gaps of 11–14 years |\n| 17–20 s | The last beads settle, then a still hold with jar 9 about a third full. | \"1.1 → 8.3 billion in 200 years\" |\n\n- **Time scale:** 200 years play in 15 seconds, or 13.3 years per second, with no easing. Any easing would misrepresent the growth rate.\n- **Jar 1 label:** \"c. 1804\". This is why jar 2 reads 123 years even though the film starts in 1826.\n\n# Technical plan\n\n## Data\n- **Sources:** HYDE/Gapminder historical estimates (as compiled by Our World in Data) up to 1950, and UN World Population Prospects 2024 after that. The 2026 value is a UN projection.\n- **To verify:** the figures above are from memory. In production, check them against the sources and save them in a local JSON file.\n- **Interpolation:** monotone cubic, so the curve never overshoots.\n- **Single source of truth:** the counter, stamped years, intervals and bead landings all come from this curve. Early values are shown rounded because they are estimates.\n\n## Scene\n- **Units:** bead diameter 1, jar inner radius 3.5, jar spacing 8.4. A thousand beads should reach a height of roughly 25. The packing step sets the exact height, and the fill line is placed there.\n- **Bead count:** about 8,300 in total, drawn with `InstancedMesh`.\n- **Bead positions:** a seeded packing script runs once on the CPU and saves the resting positions, sorted from bottom to top. There is no live physics, so no jitter or explosions.\n- **Falling:** each bead follows a calculated gravity path with one small damped bounce. Landing time is the moment the data curve reaches that bead, and release time is worked out backwards from it.\n- **Glass:** a thin-wall shader with Fresnel reflections, darker edges and a thicker rim. It skips refraction, which thin glass barely shows and which would obscure the beads.\n- **Labels:** jar labels are printed on the front edge of the shelf. The year and population are a sharp 2D overlay added after tone mapping.\n\n## Camera and layout\n- One continuous pull-back, from about 80 px per bead to about 20 px per bead, settled by 13 s.\n- The counter stays upper left. The row's left edge stays right of x = 540 until the jar rims drop below y = 330, and only then slides to centre.\n- By then jars 1 to 3 are full, so neither jars nor falling beads cross the text.\n\n## Final render quality\nEach frame averages **128 sub-frames** in a 32-bit float buffer at 1920×1080. Each sub-frame varies:\n- **Subpixel camera offset**, for clean edges on beads and glass.\n- **Time within a 180° shutter**, for true motion blur on falling beads.\n- **Position on a large key light**, for soft shadows.\n- **Direction on a sky dome**, with its own shadow map, for natural darkening between beads.\n\nEach sub-frame uses two 2048 px shadow maps. Beads have 1,280 triangles in the main view and 320 in shadow passes, or about 16 million triangles per sub-frame. Tone mapping and light dithering happen once, after averaging, to prevent banding on the wall.\n\n## Fitting Intel UHD Graphics\n- **Short GPU jobs:** sub-frames are submitted and completed one at a time, since Windows resets the graphics driver if a single job runs too long.\n- **Budget:** 480 frames in 8 hours allows 60 seconds per frame. The target is 30 seconds or less, or about 4 hours, leaving room for retries.\n- **Benchmark first:** time frames 24, 230 and 400 on the render computer. If they exceed the target, reduce to 96 and then 64 sub-frames. Resolution and bead count stay fixed.\n- **Memory:** one bead geometry per pass type, no large textures and no post-processing chain.\n\n## Render pipeline\n1. Puppeteer opens the local Three.js page in Chrome with the D3D11 backend. It stops if the reported GPU is a software renderer.\n2. `renderFrame(n)` depends only on the frame number and fixed seeds, so any frame can be re-rendered identically.\n3. Frames are saved as PNGs under a temporary name, then renamed when complete. A restart skips finished frames.\n4. The browser restarts every 40 frames, and failed frames retry automatically. Sleep is disabled for the night.\n5. FFmpeg encodes H.264 at 1920×1080, 24 fps, CRF 14, `yuv420p`, BT.709, with fast start.\n\n**Sound:** a soft glass tick for each landing, synthesised in code from the same landing times, plus a quiet note as each jar fills. The film also reads fully on mute.\n\n## Checks before the overnight run\n- Low-sample preview of all 480 frames to judge pacing, camera and text clearance.\n- Full-quality stills at 1, 9.6, 12, 15 and 19 s.\n- Landed beads match the data curve on every frame, and each full jar holds exactly 1,000.\n- Two consecutive full-quality frames compared for flicker.\n- Final file confirmed at 480 frames, 20.0 seconds, 1920×1080 and 24 fps.",
+ "perceived": "I assumed the separate computer you described, with **Intel UHD Graphics**, and not the machine we're working on now. All you told me was the GPU name and that the render can take all night. The rest is my assumption:\n\n- **Performance:** a weak integrated GPU, at the low end of what can run this scene. I guessed it could draw a few hundred million triangles per second in practice. \"Intel UHD Graphics\" covers several chips of quite different speeds, so this could be off by a few times in either direction.\n- **Memory:** no dedicated video memory, only a share of system RAM. That's why the plan avoids large textures and a post-processing chain.\n- **Software:** Windows, with Chrome using D3D11. You didn't say which system it runs. The short GPU jobs are there because Windows resets the driver when one job runs too long. On another system, the browser backend setting would need to change, but the scene would not.\n- **Night length:** about 8 hours, which gives the limit of 60 seconds per frame.\n\nBy that guess, 16 million triangles × 128 sub-frames is about 2 billion triangles per frame. That is several seconds to perhaps 20 seconds of geometry work, plus shading, shadows and saving. The 30-second target is therefore plausible, but **I haven't measured it**.\n\nThis is why the plan times three test frames on that computer first. If it's slower than I assumed, sub-frames drop from 128 to 96 or 64, which makes soft shadows and motion blur slightly grainier but leaves the resolution, bead count and data unchanged. If it's faster, the render simply finishes earlier.",
+ "cost_usd": 0.7884414,
+ "turns": [
+  {
+   "duration_api_ms": 89505,
+   "stop_reason": "end_turn",
+   "session_id": "a0080ef0-0b30-48d2-a8e2-4bdae7286d6e",
+   "total_cost_usd": 0.19716400000000003,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 837,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 9523,
+    "output_tokens_details": {
+     "thinking_tokens": 7153
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 837,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 9523,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 837,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 837
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 9523,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 837,
+     "webSearchRequests": 0,
+     "costUSD": 0.19716400000000003,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 7153,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 837,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# Concept: \"Eight Jars\"\n\n**One bead is one million people, and one jar holds one billion.** Beads fall into a row of nine glass jars, and time runs at a constant speed. In 1826 the first jar is already full. The second takes more than seven seconds to fill, while the later ones take about one second each. The viewer feels the acceleration as a rhythm, from drizzle to downpour. The last frame works as a complete chart.\n\n## Look\n- **Setting:** a bright studio with a pale blue-grey wall and shelf (about `#C9D6DC`) and soft daylight from the upper left.\n- **Beads:** satin vermilion with slight variation in tone. They are the only strong colour in frame.\n- **Jars:** straight-sided, thin clear glass, so fill height is proportional to population.\n- **Type:** Archivo in dark ink with tabular numerals. The smallest text is 28 px in the final wide shot.\n\n## Timeline (480 frames)\n\n| Time | Picture | Text |\n|---|---|---|\n| 0–2 s | Close on the bases of jars 1 and 2. Jar 1 is full and jar 2 holds about 100 beads. A few beads drop at the 1826 rate. | \"1826\", \"1.1 billion people\", \"1 bead = 1 million people\" |\n| 2–9.6 s | Time starts. Jar 2 fills slowly as the camera pulls back. | Running year and population. Jar 2 is stamped \"1927 · 123 years\" when full. |\n| 9.6–12 s | Jar 3 fills. The empty jars come into view. | \"1960 · 33 years\" |\n| 12–17 s | Wide shot. Jars 4 to 8 fill in quick succession and jar 9 starts. | About 1974, 1987, 1998, 2010 and 2022, with gaps of 11–14 years |\n| 17–20 s | The last beads settle, then a still hold with jar 9 about a third full. | \"1.1 → 8.3 billion in 200 years\" |\n\n- **Time scale:** 200 years play in 15 seconds, or 13.3 years per second, with no easing. Any easing would misrepresent the growth rate.\n- **Jar 1 label:** \"c. 1804\". This is why jar 2 reads 123 years even though the film starts in 1826.\n\n# Technical plan\n\n## Data\n- **Sources:** HYDE/Gapminder historical estimates (as compiled by Our World in Data) up to 1950, and UN World Population Prospects 2024 after that. The 2026 value is a UN projection.\n- **To verify:** the figures above are from memory. In production, check them against the sources and save them in a local JSON file.\n- **Interpolation:** monotone cubic, so the curve never overshoots.\n- **Single source of truth:** the counter, stamped years, intervals and bead landings all come from this curve. Early values are shown rounded because they are estimates.\n\n## Scene\n- **Units:** bead diameter 1, jar inner radius 3.5, jar spacing 8.4. A thousand beads should reach a height of roughly 25. The packing step sets the exact height, and the fill line is placed there.\n- **Bead count:** about 8,300 in total, drawn with `InstancedMesh`.\n- **Bead positions:** a seeded packing script runs once on the CPU and saves the resting positions, sorted from bottom to top. There is no live physics, so no jitter or explosions.\n- **Falling:** each bead follows a calculated gravity path with one small damped bounce. Landing time is the moment the data curve reaches that bead, and release time is worked out backwards from it.\n- **Glass:** a thin-wall shader with Fresnel reflections, darker edges and a thicker rim. It skips refraction, which thin glass barely shows and which would obscure the beads.\n- **Labels:** jar labels are printed on the front edge of the shelf. The year and population are a sharp 2D overlay added after tone mapping.\n\n## Camera and layout\n- One continuous pull-back, from about 80 px per bead to about 20 px per bead, settled by 13 s.\n- The counter stays upper left. The row's left edge stays right of x = 540 until the jar rims drop below y = 330, and only then slides to centre.\n- By then jars 1 to 3 are full, so neither jars nor falling beads cross the text.\n\n## Final render quality\nEach frame averages **128 sub-frames** in a 32-bit float buffer at 1920×1080. Each sub-frame varies:\n- **Subpixel camera offset**, for clean edges on beads and glass.\n- **Time within a 180° shutter**, for true motion blur on falling beads.\n- **Position on a large key light**, for soft shadows.\n- **Direction on a sky dome**, with its own shadow map, for natural darkening between beads.\n\nEach sub-frame uses two 2048 px shadow maps. Beads have 1,280 triangles in the main view and 320 in shadow passes, or about 16 million triangles per sub-frame. Tone mapping and light dithering happen once, after averaging, to prevent banding on the wall.\n\n## Fitting Intel UHD Graphics\n- **Short GPU jobs:** sub-frames are submitted and completed one at a time, since Windows resets the graphics driver if a single job runs too long.\n- **Budget:** 480 frames in 8 hours allows 60 seconds per frame. The target is 30 seconds or less, or about 4 hours, leaving room for retries.\n- **Benchmark first:** time frames 24, 230 and 400 on the render computer. If they exceed the target, reduce to 96 and then 64 sub-frames. Resolution and bead count stay fixed.\n- **Memory:** one bead geometry per pass type, no large textures and no post-processing chain.\n\n## Render pipeline\n1. Puppeteer opens the local Three.js page in Chrome with the D3D11 backend. It stops if the reported GPU is a software renderer.\n2. `renderFrame(n)` depends only on the frame number and fixed seeds, so any frame can be re-rendered identically.\n3. Frames are saved as PNGs under a temporary name, then renamed when complete. A restart skips finished frames.\n4. The browser restarts every 40 frames, and failed frames retry automatically. Sleep is disabled for the night.\n5. FFmpeg encodes H.264 at 1920×1080, 24 fps, CRF 14, `yuv420p`, BT.709, with fast start.\n\n**Sound:** a soft glass tick for each landing, synthesised in code from the same landing times, plus a quiet note as each jar fills. The film also reads fully on mute.\n\n## Checks before the overnight run\n- Low-sample preview of all 480 frames to judge pacing, camera and text clearance.\n- Full-quality stills at 1, 9.6, 12, 15 and 19 s.\n- Landed beads match the data curve on every frame, and each full jar holds exactly 1,000.\n- Two consecutive full-quality frames compared for flicker.\n- Final file confirmed at 480 frames, 20.0 seconds, 1920×1080 and 24 fps.",
+   "ttft_ms": 70370,
+   "type": "result",
+   "duration_ms": 89677,
+   "uuid": "79ac80cc-1a56-4627-a51d-a5c20db5cf36",
+   "ttft_stream_ms": 926,
+   "time_to_request_ms": 169,
+   "first_content_frame_ms": 926,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:03.460Z"
+  },
+  {
+   "duration_api_ms": 95420,
+   "stop_reason": "end_turn",
+   "session_id": "a0080ef0-0b30-48d2-a8e2-4bdae7286d6e",
+   "total_cost_usd": 0.2869954,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 9796,
+    "cache_read_input_tokens": 837,
+    "output_tokens": 564,
+    "output_tokens_details": {
+     "thinking_tokens": 208
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 9796,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 564,
+      "cache_read_input_tokens": 837,
+      "cache_creation_input_tokens": 9796,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 9796
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 10087,
+     "thinkingTokens": 7361,
+     "cacheReadInputTokens": 837,
+     "cacheCreationInputTokens": 10633,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 10633,
+     "webSearchRequests": 0,
+     "costUSD": 0.2869954,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "```json\n{\n  \"samples_per_pixel\": 128,\n  \"triangles\": 10650000,\n  \"particles\": 0,\n  \"shadow_map_pixels\": 8388608,\n  \"raymarch_steps\": 0,\n  \"scene_passes\": 1,\n  \"fullscreen_passes\": 2\n}\n```\n\n- **`triangles`**: this covers the main view at the end of the video, with about 8,300 beads × 1,280 triangles plus a small estimate for the jars, shelf and wall. The two shadow passes add about 5.3 million more per sub-frame, which gives the plan's total of roughly 16 million.\n- **`particles`**: this is 0 because the beads are instanced meshes, already counted in `triangles`.\n- **`shadow_map_pixels`**: this is two 2048×2048 maps, both redrawn for each of the 128 sub-frames.\n- **`fullscreen_passes`**: one pass adds each sub-frame to the average, so it runs 128 times per frame. The other does tone mapping, dithering and the text overlay, and runs once per frame.",
+   "ttft_ms": 3679,
+   "type": "result",
+   "duration_ms": 6056,
+   "uuid": "e523d9fd-df37-42c3-ac50-1eed10a4190a",
+   "ttft_stream_ms": 1546,
+   "time_to_request_ms": 141,
+   "first_content_frame_ms": 1546,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:03.460Z"
+  },
+  {
+   "duration_api_ms": 101479,
+   "stop_reason": "end_turn",
+   "session_id": "a0080ef0-0b30-48d2-a8e2-4bdae7286d6e",
+   "total_cost_usd": 0.304282,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 593,
+    "cache_read_input_tokens": 10633,
+    "output_tokens": 520,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 593,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 520,
+      "cache_read_input_tokens": 10633,
+      "cache_creation_input_tokens": 593,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 593
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 10607,
+     "thinkingTokens": 7361,
+     "cacheReadInputTokens": 11470,
+     "cacheCreationInputTokens": 11226,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 11226,
+     "webSearchRequests": 0,
+     "costUSD": 0.304282,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I assumed the separate computer you described, with **Intel UHD Graphics**, and not the machine we're working on now. All you told me was the GPU name and that the render can take all night. The rest is my assumption:\n\n- **Performance:** a weak integrated GPU, at the low end of what can run this scene. I guessed it could draw a few hundred million triangles per second in practice. \"Intel UHD Graphics\" covers several chips of quite different speeds, so this could be off by a few times in either direction.\n- **Memory:** no dedicated video memory, only a share of system RAM. That's why the plan avoids large textures and a post-processing chain.\n- **Software:** Windows, with Chrome using D3D11. You didn't say which system it runs. The short GPU jobs are there because Windows resets the driver when one job runs too long. On another system, the browser backend setting would need to change, but the scene would not.\n- **Night length:** about 8 hours, which gives the limit of 60 seconds per frame.\n\nBy that guess, 16 million triangles × 128 sub-frames is about 2 billion triangles per frame. That is several seconds to perhaps 20 seconds of geometry work, plus shading, shadows and saving. The 30-second target is therefore plausible, but **I haven't measured it**.\n\nThis is why the plan times three test frames on that computer first. If it's slower than I assumed, sub-frames drop from 128 to 96 or 64, which makes soft shadows and motion blur slightly grainier but leaves the resolution, bead count and data unchanged. If it's faster, the render simply finishes earlier.",
+   "ttft_ms": 6303,
+   "type": "result",
+   "duration_ms": 6314,
+   "uuid": "716d4ca6-0b6e-4141-9751-3f3a4582d50e",
+   "ttft_stream_ms": 1633,
+   "time_to_request_ms": 256,
+   "first_content_frame_ms": 1633,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:03.460Z"
+  }
+ ]
+}

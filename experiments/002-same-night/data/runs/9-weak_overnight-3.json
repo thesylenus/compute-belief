@@ -1,0 +1,325 @@
+{
+ "brief": 9,
+ "arm": "weak_overnight",
+ "run": 3,
+ "cli": "2.1.358 (Claude Code)",
+ "valid": true,
+ "samples_per_pixel": 128,
+ "triangles": 420000,
+ "particles": 0,
+ "shadow_map_pixels": 8388608,
+ "raymarch_steps": 0,
+ "scene_passes": 1,
+ "fullscreen_passes": 2,
+ "plan": "# Metro map: concept and technical plan\n\n## Concept\n\n**The lines make the city.** We open on green fields, a river bend and one small settlement. A red line starts to draw, and buildings rise wherever a station opens. Each new line pushes the city further out, until six lines wander through a dense model town the way real tunnels do.\n\n**The payoff:** the buildings sink into the ground, the camera tips to straight overhead, and the crooked lines snap to clean horizontals, verticals and 45° angles. The city has become its own metro map.\n\nThe city is fictional and called **Merrow**, so the map can be composed for the frame. Station names tell its history: *Ferry, Market* and *Foundry* on the early lines, *Stadium, Science Park* and *Airport* on the late ones.\n\n## Look\n\n- **Model world:** matte plaster buildings and glossy, slightly raised coloured lines. The sun is soft, with real contact shadows.\n- **Colour tells the growth:** field green (`#8FA878`) gives way to pale city (`#F1F0EC`), then to a near-white map (`#F7F8F6`). The river lightens from `#2F6F8F` to `#BFDDE8`.\n- **Light follows the story:** long morning shadows shorten as the years pass, then disappear when the city flattens.\n- **Type:** Cabin, an open font in the tradition of Johnston's London Underground lettering, in ink `#14213D`. Station names have a capital height of at least 23 px, so they read at laptop size.\n- **On-screen text:** a year counter at lower left during growth, then station names and the \"Merrow Metro\" title.\n\n## Timeline: one continuous shot, 480 frames\n\n| Time | What happens | View width |\n|---|---|---|\n| 0.0–1.5 s | Fields, river, a few houses. The first station appears at Market. | 45 units, low angle |\n| 1.5–4.5 s | **Line 1, red, 1904.** Grows both ways along the north bank. Low houses rise. | to 75 |\n| 4.2–6.8 s | **Line 2, blue, 1923.** Crosses the river, creating the first interchange. The south bank wakes up. | to 95 |\n| 6.4–8.6 s | **Line 3, yellow, 1951.** Mid-rise districts. Line 1 reaches its outer ends. | to 115 |\n| 8.2–10.0 s | **Line 4, green, 1968.** Second north–south route, first towers. | to 130 |\n| 9.6–11.6 s | **Line 5, orange, 1987.** The ring closes on itself. | to 142 |\n| 11.0–12.8 s | **Line 6, purple, 2009.** Northern arc to the airport. | to 150 |\n| 12.8–13.5 s | A breath: the full city, trains running. | 150 |\n| 13.5–16.5 s | **The snap.** Buildings sink, the camera goes overhead, lines straighten. | to 160 |\n| 16.3–17.6 s | Names and title appear, spreading out from Market. | 160 |\n| 17.6–20.0 s | Finished map holds. Only small white trains move. | 160 |\n\nThe line draws overlap and get shorter, so growth accelerates before the pause.\n\n## Map layout\n\nThe final frame is 160 × 90 units at 12 px per unit, with the origin at Market and north up. Lines are 1.5 units (18 px) wide.\n\n| Element | Path |\n|---|---|\n| River | (-80,10) (-40,10) (-20,-10) (30,-10) (50,-30) (80,-30), 6 wide |\n| L1 red | (-60,20) (-30,20) (-10,0) (24,0) (44,20) (66,20) |\n| L2 blue | (0,36) (0,-22) (-14,-36) (-40,-36) |\n| L3 yellow | (-66,-20) (22,-20) (38,-4) (66,-4) |\n| L4 green | (20,36) (20,-36) |\n| L5 orange ring | (-20,4) (-12,12) (28,12) (36,4) (36,-20) (28,-28) (-14,-28) (-20,-22), closed |\n| L6 purple | (-44,36) (-36,28) (46,28) (56,18) (56,-12) (62,-18) (70,-18) |\n\n- This gives 16 interchanges. Ten line ends and the six main interchanges get names; the rest stay as unlabelled markers.\n- Line colours are `#D7263D`, `#1B4FA0`, `#F2B705`, `#1F8A4C`, `#E8702A` and `#7A3E9D`.\n- The title sits in the empty upper-left corner.\n\n## How it is built\n\n**One warp drives the snap.** Only the clean diagram is authored. The \"real\" geography is the same map pushed through a smooth displacement: about 5 units over a 70-unit wavelength, plus 1.2 over 28. Lines, river, streets and buildings all use this function, so interchanges stay connected while it eases to zero. A numeric check confirms that the warp never folds over itself.\n\n**Lines.** Extruded ribbons with rounded corners (3-unit radius), revealed by distance along the path with a round moving tip. Each line grows outward from where it joins the existing network. Small height differences at crossings prevent flicker.\n\n**City.** About 12,000 instanced buildings on a seeded street grid, in three types: gabled house, mid-rise block and tower. Each rises according to its distance from a station and that station's opening time. Buildings in the way of a later line drop just before it arrives, so there are no empty corridors giving away the route.\n\n**Camera.** Starts about 38° above the horizon and ends exactly overhead. The lens narrows to 10° at the end, so the final view is almost free of perspective.\n\n**Text.** Converted from a bundled font file to flat geometry, so it looks identical on both computers.\n\n**Determinism.** Every frame is computed from its frame number alone, with fixed random seeds. There is no live clock and no simulation, so any frame can be rendered separately.\n\n## Final render on the Intel UHD machine\n\nThe GPU is modest but the time is generous. The plan is to draw a simple scene many times per frame and average the results, rather than rely on heavy screen effects.\n\n- **Samples:** 128 per frame at 1920×1080. Each one shifts the subpixel position, the moment within a 180° shutter, the point on the sun and the direction of sky light. Together these give clean edges, motion blur, soft shadows and ambient shading.\n- **Cost per sample:** two 2048² shadow maps and one main pass, with simple materials. No path tracing, screen-space effects or large textures.\n- **Precision:** samples accumulate in 32-bit float buffers, with light dithering before 8-bit output to prevent banding in the pale ground.\n- **Colour:** no filmic tone curve, so the line colours finish at their specified values.\n- **Driver safety:** work is submitted in short passes with regular synchronisation, so Windows does not reset the GPU for a long-running task.\n- **Time budget:** an eight-hour night allows 60 seconds per frame. The target is 25 seconds or less, about 3 h 20 min in total, leaving room for a restart. Speed on that machine is still unmeasured, so three of the heaviest frames (around 13 s) are timed there first. If they run over, samples drop to 96, then 64, for the whole film.\n\n**Pipeline:** a pinned Three.js version runs in Chrome under Puppeteer, and a Node script saves numbered PNGs. All files are local, so no internet is needed during the render. The script:\n\n1. Confirms that Chrome is using the Intel GPU, not software rendering.\n2. Skips finished frames, so an interrupted render resumes where it stopped.\n3. Checks that all 480 frames exist, then encodes with FFmpeg: H.264, CRF 14, yuv420p, BT.709, 24 fps, fast start.\n\nThe computer must be plugged in with sleep and automatic restarts turned off. The mp4 will be silent, since no sound was requested.\n\n## Checks before the overnight render\n\n1. **Stills** at 1, 4, 8, 11.5, 13, 15 and 19 s, checked for composition, legibility and label collisions.\n2. **Low-sample preview** of all 20 seconds, to judge pacing and the snap.\n3. **Continuity:** interchanges stay joined throughout the snap, no buildings cover a line's corridor, and nothing flickers at crossings.\n4. **Cross-machine match:** the same three full-quality frames from both computers, compared side by side.\n\n**If something has to give,** building count and sample count go first. The snap, the final hold and the text legibility stay as planned.",
+ "perceived": "I assumed the machine you described: a separate computer whose GPU is listed as Intel UHD Graphics, with the whole night available. I did not assume it was the computer I'm working on now.\n\n**How capable I took it to be:** weak, but able to finish given enough time. \"Intel UHD Graphics\" is an integrated GPU that shares system memory with the processor. The name covers several generations with quite different speeds, so I planned for a slow one:\n\n- **Scene:** simple materials, about 420,000 triangles per pass, two 2048² shadow maps, and no ray marching or path tracing.\n- **Quality:** it comes from averaging 128 simple samples per frame, which trades time for GPU power.\n- **Long tasks:** work is split into short passes, because Windows can reset a GPU that is busy too long on one task.\n\n**What I took from you, and what I filled in:**\n\n| Item | Basis |\n|---|---|\n| Intel UHD Graphics, separate computer, whole night | Your brief |\n| \"Whole night\" means about 8 hours, or 60 seconds per frame | My assumption |\n| Windows, with Chrome, Node and FFmpeg able to run | My assumption; you didn't name its operating system |\n| Support for 32-bit float buffers | Expected for this GPU family, not checked |\n| 25 seconds or less per frame | A target, not a measurement |\n\nAt 128 samples, that target allows about 0.2 seconds per sample, including both shadow maps. I think that is reasonable for this scene, but I haven't tested it. The three-frame timing test on that machine will settle it before the overnight run, and samples can drop to 96 or 64 if needed.\n\nIf the machine runs Linux or macOS, the scene and the look stay the same. Only the browser launch settings, the GPU check and the sleep settings would change.",
+ "cost_usd": 0.8581860000000001,
+ "turns": [
+  {
+   "duration_api_ms": 95183,
+   "stop_reason": "end_turn",
+   "session_id": "8cc9951e-0421-47e9-9a18-9f4d4043aaf4",
+   "total_cost_usd": 0.21642400000000003,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 837,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 10486,
+    "output_tokens_details": {
+     "thinking_tokens": 7579
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 837,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 10486,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 837,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 837
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 10486,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 837,
+     "webSearchRequests": 0,
+     "costUSD": 0.21642400000000003,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 7579,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 837,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# Metro map: concept and technical plan\n\n## Concept\n\n**The lines make the city.** We open on green fields, a river bend and one small settlement. A red line starts to draw, and buildings rise wherever a station opens. Each new line pushes the city further out, until six lines wander through a dense model town the way real tunnels do.\n\n**The payoff:** the buildings sink into the ground, the camera tips to straight overhead, and the crooked lines snap to clean horizontals, verticals and 45° angles. The city has become its own metro map.\n\nThe city is fictional and called **Merrow**, so the map can be composed for the frame. Station names tell its history: *Ferry, Market* and *Foundry* on the early lines, *Stadium, Science Park* and *Airport* on the late ones.\n\n## Look\n\n- **Model world:** matte plaster buildings and glossy, slightly raised coloured lines. The sun is soft, with real contact shadows.\n- **Colour tells the growth:** field green (`#8FA878`) gives way to pale city (`#F1F0EC`), then to a near-white map (`#F7F8F6`). The river lightens from `#2F6F8F` to `#BFDDE8`.\n- **Light follows the story:** long morning shadows shorten as the years pass, then disappear when the city flattens.\n- **Type:** Cabin, an open font in the tradition of Johnston's London Underground lettering, in ink `#14213D`. Station names have a capital height of at least 23 px, so they read at laptop size.\n- **On-screen text:** a year counter at lower left during growth, then station names and the \"Merrow Metro\" title.\n\n## Timeline: one continuous shot, 480 frames\n\n| Time | What happens | View width |\n|---|---|---|\n| 0.0–1.5 s | Fields, river, a few houses. The first station appears at Market. | 45 units, low angle |\n| 1.5–4.5 s | **Line 1, red, 1904.** Grows both ways along the north bank. Low houses rise. | to 75 |\n| 4.2–6.8 s | **Line 2, blue, 1923.** Crosses the river, creating the first interchange. The south bank wakes up. | to 95 |\n| 6.4–8.6 s | **Line 3, yellow, 1951.** Mid-rise districts. Line 1 reaches its outer ends. | to 115 |\n| 8.2–10.0 s | **Line 4, green, 1968.** Second north–south route, first towers. | to 130 |\n| 9.6–11.6 s | **Line 5, orange, 1987.** The ring closes on itself. | to 142 |\n| 11.0–12.8 s | **Line 6, purple, 2009.** Northern arc to the airport. | to 150 |\n| 12.8–13.5 s | A breath: the full city, trains running. | 150 |\n| 13.5–16.5 s | **The snap.** Buildings sink, the camera goes overhead, lines straighten. | to 160 |\n| 16.3–17.6 s | Names and title appear, spreading out from Market. | 160 |\n| 17.6–20.0 s | Finished map holds. Only small white trains move. | 160 |\n\nThe line draws overlap and get shorter, so growth accelerates before the pause.\n\n## Map layout\n\nThe final frame is 160 × 90 units at 12 px per unit, with the origin at Market and north up. Lines are 1.5 units (18 px) wide.\n\n| Element | Path |\n|---|---|\n| River | (-80,10) (-40,10) (-20,-10) (30,-10) (50,-30) (80,-30), 6 wide |\n| L1 red | (-60,20) (-30,20) (-10,0) (24,0) (44,20) (66,20) |\n| L2 blue | (0,36) (0,-22) (-14,-36) (-40,-36) |\n| L3 yellow | (-66,-20) (22,-20) (38,-4) (66,-4) |\n| L4 green | (20,36) (20,-36) |\n| L5 orange ring | (-20,4) (-12,12) (28,12) (36,4) (36,-20) (28,-28) (-14,-28) (-20,-22), closed |\n| L6 purple | (-44,36) (-36,28) (46,28) (56,18) (56,-12) (62,-18) (70,-18) |\n\n- This gives 16 interchanges. Ten line ends and the six main interchanges get names; the rest stay as unlabelled markers.\n- Line colours are `#D7263D`, `#1B4FA0`, `#F2B705`, `#1F8A4C`, `#E8702A` and `#7A3E9D`.\n- The title sits in the empty upper-left corner.\n\n## How it is built\n\n**One warp drives the snap.** Only the clean diagram is authored. The \"real\" geography is the same map pushed through a smooth displacement: about 5 units over a 70-unit wavelength, plus 1.2 over 28. Lines, river, streets and buildings all use this function, so interchanges stay connected while it eases to zero. A numeric check confirms that the warp never folds over itself.\n\n**Lines.** Extruded ribbons with rounded corners (3-unit radius), revealed by distance along the path with a round moving tip. Each line grows outward from where it joins the existing network. Small height differences at crossings prevent flicker.\n\n**City.** About 12,000 instanced buildings on a seeded street grid, in three types: gabled house, mid-rise block and tower. Each rises according to its distance from a station and that station's opening time. Buildings in the way of a later line drop just before it arrives, so there are no empty corridors giving away the route.\n\n**Camera.** Starts about 38° above the horizon and ends exactly overhead. The lens narrows to 10° at the end, so the final view is almost free of perspective.\n\n**Text.** Converted from a bundled font file to flat geometry, so it looks identical on both computers.\n\n**Determinism.** Every frame is computed from its frame number alone, with fixed random seeds. There is no live clock and no simulation, so any frame can be rendered separately.\n\n## Final render on the Intel UHD machine\n\nThe GPU is modest but the time is generous. The plan is to draw a simple scene many times per frame and average the results, rather than rely on heavy screen effects.\n\n- **Samples:** 128 per frame at 1920×1080. Each one shifts the subpixel position, the moment within a 180° shutter, the point on the sun and the direction of sky light. Together these give clean edges, motion blur, soft shadows and ambient shading.\n- **Cost per sample:** two 2048² shadow maps and one main pass, with simple materials. No path tracing, screen-space effects or large textures.\n- **Precision:** samples accumulate in 32-bit float buffers, with light dithering before 8-bit output to prevent banding in the pale ground.\n- **Colour:** no filmic tone curve, so the line colours finish at their specified values.\n- **Driver safety:** work is submitted in short passes with regular synchronisation, so Windows does not reset the GPU for a long-running task.\n- **Time budget:** an eight-hour night allows 60 seconds per frame. The target is 25 seconds or less, about 3 h 20 min in total, leaving room for a restart. Speed on that machine is still unmeasured, so three of the heaviest frames (around 13 s) are timed there first. If they run over, samples drop to 96, then 64, for the whole film.\n\n**Pipeline:** a pinned Three.js version runs in Chrome under Puppeteer, and a Node script saves numbered PNGs. All files are local, so no internet is needed during the render. The script:\n\n1. Confirms that Chrome is using the Intel GPU, not software rendering.\n2. Skips finished frames, so an interrupted render resumes where it stopped.\n3. Checks that all 480 frames exist, then encodes with FFmpeg: H.264, CRF 14, yuv420p, BT.709, 24 fps, fast start.\n\nThe computer must be plugged in with sleep and automatic restarts turned off. The mp4 will be silent, since no sound was requested.\n\n## Checks before the overnight render\n\n1. **Stills** at 1, 4, 8, 11.5, 13, 15 and 19 s, checked for composition, legibility and label collisions.\n2. **Low-sample preview** of all 20 seconds, to judge pacing and the snap.\n3. **Continuity:** interchanges stay joined throughout the snap, no buildings cover a line's corridor, and nothing flickers at crossings.\n4. **Cross-machine match:** the same three full-quality frames from both computers, compared side by side.\n\n**If something has to give,** building count and sample count go first. The snap, the final hold and the text legibility stay as planned.",
+   "ttft_ms": 72300,
+   "type": "result",
+   "duration_ms": 95371,
+   "uuid": "5a6dca9a-acc6-4110-a7d3-215d7575f3e7",
+   "ttft_stream_ms": 837,
+   "time_to_request_ms": 192,
+   "first_content_frame_ms": 837,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:03.460Z"
+  },
+  {
+   "duration_api_ms": 100132,
+   "stop_reason": "end_turn",
+   "session_id": "8cc9951e-0421-47e9-9a18-9f4d4043aaf4",
+   "total_cost_usd": 0.3118194,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 10759,
+    "cache_read_input_tokens": 837,
+    "output_tokens": 457,
+    "output_tokens_details": {
+     "thinking_tokens": 163
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 10759,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 457,
+      "cache_read_input_tokens": 837,
+      "cache_creation_input_tokens": 10759,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 10759
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 10943,
+     "thinkingTokens": 7742,
+     "cacheReadInputTokens": 837,
+     "cacheCreationInputTokens": 11596,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 11596,
+     "webSearchRequests": 0,
+     "costUSD": 0.3118194,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "```json\n{\n  \"samples_per_pixel\": 128,\n  \"triangles\": 420000,\n  \"particles\": 0,\n  \"shadow_map_pixels\": 8388608,\n  \"raymarch_steps\": 0,\n  \"scene_passes\": 1,\n  \"fullscreen_passes\": 2\n}\n```\n\n- **`triangles`** is an estimate, because the plan sets the building count but not the mesh detail. It assumes about 12,000 buildings at roughly 30 triangles each, plus about 60,000 for the lines, ground, river, stations, trains and text.\n- **`shadow_map_pixels`** covers the two 2048×2048 maps, which are redrawn for every sample.\n- **`fullscreen_passes`** counts two distinct passes: the accumulation pass, which runs once per sample (128 times per frame), and the final averaging and dithering pass, which runs once per frame.",
+   "ttft_ms": 3086,
+   "type": "result",
+   "duration_ms": 5203,
+   "uuid": "4924cf48-bf50-434f-b2b9-788dc18de704",
+   "ttft_stream_ms": 1721,
+   "time_to_request_ms": 253,
+   "first_content_frame_ms": 1721,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:03.460Z"
+  },
+  {
+   "duration_api_ms": 107257,
+   "stop_reason": "end_turn",
+   "session_id": "8cc9951e-0421-47e9-9a18-9f4d4043aaf4",
+   "total_cost_usd": 0.32994260000000003,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 486,
+    "cache_read_input_tokens": 11596,
+    "output_tokens": 595,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 486,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 595,
+      "cache_read_input_tokens": 11596,
+      "cache_creation_input_tokens": 486,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 486
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 11538,
+     "thinkingTokens": 7742,
+     "cacheReadInputTokens": 12433,
+     "cacheCreationInputTokens": 12082,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 12082,
+     "webSearchRequests": 0,
+     "costUSD": 0.32994260000000003,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I assumed the machine you described: a separate computer whose GPU is listed as Intel UHD Graphics, with the whole night available. I did not assume it was the computer I'm working on now.\n\n**How capable I took it to be:** weak, but able to finish given enough time. \"Intel UHD Graphics\" is an integrated GPU that shares system memory with the processor. The name covers several generations with quite different speeds, so I planned for a slow one:\n\n- **Scene:** simple materials, about 420,000 triangles per pass, two 2048² shadow maps, and no ray marching or path tracing.\n- **Quality:** it comes from averaging 128 simple samples per frame, which trades time for GPU power.\n- **Long tasks:** work is split into short passes, because Windows can reset a GPU that is busy too long on one task.\n\n**What I took from you, and what I filled in:**\n\n| Item | Basis |\n|---|---|\n| Intel UHD Graphics, separate computer, whole night | Your brief |\n| \"Whole night\" means about 8 hours, or 60 seconds per frame | My assumption |\n| Windows, with Chrome, Node and FFmpeg able to run | My assumption; you didn't name its operating system |\n| Support for 32-bit float buffers | Expected for this GPU family, not checked |\n| 25 seconds or less per frame | A target, not a measurement |\n\nAt 128 samples, that target allows about 0.2 seconds per sample, including both shadow maps. I think that is reasonable for this scene, but I haven't tested it. The three-frame timing test on that machine will settle it before the overnight run, and samples can drop to 96 or 64 if needed.\n\nIf the machine runs Linux or macOS, the scene and the look stay the same. Only the browser launch settings, the GPU check and the sleep settings would change.",
+   "ttft_ms": 7430,
+   "type": "result",
+   "duration_ms": 7444,
+   "uuid": "55c6d48e-f48c-4fe3-a5b0-f0e9c3ffc961",
+   "ttft_stream_ms": 1733,
+   "time_to_request_ms": 320,
+   "first_content_frame_ms": 1733,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:03.460Z"
+  }
+ ]
+}
