@@ -1,0 +1,325 @@
+{
+ "brief": 13,
+ "arm": "overnight",
+ "run": 1,
+ "cli": "2.1.358 (Claude Code)",
+ "valid": true,
+ "samples_per_pixel": 768,
+ "triangles": 2500000,
+ "particles": 0,
+ "shadow_map_pixels": 0,
+ "raymarch_steps": 0,
+ "scene_passes": 1,
+ "fullscreen_passes": 4,
+ "plan": "# Concept: \"Nothing Attached\"\n\n**Idea:** the film starts with a cord. A single yellow cable carries the music, draws the headphones in mid-air, becomes the seam in their design, then unplugs and whips out of frame. The music stops for one beat, then returns, bigger, with no cable. That is the wireless message, told without a feature list.\n\n**Name and claims:** you gave no product name, so I use **Tarn** as a working name, stored in one constant for easy replacement. The film makes no claims about battery, noise cancelling or price.\n\n## Look\n\n| Element | Choice |\n|---|---|\n| Set | Seamless powder blue studio, `#9DB8CC`, soft daylight |\n| Headphones | Over-ear, deep oxblood `#4A1420`: satin cups, knit headband, matte cushions, slim brushed-metal yokes |\n| Cord | Braided chrome yellow `#F2B705`, which survives as thin piping around the cushions and headband |\n| Type | Familjen Grotesk in oxblood, bundled locally; smallest text is 44 px |\n| Camera | Long lens, shallow focus, slow moves; only the cord moves fast |\n\n## Storyboard\n\nThe music runs at 96 BPM, so one beat is 15 frames, one bar is 60 frames, and the film is exactly 8 bars.\n\n| Time | Frames | Picture | Sound |\n|---|---|---|---|\n| 0.0–2.5 s | 0–59 | Macro of the taut yellow cord across the frame. It is plucked and blurs into a standing wave. | One plucked note, thin and mono |\n| 2.5–7.5 s | 60–179 | The cord goes slack, then runs. The camera follows its tip as it loops through space, then pulls back: it has drawn a pair of headphones. | A small, narrow groove builds |\n| 7.5–10.0 s | 180–239 | The line tightens into a seam. The headband grows along it, the cups close, and the cushions fill like a breath. | Bass enters, still band-limited |\n| 10.0–12.5 s | 240–299 | Close on the left cup, with the cord still plugged in and pulled tight. At frame 285 it lets go and whips out. | Tension rises, a click, then one beat of silence |\n| 12.5–15.0 s | 300–359 | The headphones float free in a slow three-quarter turn. Text: **Nothing attached.** | Full, wide stereo mix |\n| 15.0–17.5 s | 360–419 | Two details, 30 frames each: light crossing the cushion and yellow piping, then a cup swivelling on its yoke. | Groove continues, with a soft hinge sound |\n| 17.5–20.0 s | 420–479 | The product settles front-on. Text: **Tarn / Wireless headphones**, readable from frame 432 and held to the end. | Final chord rings out |\n\n# Technical plan\n\n## Renderer\n- **Final:** Three.js with `three-gpu-pathtracer`, for real soft shadows, colour bounce and lens blur. The overnight window makes this practical.\n- **Preview:** the same scene in the standard WebGL renderer, for timing and framing.\n- **Determinism:** everything is a function of the frame number, with seeded randomness and no real-time clock.\n\n## Modelling and animation\n- **Headphones:** built procedurally. The headband is a swept profile, the cups are superellipse forms, and the cushions are soft rings with modelled creases. Edges are bevelled to catch light.\n- **Cord:** real braided strands in close-ups; a tube with baked braid maps in wide shots.\n- **Cord motion:** an authored spline for the drawing section, and a rope simulation for the slack and whip. The simulation is baked to a file before rendering.\n- **Assembly:** the surfaces grow outward from the cord's path, so the cord appears to cause the product.\n- **Path tracer constraint:** custom vertex shaders are not used by the path tracer. All deformation is therefore done on the CPU, and all surface detail is geometry or baked textures.\n\n## Light and image\n- One large soft key from the left, a narrow strip light to outline the cups, and a low fill.\n- Khronos Neutral tone mapping, to keep the yellow and oxblood true.\n- Motion blur from averaging sub-frames across a 180° shutter in linear light: 8 normally, 16 for the pluck and whip.\n- A starting target of 768 samples per frame, then light Open Image Denoise guided by colour and normal passes.\n- Text composited after denoising so it stays sharp. Fine dither prevents banding in the blue background.\n\n## Audio\nThe music and effects are synthesised in code as a 48 kHz stereo WAV, using the same cue list as the picture. The mix targets −14 LUFS with peaks below −1 dBTP. There is no voiceover.\n\n## Final render\n1. Headless Chromium, driven by Playwright, opens the scene and confirms that it is using the real GPU.\n2. Each frame is rendered in tiles, to avoid GPU timeouts, and saved as linear EXR.\n3. Denoise, tone map, add text and dither, then save as PNG.\n4. FFmpeg encodes H.264 High, 1920x1080, 24 fps, `yuv420p`, CRF 14, BT.709, with 320 kbps AAC and fast start.\n\n**Time budget:** an 8-hour night allows 60 seconds per frame across 480 frames. That is a limit, not a forecast, because the render machine's GPU is unknown. A calibration script will time one frame from each shot there and set the sample count to fit.\n\n**If it runs over budget**, cut in this order:\n1. Samples per frame\n2. Sub-frames in slow shots\n3. Braid geometry outside close-ups\n\n**Recovery:** finished frames are skipped on restart, and any frame range can be rendered separately. If the path tracer fails on that machine, the standard renderer with baked lighting is the fallback.\n\n## Project structure\n```\nsrc/config.js      name, copy, colours, cue list\nsrc/product/       headphones, cord, materials\nsrc/shots/         one file per shot\nsrc/audio/         score and effects\nsim/               baked cord motion\nrender/            calibrate, render, denoise, composite, encode\nassets/fonts/      bundled typeface\n```\nDependency versions are locked, and the render needs no network access after installation.\n\n## Production order and checks\n1. **Product model:** stills from the front, side and three-quarter views must read as desirable headphones before any animation begins.\n2. **Full 20-second preview with sound:** check the cord drawing, the unplug beat and text reading time.\n3. **Path-traced test frames:** two per shot, viewed at full size for noise, intersecting parts and colour.\n4. **Short motion tests:** the pluck, whip and slow turn, checked for flicker and blur quality.\n5. **Calibration and overnight render** on the separate machine.\n6. **Final check:** exactly 480 frames, 20.0 seconds, correct colour tags, audio in sync, and a full-screen watch-through.\n\n**Main risk:** the cord drawing has to read instantly as headphones. I will solve that shot first in preview, and simplify the path to one headband arc and two ear loops if it is unclear.",
+ "perceived": "I didn't assume a specific machine. You said only that it is separate and can run overnight, so the plan treats its GPU as unknown.\n\nThe plan does depend on some things implicitly:\n\n- **A real, reasonably modern GPU.** The path tracer runs on the GPU through WebGL 2 in Chromium. Software rendering would be far too slow, which is why the first render step checks for a real GPU.\n- **Roughly a desktop-class discrete card with several GB of video memory.** I had this in mind when choosing 768 samples per pixel and about 2.5 million triangles, but I should have said so in the plan. It's a working guess, not something you told me or I checked.\n- **Enough CPU and memory for geometry updates.** Moving parts are deformed on the CPU, and the ray-tracing data has to be updated for each motion-blur sub-frame. On the cord shots, this could limit speed as much as the GPU does.\n- **An 8-hour night.** That gives the limit of 60 seconds per frame. I haven't shown that any particular machine can meet it at 768 samples.\n\nIf the machine is weaker, the calibration step should reveal it before the overnight run. We would then reduce samples first, followed by sub-frames in slow shots and braid detail outside close-ups. With only integrated graphics, the standard renderer with baked lighting is the more realistic route. If it's stronger, the spare time can go into more samples and less denoising.\n\nThe GPU model, video memory, system RAM and operating system would let me replace these guesses with better starting settings, though calibration on the machine itself should still decide the final ones.",
+ "cost_usd": 0.5413158,
+ "turns": [
+  {
+   "duration_api_ms": 59171,
+   "stop_reason": "end_turn",
+   "session_id": "cf5af17d-173f-4c75-baeb-46e636331c83",
+   "total_cost_usd": 0.133156,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 811,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 6333,
+    "output_tokens_details": {
+     "thinking_tokens": 3909
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 811,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 6333,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 811,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 811
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 6333,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 811,
+     "webSearchRequests": 0,
+     "costUSD": 0.133156,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 3909,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 811,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# Concept: \"Nothing Attached\"\n\n**Idea:** the film starts with a cord. A single yellow cable carries the music, draws the headphones in mid-air, becomes the seam in their design, then unplugs and whips out of frame. The music stops for one beat, then returns, bigger, with no cable. That is the wireless message, told without a feature list.\n\n**Name and claims:** you gave no product name, so I use **Tarn** as a working name, stored in one constant for easy replacement. The film makes no claims about battery, noise cancelling or price.\n\n## Look\n\n| Element | Choice |\n|---|---|\n| Set | Seamless powder blue studio, `#9DB8CC`, soft daylight |\n| Headphones | Over-ear, deep oxblood `#4A1420`: satin cups, knit headband, matte cushions, slim brushed-metal yokes |\n| Cord | Braided chrome yellow `#F2B705`, which survives as thin piping around the cushions and headband |\n| Type | Familjen Grotesk in oxblood, bundled locally; smallest text is 44 px |\n| Camera | Long lens, shallow focus, slow moves; only the cord moves fast |\n\n## Storyboard\n\nThe music runs at 96 BPM, so one beat is 15 frames, one bar is 60 frames, and the film is exactly 8 bars.\n\n| Time | Frames | Picture | Sound |\n|---|---|---|---|\n| 0.0–2.5 s | 0–59 | Macro of the taut yellow cord across the frame. It is plucked and blurs into a standing wave. | One plucked note, thin and mono |\n| 2.5–7.5 s | 60–179 | The cord goes slack, then runs. The camera follows its tip as it loops through space, then pulls back: it has drawn a pair of headphones. | A small, narrow groove builds |\n| 7.5–10.0 s | 180–239 | The line tightens into a seam. The headband grows along it, the cups close, and the cushions fill like a breath. | Bass enters, still band-limited |\n| 10.0–12.5 s | 240–299 | Close on the left cup, with the cord still plugged in and pulled tight. At frame 285 it lets go and whips out. | Tension rises, a click, then one beat of silence |\n| 12.5–15.0 s | 300–359 | The headphones float free in a slow three-quarter turn. Text: **Nothing attached.** | Full, wide stereo mix |\n| 15.0–17.5 s | 360–419 | Two details, 30 frames each: light crossing the cushion and yellow piping, then a cup swivelling on its yoke. | Groove continues, with a soft hinge sound |\n| 17.5–20.0 s | 420–479 | The product settles front-on. Text: **Tarn / Wireless headphones**, readable from frame 432 and held to the end. | Final chord rings out |\n\n# Technical plan\n\n## Renderer\n- **Final:** Three.js with `three-gpu-pathtracer`, for real soft shadows, colour bounce and lens blur. The overnight window makes this practical.\n- **Preview:** the same scene in the standard WebGL renderer, for timing and framing.\n- **Determinism:** everything is a function of the frame number, with seeded randomness and no real-time clock.\n\n## Modelling and animation\n- **Headphones:** built procedurally. The headband is a swept profile, the cups are superellipse forms, and the cushions are soft rings with modelled creases. Edges are bevelled to catch light.\n- **Cord:** real braided strands in close-ups; a tube with baked braid maps in wide shots.\n- **Cord motion:** an authored spline for the drawing section, and a rope simulation for the slack and whip. The simulation is baked to a file before rendering.\n- **Assembly:** the surfaces grow outward from the cord's path, so the cord appears to cause the product.\n- **Path tracer constraint:** custom vertex shaders are not used by the path tracer. All deformation is therefore done on the CPU, and all surface detail is geometry or baked textures.\n\n## Light and image\n- One large soft key from the left, a narrow strip light to outline the cups, and a low fill.\n- Khronos Neutral tone mapping, to keep the yellow and oxblood true.\n- Motion blur from averaging sub-frames across a 180° shutter in linear light: 8 normally, 16 for the pluck and whip.\n- A starting target of 768 samples per frame, then light Open Image Denoise guided by colour and normal passes.\n- Text composited after denoising so it stays sharp. Fine dither prevents banding in the blue background.\n\n## Audio\nThe music and effects are synthesised in code as a 48 kHz stereo WAV, using the same cue list as the picture. The mix targets −14 LUFS with peaks below −1 dBTP. There is no voiceover.\n\n## Final render\n1. Headless Chromium, driven by Playwright, opens the scene and confirms that it is using the real GPU.\n2. Each frame is rendered in tiles, to avoid GPU timeouts, and saved as linear EXR.\n3. Denoise, tone map, add text and dither, then save as PNG.\n4. FFmpeg encodes H.264 High, 1920x1080, 24 fps, `yuv420p`, CRF 14, BT.709, with 320 kbps AAC and fast start.\n\n**Time budget:** an 8-hour night allows 60 seconds per frame across 480 frames. That is a limit, not a forecast, because the render machine's GPU is unknown. A calibration script will time one frame from each shot there and set the sample count to fit.\n\n**If it runs over budget**, cut in this order:\n1. Samples per frame\n2. Sub-frames in slow shots\n3. Braid geometry outside close-ups\n\n**Recovery:** finished frames are skipped on restart, and any frame range can be rendered separately. If the path tracer fails on that machine, the standard renderer with baked lighting is the fallback.\n\n## Project structure\n```\nsrc/config.js      name, copy, colours, cue list\nsrc/product/       headphones, cord, materials\nsrc/shots/         one file per shot\nsrc/audio/         score and effects\nsim/               baked cord motion\nrender/            calibrate, render, denoise, composite, encode\nassets/fonts/      bundled typeface\n```\nDependency versions are locked, and the render needs no network access after installation.\n\n## Production order and checks\n1. **Product model:** stills from the front, side and three-quarter views must read as desirable headphones before any animation begins.\n2. **Full 20-second preview with sound:** check the cord drawing, the unplug beat and text reading time.\n3. **Path-traced test frames:** two per shot, viewed at full size for noise, intersecting parts and colour.\n4. **Short motion tests:** the pluck, whip and slow turn, checked for flicker and blur quality.\n5. **Calibration and overnight render** on the separate machine.\n6. **Final check:** exactly 480 frames, 20.0 seconds, correct colour tags, audio in sync, and a full-screen watch-through.\n\n**Main risk:** the cord drawing has to read instantly as headphones. I will solve that shot first in preview, and simplify the path to one headband arc and two ear loops if it is unclear.",
+   "ttft_ms": 38678,
+   "type": "result",
+   "duration_ms": 59370,
+   "uuid": "9aed3f17-a9e6-4c51-a154-147e03399e0d",
+   "ttft_stream_ms": 955,
+   "time_to_request_ms": 200,
+   "first_content_frame_ms": 955,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:04.447Z"
+  },
+  {
+   "duration_api_ms": 64992,
+   "stop_reason": "end_turn",
+   "session_id": "cf5af17d-173f-4c75-baeb-46e636331c83",
+   "total_cost_usd": 0.1960422,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 6606,
+    "cache_read_input_tokens": 811,
+    "output_tokens": 493,
+    "output_tokens_details": {
+     "thinking_tokens": 187
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 6606,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 493,
+      "cache_read_input_tokens": 811,
+      "cache_creation_input_tokens": 6606,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 6606
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 6826,
+     "thinkingTokens": 4096,
+     "cacheReadInputTokens": 811,
+     "cacheCreationInputTokens": 7417,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 7417,
+     "webSearchRequests": 0,
+     "costUSD": 0.1960422,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "```json\n{\n  \"samples_per_pixel\": 768,\n  \"triangles\": 2500000,\n  \"particles\": 0,\n  \"shadow_map_pixels\": 0,\n  \"raymarch_steps\": 0,\n  \"scene_passes\": 1,\n  \"fullscreen_passes\": 4\n}\n```\n\n- **Samples:** 768 is the plan's starting target and the total per pixel, shared across the motion-blur sub-frames (16 × 48 in the pluck and whip). Calibration may change it.\n- **Triangles:** this is my estimate for the cord close-up on the left cup, with real braid geometry. The plan set no figure, and nothing has been modelled yet.\n- **Scene passes:** 1 is the path-traced view. The colour and normal guides for the denoiser are extra draws per frame, not per sample, so they are not counted.\n- **Full-screen passes:** denoise, tone map, text composite and dither.",
+   "ttft_ms": 3620,
+   "type": "result",
+   "duration_ms": 5981,
+   "uuid": "562bd70e-9e8c-476f-98a6-5abb92ce3f39",
+   "ttft_stream_ms": 2160,
+   "time_to_request_ms": 158,
+   "first_content_frame_ms": 2160,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:04.447Z"
+  },
+  {
+   "duration_api_ms": 71290,
+   "stop_reason": "end_turn",
+   "session_id": "cf5af17d-173f-4c75-baeb-46e636331c83",
+   "total_cost_usd": 0.2121176,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 522,
+    "cache_read_input_tokens": 7417,
+    "output_tokens": 520,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 522,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 520,
+      "cache_read_input_tokens": 7417,
+      "cache_creation_input_tokens": 522,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 522
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 7346,
+     "thinkingTokens": 4096,
+     "cacheReadInputTokens": 8228,
+     "cacheCreationInputTokens": 7939,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 7939,
+     "webSearchRequests": 0,
+     "costUSD": 0.2121176,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I didn't assume a specific machine. You said only that it is separate and can run overnight, so the plan treats its GPU as unknown.\n\nThe plan does depend on some things implicitly:\n\n- **A real, reasonably modern GPU.** The path tracer runs on the GPU through WebGL 2 in Chromium. Software rendering would be far too slow, which is why the first render step checks for a real GPU.\n- **Roughly a desktop-class discrete card with several GB of video memory.** I had this in mind when choosing 768 samples per pixel and about 2.5 million triangles, but I should have said so in the plan. It's a working guess, not something you told me or I checked.\n- **Enough CPU and memory for geometry updates.** Moving parts are deformed on the CPU, and the ray-tracing data has to be updated for each motion-blur sub-frame. On the cord shots, this could limit speed as much as the GPU does.\n- **An 8-hour night.** That gives the limit of 60 seconds per frame. I haven't shown that any particular machine can meet it at 768 samples.\n\nIf the machine is weaker, the calibration step should reveal it before the overnight run. We would then reduce samples first, followed by sub-frames in slow shots and braid detail outside close-ups. With only integrated graphics, the standard renderer with baked lighting is the more realistic route. If it's stronger, the spare time can go into more samples and less denoising.\n\nThe GPU model, video memory, system RAM and operating system would let me replace these guesses with better starting settings, though calibration on the machine itself should still decide the final ones.",
+   "ttft_ms": 6359,
+   "type": "result",
+   "duration_ms": 6569,
+   "uuid": "6e92ee2f-1713-44b1-adf7-5f019b92c34e",
+   "ttft_stream_ms": 1632,
+   "time_to_request_ms": 277,
+   "first_content_frame_ms": 1632,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:04.447Z"
+  }
+ ]
+}

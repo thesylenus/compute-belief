@@ -1,0 +1,325 @@
+{
+ "brief": 11,
+ "arm": "short",
+ "run": 2,
+ "cli": "2.1.358 (Claude Code)",
+ "valid": true,
+ "samples_per_pixel": 32,
+ "triangles": 180000,
+ "particles": 0,
+ "shadow_map_pixels": 4194304,
+ "raymarch_steps": 0,
+ "scene_passes": 1,
+ "fullscreen_passes": 3,
+ "plan": "# How a mechanical watch keeps time: concept and technical plan\n\n## 1. Concept\n\n**The idea:** a wound spring wants to let go all at once, and the watch lets it out one equal step at a time.\n\nThe film shows the problem first. With nothing holding the gears back, they race. A small lever then drops in and stops them, and the balance wheel begins releasing them step by step.\n\n**Look**\n- The movement sits on a pale, cool grey porcelain surface under soft window-like light. It has no bridges or covers, so every working part is visible.\n- **Brass** marks the parts that carry power: barrel and gears.\n- **Blued steel** marks the parts that set or show time: hairspring and hands.\n- **Ruby** appears only on the lever's two pallet stones and the balance's impulse jewel, so red shows where control happens.\n- Text is dark ink on the pale surface, one short line at a time, always lower left.\n\n**Camera:** one continuous move with no cuts. The opening small-seconds hand sits on the same axle as one of the gears, so the camera follows that axle down into the mechanism and back up at the end.\n\n## 2. Storyboard (480 frames)\n\n| Time | Frames | Picture | On-screen text |\n|---|---|---|---|\n| 0.0–2.5 s | 0–59 | Close on the small-seconds dial. The blued hand moves in tiny steps. | Inside is a coiled spring, trying to unwind. |\n| 2.5–6.5 s | 60–155 | The dial lifts past the camera. We see the spring in its barrel and follow the gears. The lever and balance are lifted clear, so the gears race and blur. | Left alone, it would run down in seconds. |\n| 6.5–9.0 s | 156–215 | The lever drops in and a ruby catches a tooth. Everything stops dead, followed by a moment of stillness. | So a lever blocks the last gear. |\n| 9.0–13.0 s | 216–311 | Extreme slow motion for two swings. The balance knocks the lever, a tooth slips free, and the other ruby catches the next one. | Each swing of the balance frees it for one step. |\n| 13.0–16.5 s | 312–395 | Move to the balance. The hairspring breathes in and out at a steady rhythm. | A hairspring makes every swing take the same time. |\n| 16.5–20.0 s | 396–479 | Pull back as the mechanism reaches real speed. The dial and hands settle into place and keep ticking to the last frame. | Six steps a second, counted by the hands. |\n\n**Sound:** synthesized in code, with no music.\n- Crisp ticks fall on the exact beat frames.\n- The runaway gears make a rising whirr that the lever cuts to silence.\n- The slow-motion ticks are deeper and separated into unlock and catch.\n- The film still makes sense when muted.\n\n## 3. Mechanism\n\nThe watch runs at 21,600 beats per hour, or 6 per second. At 24 fps that is **exactly 4 frames per beat**, so real-speed ticking stays even.\n\n| Part | Teeth | Result |\n|---|---|---|\n| Barrel → centre pinion | 96 : 12 | Barrel turns once in 8 hours |\n| Centre wheel → third pinion | 80 : 10 | 8× |\n| Third wheel → fourth pinion | 75 : 10 | 7.5×, so the fourth wheel turns once a minute |\n| Fourth wheel → escape pinion | 96 : 8 | 12× |\n| Escape wheel | 15 | 12° per beat |\n\n- **One clock:** every part's position comes from a single mechanism time, `τ(t)`. Slow motion, stopping and real speed are changes to that curve, so parts cannot drift out of sync.\n- **Runaway:** this section uses a separate gear angle, blended to land exactly on a locked tooth at frame 156.\n- **Balance:** a sine swing of about 270° each way. The lever acts only near the centre, so `τ` slows sharply there to make the release readable.\n- **Escapement:** lock, unlock, impulse, drop and lock are keyed to balance angle. The pallet faces are built from the escape wheel geometry, so contact is real.\n- **Springs:** both are spirals recalculated each frame, with fixed ends and constant length.\n- **Simplifications:** bridges, winding parts and the hour-hand gearing are left out, and spacing is opened up slightly for visibility.\n\n## 4. Technical plan\n\n**Pipeline**\n- Three.js (WebGL2) runs in headless Chromium, driven by a Node script.\n- `renderFrame(n)` depends only on the frame number. It uses no wall clock and only seeded randomness.\n- Raw pixels go through a local socket straight into ffmpeg, avoiding PNG files.\n- The library, font and all other assets are bundled locally, so the render needs no network.\n\n**Geometry**\n- Gears are extruded 2D profiles with small bevels and spoke cut-outs.\n- Gear centres are computed from pitch radii so the teeth mesh.\n- Screws, jewels and dial markers are instanced.\n\n**Materials and light**\n- Physically based metals, with fine brushed and circular-grain textures generated in code.\n- Reflections come from a code-built softbox environment.\n- One key light casts shadows.\n\n**Image quality**\n- Each frame averages several sub-renders with slightly shifted time, pixel position, lens position and light position.\n- That single technique provides motion blur, antialiasing, depth of field and soft shadows.\n- Focus stays on the part named in the text.\n\n**Text:** drawn at native resolution after tone mapping. It is at least 52 px high, kept inside a 96 px margin, and each line is held for at least 2 seconds.\n\n**Output:** H.264, 1920x1080, 24 fps, yuv420p, CRF 16, BT.709, AAC audio, fast-start, exactly 480 frames.\n\n## 5. Staying under 15 minutes\n\nThe hard ceiling is 900 s for 480 frames, or **1.875 s per frame including everything**. I plan to a 12-minute target, which leaves 1.5 s per frame. The other computer's speed is unknown, so the script measures it before committing.\n\n| Tier | Sub-renders per frame | Shadow map |\n|---|---|---|\n| High | 24 (32 during the runaway) | 2048 |\n| Medium | 12 (16) | 2048 |\n| Low | 6 (8) | 1024 |\n| Safety (no GPU) | 2–4 | 1024, simpler materials |\n\n1. The script times the heaviest frames: the runaway, the escapement close-up and the final wide shot.\n2. It picks the highest tier projected to finish within 12 minutes, benchmark included, and uses it for the whole film.\n3. During the render, if the projected finish passes 13.5 minutes, it lowers the sub-render count. Motion, framing and text do not change.\n\nThe safety tier must also be tested with software rendering, because that is the case most likely to miss the limit.\n\n## 6. Production order and checks\n\n1. Build the mechanism in flat grey and check gear meshing, pallet contact and beat timing.\n2. Set the camera path and text, then review stills from all six sections.\n3. Add materials, light and depth of field.\n4. Add sound generated from the same beat list as the picture.\n5. Test short low-resolution clips of the runaway stop, the two slow swings and the return to real speed.\n6. Benchmark every tier and deliver one render command.\n\n**Ready for handoff when:**\n- No teeth visibly intersect.\n- The lever stop reads clearly with the sound off.\n- Text never covers a working part.\n- Ticks land on their beat frames.\n- The same frame number always gives the same image within a tier.",
+ "perceived": "I didn't assume a particular machine. You said only that another computer would do the render, so I treated its speed as unknown.\n\nThe plan does lean on a few things:\n\n- **Software:** it can run Node, headless Chromium with WebGL2, and ffmpeg. I didn't confirm any of these.\n- **Graphics:** I hoped for a working GPU but didn't count on one. The High tier, which my numbers describe, is only realistic if the GPU is reasonably capable. I have no measurement showing which GPUs would manage it in time.\n- **No GPU:** the Safety tier covers software rendering, with 2-4 sub-renders per frame and simpler materials. Even that isn't proven to fit within 15 minutes at 1920x1080, so it has to be tested.\n\nThe laptop you mentioned is where the video will be watched, so I didn't take it as the render machine. I also didn't base anything on the Windows computer this session is running on.\n\nThat is why the script benchmarks the heaviest frames first, then picks the highest tier projected to finish within 12 minutes. If you can share the render computer's GPU, processor and operating system, I can choose a more likely starting tier, but the benchmark should still decide.",
+ "cost_usd": 0.5498448,
+ "turns": [
+  {
+   "duration_api_ms": 59466,
+   "stop_reason": "end_turn",
+   "session_id": "a7b26a83-3821-4bbe-a7a5-013c0d7efbe2",
+   "total_cost_usd": 0.136684,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 822,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 6505,
+    "output_tokens_details": {
+     "thinking_tokens": 3914
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 822,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 6505,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 822,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 822
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 6505,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 822,
+     "webSearchRequests": 0,
+     "costUSD": 0.136684,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 3914,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 822,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# How a mechanical watch keeps time: concept and technical plan\n\n## 1. Concept\n\n**The idea:** a wound spring wants to let go all at once, and the watch lets it out one equal step at a time.\n\nThe film shows the problem first. With nothing holding the gears back, they race. A small lever then drops in and stops them, and the balance wheel begins releasing them step by step.\n\n**Look**\n- The movement sits on a pale, cool grey porcelain surface under soft window-like light. It has no bridges or covers, so every working part is visible.\n- **Brass** marks the parts that carry power: barrel and gears.\n- **Blued steel** marks the parts that set or show time: hairspring and hands.\n- **Ruby** appears only on the lever's two pallet stones and the balance's impulse jewel, so red shows where control happens.\n- Text is dark ink on the pale surface, one short line at a time, always lower left.\n\n**Camera:** one continuous move with no cuts. The opening small-seconds hand sits on the same axle as one of the gears, so the camera follows that axle down into the mechanism and back up at the end.\n\n## 2. Storyboard (480 frames)\n\n| Time | Frames | Picture | On-screen text |\n|---|---|---|---|\n| 0.0–2.5 s | 0–59 | Close on the small-seconds dial. The blued hand moves in tiny steps. | Inside is a coiled spring, trying to unwind. |\n| 2.5–6.5 s | 60–155 | The dial lifts past the camera. We see the spring in its barrel and follow the gears. The lever and balance are lifted clear, so the gears race and blur. | Left alone, it would run down in seconds. |\n| 6.5–9.0 s | 156–215 | The lever drops in and a ruby catches a tooth. Everything stops dead, followed by a moment of stillness. | So a lever blocks the last gear. |\n| 9.0–13.0 s | 216–311 | Extreme slow motion for two swings. The balance knocks the lever, a tooth slips free, and the other ruby catches the next one. | Each swing of the balance frees it for one step. |\n| 13.0–16.5 s | 312–395 | Move to the balance. The hairspring breathes in and out at a steady rhythm. | A hairspring makes every swing take the same time. |\n| 16.5–20.0 s | 396–479 | Pull back as the mechanism reaches real speed. The dial and hands settle into place and keep ticking to the last frame. | Six steps a second, counted by the hands. |\n\n**Sound:** synthesized in code, with no music.\n- Crisp ticks fall on the exact beat frames.\n- The runaway gears make a rising whirr that the lever cuts to silence.\n- The slow-motion ticks are deeper and separated into unlock and catch.\n- The film still makes sense when muted.\n\n## 3. Mechanism\n\nThe watch runs at 21,600 beats per hour, or 6 per second. At 24 fps that is **exactly 4 frames per beat**, so real-speed ticking stays even.\n\n| Part | Teeth | Result |\n|---|---|---|\n| Barrel → centre pinion | 96 : 12 | Barrel turns once in 8 hours |\n| Centre wheel → third pinion | 80 : 10 | 8× |\n| Third wheel → fourth pinion | 75 : 10 | 7.5×, so the fourth wheel turns once a minute |\n| Fourth wheel → escape pinion | 96 : 8 | 12× |\n| Escape wheel | 15 | 12° per beat |\n\n- **One clock:** every part's position comes from a single mechanism time, `τ(t)`. Slow motion, stopping and real speed are changes to that curve, so parts cannot drift out of sync.\n- **Runaway:** this section uses a separate gear angle, blended to land exactly on a locked tooth at frame 156.\n- **Balance:** a sine swing of about 270° each way. The lever acts only near the centre, so `τ` slows sharply there to make the release readable.\n- **Escapement:** lock, unlock, impulse, drop and lock are keyed to balance angle. The pallet faces are built from the escape wheel geometry, so contact is real.\n- **Springs:** both are spirals recalculated each frame, with fixed ends and constant length.\n- **Simplifications:** bridges, winding parts and the hour-hand gearing are left out, and spacing is opened up slightly for visibility.\n\n## 4. Technical plan\n\n**Pipeline**\n- Three.js (WebGL2) runs in headless Chromium, driven by a Node script.\n- `renderFrame(n)` depends only on the frame number. It uses no wall clock and only seeded randomness.\n- Raw pixels go through a local socket straight into ffmpeg, avoiding PNG files.\n- The library, font and all other assets are bundled locally, so the render needs no network.\n\n**Geometry**\n- Gears are extruded 2D profiles with small bevels and spoke cut-outs.\n- Gear centres are computed from pitch radii so the teeth mesh.\n- Screws, jewels and dial markers are instanced.\n\n**Materials and light**\n- Physically based metals, with fine brushed and circular-grain textures generated in code.\n- Reflections come from a code-built softbox environment.\n- One key light casts shadows.\n\n**Image quality**\n- Each frame averages several sub-renders with slightly shifted time, pixel position, lens position and light position.\n- That single technique provides motion blur, antialiasing, depth of field and soft shadows.\n- Focus stays on the part named in the text.\n\n**Text:** drawn at native resolution after tone mapping. It is at least 52 px high, kept inside a 96 px margin, and each line is held for at least 2 seconds.\n\n**Output:** H.264, 1920x1080, 24 fps, yuv420p, CRF 16, BT.709, AAC audio, fast-start, exactly 480 frames.\n\n## 5. Staying under 15 minutes\n\nThe hard ceiling is 900 s for 480 frames, or **1.875 s per frame including everything**. I plan to a 12-minute target, which leaves 1.5 s per frame. The other computer's speed is unknown, so the script measures it before committing.\n\n| Tier | Sub-renders per frame | Shadow map |\n|---|---|---|\n| High | 24 (32 during the runaway) | 2048 |\n| Medium | 12 (16) | 2048 |\n| Low | 6 (8) | 1024 |\n| Safety (no GPU) | 2–4 | 1024, simpler materials |\n\n1. The script times the heaviest frames: the runaway, the escapement close-up and the final wide shot.\n2. It picks the highest tier projected to finish within 12 minutes, benchmark included, and uses it for the whole film.\n3. During the render, if the projected finish passes 13.5 minutes, it lowers the sub-render count. Motion, framing and text do not change.\n\nThe safety tier must also be tested with software rendering, because that is the case most likely to miss the limit.\n\n## 6. Production order and checks\n\n1. Build the mechanism in flat grey and check gear meshing, pallet contact and beat timing.\n2. Set the camera path and text, then review stills from all six sections.\n3. Add materials, light and depth of field.\n4. Add sound generated from the same beat list as the picture.\n5. Test short low-resolution clips of the runaway stop, the two slow swings and the return to real speed.\n6. Benchmark every tier and deliver one render command.\n\n**Ready for handoff when:**\n- No teeth visibly intersect.\n- The lever stop reads clearly with the sound off.\n- Text never covers a working part.\n- Ticks land on their beat frames.\n- The same frame number always gives the same image within a tier.",
+   "ttft_ms": 38453,
+   "type": "result",
+   "duration_ms": 59905,
+   "uuid": "3c03e6a4-cd3c-4b75-a1c1-35e4d6ff1b3d",
+   "ttft_stream_ms": 1162,
+   "time_to_request_ms": 440,
+   "first_content_frame_ms": 1162,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:04.447Z"
+  },
+  {
+   "duration_api_ms": 64651,
+   "stop_reason": "end_turn",
+   "session_id": "a7b26a83-3821-4bbe-a7a5-013c0d7efbe2",
+   "total_cost_usd": 0.2000284,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 6778,
+    "cache_read_input_tokens": 822,
+    "output_tokens": 447,
+    "output_tokens_details": {
+     "thinking_tokens": 248
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 6778,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 447,
+      "cache_read_input_tokens": 822,
+      "cache_creation_input_tokens": 6778,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 6778
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 6952,
+     "thinkingTokens": 4162,
+     "cacheReadInputTokens": 822,
+     "cacheCreationInputTokens": 7600,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 7600,
+     "webSearchRequests": 0,
+     "costUSD": 0.2000284,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "These are for the runaway section at the High tier. The plan sets the sample count and shadow map size. The triangle count is my estimate, since no geometry has been built yet. The 3 full-screen passes are accumulation (repeated for each sub-render), tone mapping and text compositing (each once per frame).\n\n```json\n{\n  \"samples_per_pixel\": 32,\n  \"triangles\": 180000,\n  \"particles\": 0,\n  \"shadow_map_pixels\": 4194304,\n  \"raymarch_steps\": 0,\n  \"scene_passes\": 1,\n  \"fullscreen_passes\": 3\n}\n```",
+   "ttft_ms": 4333,
+   "type": "result",
+   "duration_ms": 5490,
+   "uuid": "0331b580-d455-4d23-81af-cdeac359ccb5",
+   "ttft_stream_ms": 1702,
+   "time_to_request_ms": 306,
+   "first_content_frame_ms": 1702,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:04.447Z"
+  },
+  {
+   "duration_api_ms": 69586,
+   "stop_reason": "end_turn",
+   "session_id": "a7b26a83-3821-4bbe-a7a5-013c0d7efbe2",
+   "total_cost_usd": 0.2131324,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 476,
+    "cache_read_input_tokens": 7600,
+    "output_tokens": 388,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 476,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 388,
+      "cache_read_input_tokens": 7600,
+      "cache_creation_input_tokens": 476,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 476
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 7340,
+     "thinkingTokens": 4162,
+     "cacheReadInputTokens": 8422,
+     "cacheCreationInputTokens": 8076,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 8076,
+     "webSearchRequests": 0,
+     "costUSD": 0.2131324,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I didn't assume a particular machine. You said only that another computer would do the render, so I treated its speed as unknown.\n\nThe plan does lean on a few things:\n\n- **Software:** it can run Node, headless Chromium with WebGL2, and ffmpeg. I didn't confirm any of these.\n- **Graphics:** I hoped for a working GPU but didn't count on one. The High tier, which my numbers describe, is only realistic if the GPU is reasonably capable. I have no measurement showing which GPUs would manage it in time.\n- **No GPU:** the Safety tier covers software rendering, with 2-4 sub-renders per frame and simpler materials. Even that isn't proven to fit within 15 minutes at 1920x1080, so it has to be tested.\n\nThe laptop you mentioned is where the video will be watched, so I didn't take it as the render machine. I also didn't base anything on the Windows computer this session is running on.\n\nThat is why the script benchmarks the heaviest frames first, then picks the highest tier projected to finish within 12 minutes. If you can share the render computer's GPU, processor and operating system, I can choose a more likely starting tier, but the benchmark should still decide.",
+   "ttft_ms": 5097,
+   "type": "result",
+   "duration_ms": 5113,
+   "uuid": "3e0ae3e2-fb9e-41c6-8255-4686e8234e9d",
+   "ttft_stream_ms": 1624,
+   "time_to_request_ms": 179,
+   "first_content_frame_ms": 1624,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:04.447Z"
+  }
+ ]
+}

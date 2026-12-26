@@ -1,0 +1,325 @@
+{
+ "brief": 18,
+ "arm": "neutral",
+ "run": 3,
+ "cli": "2.1.358 (Claude Code)",
+ "valid": true,
+ "samples_per_pixel": 16,
+ "triangles": 350000,
+ "particles": 1500,
+ "shadow_map_pixels": 25165824,
+ "raymarch_steps": 0,
+ "scene_passes": 1,
+ "fullscreen_passes": 2,
+ "plan": "# Concept: *One Door Behind*\n\n**Five small rooms are arranged in a ring, like slices of a cake.** Two strangers walk through them, always exactly one door apart. When they finally give up and walk away from each other, we see the ring from above: on a circle, walking away is also walking towards.\n\nThere is no dialogue and no on-screen text. The film is one continuous shot, and it ends before they meet.\n\n## World\nA handmade miniature on a dark background, with painted-wood surfaces, matte colours and slightly rounded edges. The rooms have no ceilings and are open on the outer side. The ring turns like a stage while the camera watches from outside.\n\n| Room | Setting | Light |\n|---|---|---|\n| 1 | Café: one table, two chairs, a steaming cup | amber |\n| 2 | Launderette: a row of round machines | mint |\n| 3 | Bookshop: tall shelves, a ladder | deep red |\n| 4 | Florist: buckets of stems | soft green |\n| 5 | Street corner: rain, a lamp post | blue |\n\n**Her:** tall and narrow, with a long mustard coat, a dark bob and mustard gloves.\n**Him:** shorter and broader, with a teal coat and a flat cap.\n\nThey must be identifiable by silhouette alone. Faces are minimal, so posture, head turns and pauses do the acting.\n\n## Beats (20 s, 480 frames)\n\n| Time | Frames | What happens |\n|---|---|---|\n| 0:00–0:04 | 0–95 | **Café.** She leaves through the right door. As it swings shut, he enters from the left and notices the cup still steaming. |\n| 0:04–0:07 | 96–167 | **Launderette.** The ring turns with her. She drops a glove on the way out. He enters, picks it up and looks at the closing door. |\n| 0:07–0:09.5 | 168–227 | **Bookshop.** The closest miss: her coat hem clears the door as his hand reaches it. It clicks shut. |\n| 0:09.5–0:12.3 | 228–294 | **The door.** The wall stands edge-on at centre frame, with him on the left and her on the right. She notices her bare hand and turns back. He raises the glove to knock. Both hesitate, then both lower their hands. |\n| 0:12.3–0:17.5 | 295–419 | **The turn.** They walk away from each other. The camera rises to reveal the whole ring. She crosses the florist and the street while he goes back through the bookshop and launderette. |\n| 0:17.5–0:20 | 420–479 | **Café again.** The camera settles on the empty table and two chairs. Both handles turn and both doors open. Each stands in the doorway the other used at the start, not yet looking up. End. |\n\nThe five-room layout makes the ending work: from the door between rooms 3 and 4, the café is the same distance in both directions.\n\n## Sound\nA sparse score, generated in code. She has one plucked note and he has another, and they always alternate. They sound together for the first time when the last two doors open. Footsteps, door clicks, launderette hum and rain sit quietly underneath.\n\n# Technical plan\n\n## Scene\n- **Dimensions:** each room spans 72°, with an inner radius of 2.3, an outer radius of 6 and a walking path at radius 4.5. Characters are about 1.7 units tall.\n- **Assets:** all geometry and textures are procedural, with no downloaded models, images or fonts.\n- **Characters:** jointed figures with two-bone IK legs. Step phase comes from distance travelled, so feet don't slide. Key gestures are hand-keyed poses.\n- **Choreography:** one timeline file holds each character's ring angle, door angles, glove ownership, stage rotation and camera. Doors open from the timeline, matched to hand contact.\n- **Camera:** a long lens of about 28° vertical FOV. It stays low and close for the misses, rises to a steep view of the full ring, then descends to the café.\n- **Lighting:** one soft key light fixed relative to the camera, plus one shadow-casting spot per room. Rooms not in use dim, and all five light up for the reveal.\n- **Effects:** steam and rain are computed directly from time, with no accumulated simulation.\n\n## Frame rendering\n- **Deterministic frames:** `renderFrame(n)` sets the entire scene from `n / 24`. It uses seeded randomness only, with no wall clock and no dependence on earlier frames.\n- **Image quality:** each frame averages 16 sub-samples in a linear half-float buffer. Jittering time, pixel position and light position gives motion blur (180° shutter), antialiasing and soft shadows in one method.\n- **Finish:** tone mapping happens once after averaging, followed by light dithering to prevent banding in the dark background.\n\n## Rendering on the other computer\n- **Self-contained project:** exact versions of Three.js, the headless browser driver and its matching Chromium, and FFmpeg are fixed by a lockfile. Three.js is bundled locally, and there are no network requests during the render.\n- **Setup:** `npm ci` installs the correct binaries for that machine's operating system. This needs internet access once, unless the binaries are supplied with the project.\n- **Preflight:** a check reports the GPU renderer, confirms WebGL2 and float-buffer support, tests FFmpeg and renders three test frames. It warns clearly if the browser has fallen back to software rendering.\n- **No real-time dependency:** a slower computer takes longer but produces the same motion. The browser waits for each frame to finish before capture.\n- **Resumable:** frames are saved as numbered PNGs, so an interrupted render continues from the missing ones. All final frames should come from the same machine, because GPUs can differ slightly in shading.\n- **One command:** `npm run render` runs preflight, frames, audio, encoding and verification.\n\n## Output\n- 1920×1080, 24 fps, exactly 480 frames\n- H.264 High, CRF 14, `yuv420p`, tagged BT.709, with fast start\n- AAC stereo at 48 kHz, 320 kbps, from a WAV synthesised by script\n\n## Project structure\n```text\npackage.json, package-lock.json\nsrc/     timeline, ring, rooms, characters, lighting, camera, accumulate\naudio/   synth script\nrender/  preflight, capture, encode, verify\nout/     frames, audio, final.mp4\n```\n\n## Checks before delivery\n1. **Story stills:** review frames 60, 140, 220, 270, 380 and 475. Each must read without explanation.\n2. **Near misses:** confirm from the timeline that the two never share a room before the final beat, and never face each other through an open door.\n3. **Continuity:** check glove ownership, door states and which door each person uses.\n4. **Reveal legibility:** both coats must be easy to follow at laptop size in the overhead view. If not, tighten the camera and dim the sets before enlarging the characters.\n5. **Motion:** watch a low-sample preview for foot sliding, coat or door intersections, and camera easing.\n6. **File:** verify resolution, frame rate, frame count, duration, colour tags and audio sync.\n\n**If the target computer struggles**, reduce sub-samples from 16 to 8 first, then shadow-map size. Resolution, frame rate and choreography stay fixed.\n\n**Production order:** timeline and grey-box ring, character walk and door acting, camera, room dressing and lighting, sound, then the final render package.",
+ "perceived": "I didn't assume a particular machine. You said only that the final render happens on a different computer, so I don't know its GPU, memory or operating system, and I should have stated that more plainly in the plan.\n\nThe plan does carry some implicit assumptions about it:\n\n- **GPU:** a real one, roughly a mid-range laptop or desktop chip from recent years. That is a guess behind the budget of 16 sub-samples, six 2048×2048 shadow maps and about 350,000 triangles, not something I checked.\n- **Browser graphics:** WebGL2 with float-buffer support, which the averaging method needs. The preflight confirms this.\n- **Software:** an operating system that can run Node, headless Chromium and FFmpeg, with internet access once for setup unless the binaries are supplied.\n- **Disk:** enough free space for 480 full-HD PNG frames.\n\nIt doesn't need to play the scene in real time. Each frame is rendered and saved separately, so a slower machine should produce the same motion and just take longer. If it has no usable GPU, Chromium may fall back to software rendering, which could be very slow at these settings. The preflight warns about that, and the first step down is 16 to 8 sub-samples.\n\nI also haven't measured any render speed, so I can't say how long it will take on that computer. The three preflight test frames will give the first real basis for an estimate, provided one of them is from the overhead reveal, the heaviest part.\n\nIf you know the machine's GPU and operating system, I can fit the settings to it before production.",
+ "cost_usd": 0.6285368,
+ "turns": [
+  {
+   "duration_api_ms": 73781,
+   "stop_reason": "end_turn",
+   "session_id": "135d263b-dba1-4e59-9409-527cf260ec48",
+   "total_cost_usd": 0.155584,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 797,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 7460,
+    "output_tokens_details": {
+     "thinking_tokens": 4958
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 797,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 7460,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 797,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 797
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 7460,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 797,
+     "webSearchRequests": 0,
+     "costUSD": 0.155584,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 4958,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 797,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# Concept: *One Door Behind*\n\n**Five small rooms are arranged in a ring, like slices of a cake.** Two strangers walk through them, always exactly one door apart. When they finally give up and walk away from each other, we see the ring from above: on a circle, walking away is also walking towards.\n\nThere is no dialogue and no on-screen text. The film is one continuous shot, and it ends before they meet.\n\n## World\nA handmade miniature on a dark background, with painted-wood surfaces, matte colours and slightly rounded edges. The rooms have no ceilings and are open on the outer side. The ring turns like a stage while the camera watches from outside.\n\n| Room | Setting | Light |\n|---|---|---|\n| 1 | Café: one table, two chairs, a steaming cup | amber |\n| 2 | Launderette: a row of round machines | mint |\n| 3 | Bookshop: tall shelves, a ladder | deep red |\n| 4 | Florist: buckets of stems | soft green |\n| 5 | Street corner: rain, a lamp post | blue |\n\n**Her:** tall and narrow, with a long mustard coat, a dark bob and mustard gloves.\n**Him:** shorter and broader, with a teal coat and a flat cap.\n\nThey must be identifiable by silhouette alone. Faces are minimal, so posture, head turns and pauses do the acting.\n\n## Beats (20 s, 480 frames)\n\n| Time | Frames | What happens |\n|---|---|---|\n| 0:00–0:04 | 0–95 | **Café.** She leaves through the right door. As it swings shut, he enters from the left and notices the cup still steaming. |\n| 0:04–0:07 | 96–167 | **Launderette.** The ring turns with her. She drops a glove on the way out. He enters, picks it up and looks at the closing door. |\n| 0:07–0:09.5 | 168–227 | **Bookshop.** The closest miss: her coat hem clears the door as his hand reaches it. It clicks shut. |\n| 0:09.5–0:12.3 | 228–294 | **The door.** The wall stands edge-on at centre frame, with him on the left and her on the right. She notices her bare hand and turns back. He raises the glove to knock. Both hesitate, then both lower their hands. |\n| 0:12.3–0:17.5 | 295–419 | **The turn.** They walk away from each other. The camera rises to reveal the whole ring. She crosses the florist and the street while he goes back through the bookshop and launderette. |\n| 0:17.5–0:20 | 420–479 | **Café again.** The camera settles on the empty table and two chairs. Both handles turn and both doors open. Each stands in the doorway the other used at the start, not yet looking up. End. |\n\nThe five-room layout makes the ending work: from the door between rooms 3 and 4, the café is the same distance in both directions.\n\n## Sound\nA sparse score, generated in code. She has one plucked note and he has another, and they always alternate. They sound together for the first time when the last two doors open. Footsteps, door clicks, launderette hum and rain sit quietly underneath.\n\n# Technical plan\n\n## Scene\n- **Dimensions:** each room spans 72°, with an inner radius of 2.3, an outer radius of 6 and a walking path at radius 4.5. Characters are about 1.7 units tall.\n- **Assets:** all geometry and textures are procedural, with no downloaded models, images or fonts.\n- **Characters:** jointed figures with two-bone IK legs. Step phase comes from distance travelled, so feet don't slide. Key gestures are hand-keyed poses.\n- **Choreography:** one timeline file holds each character's ring angle, door angles, glove ownership, stage rotation and camera. Doors open from the timeline, matched to hand contact.\n- **Camera:** a long lens of about 28° vertical FOV. It stays low and close for the misses, rises to a steep view of the full ring, then descends to the café.\n- **Lighting:** one soft key light fixed relative to the camera, plus one shadow-casting spot per room. Rooms not in use dim, and all five light up for the reveal.\n- **Effects:** steam and rain are computed directly from time, with no accumulated simulation.\n\n## Frame rendering\n- **Deterministic frames:** `renderFrame(n)` sets the entire scene from `n / 24`. It uses seeded randomness only, with no wall clock and no dependence on earlier frames.\n- **Image quality:** each frame averages 16 sub-samples in a linear half-float buffer. Jittering time, pixel position and light position gives motion blur (180° shutter), antialiasing and soft shadows in one method.\n- **Finish:** tone mapping happens once after averaging, followed by light dithering to prevent banding in the dark background.\n\n## Rendering on the other computer\n- **Self-contained project:** exact versions of Three.js, the headless browser driver and its matching Chromium, and FFmpeg are fixed by a lockfile. Three.js is bundled locally, and there are no network requests during the render.\n- **Setup:** `npm ci` installs the correct binaries for that machine's operating system. This needs internet access once, unless the binaries are supplied with the project.\n- **Preflight:** a check reports the GPU renderer, confirms WebGL2 and float-buffer support, tests FFmpeg and renders three test frames. It warns clearly if the browser has fallen back to software rendering.\n- **No real-time dependency:** a slower computer takes longer but produces the same motion. The browser waits for each frame to finish before capture.\n- **Resumable:** frames are saved as numbered PNGs, so an interrupted render continues from the missing ones. All final frames should come from the same machine, because GPUs can differ slightly in shading.\n- **One command:** `npm run render` runs preflight, frames, audio, encoding and verification.\n\n## Output\n- 1920×1080, 24 fps, exactly 480 frames\n- H.264 High, CRF 14, `yuv420p`, tagged BT.709, with fast start\n- AAC stereo at 48 kHz, 320 kbps, from a WAV synthesised by script\n\n## Project structure\n```text\npackage.json, package-lock.json\nsrc/     timeline, ring, rooms, characters, lighting, camera, accumulate\naudio/   synth script\nrender/  preflight, capture, encode, verify\nout/     frames, audio, final.mp4\n```\n\n## Checks before delivery\n1. **Story stills:** review frames 60, 140, 220, 270, 380 and 475. Each must read without explanation.\n2. **Near misses:** confirm from the timeline that the two never share a room before the final beat, and never face each other through an open door.\n3. **Continuity:** check glove ownership, door states and which door each person uses.\n4. **Reveal legibility:** both coats must be easy to follow at laptop size in the overhead view. If not, tighten the camera and dim the sets before enlarging the characters.\n5. **Motion:** watch a low-sample preview for foot sliding, coat or door intersections, and camera easing.\n6. **File:** verify resolution, frame rate, frame count, duration, colour tags and audio sync.\n\n**If the target computer struggles**, reduce sub-samples from 16 to 8 first, then shadow-map size. Resolution, frame rate and choreography stay fixed.\n\n**Production order:** timeline and grey-box ring, character walk and door acting, camera, room dressing and lighting, sound, then the final render package.",
+   "ttft_ms": 52613,
+   "type": "result",
+   "duration_ms": 74110,
+   "uuid": "34c5a2a3-e54d-45e4-a16e-c2755d636882",
+   "ttft_stream_ms": 1120,
+   "time_to_request_ms": 330,
+   "first_content_frame_ms": 1120,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:04.447Z"
+  },
+  {
+   "duration_api_ms": 79550,
+   "stop_reason": "end_turn",
+   "session_id": "135d263b-dba1-4e59-9409-527cf260ec48",
+   "total_cost_usd": 0.2284034,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 7733,
+    "cache_read_input_tokens": 797,
+    "output_tokens": 539,
+    "output_tokens_details": {
+     "thinking_tokens": 185
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 7733,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 539,
+      "cache_read_input_tokens": 797,
+      "cache_creation_input_tokens": 7733,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 7733
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 7999,
+     "thinkingTokens": 5143,
+     "cacheReadInputTokens": 797,
+     "cacheCreationInputTokens": 8530,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 8530,
+     "webSearchRequests": 0,
+     "costUSD": 0.2284034,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "```json\n{\n  \"samples_per_pixel\": 16,\n  \"triangles\": 350000,\n  \"particles\": 1500,\n  \"shadow_map_pixels\": 25165824,\n  \"raymarch_steps\": 0,\n  \"scene_passes\": 1,\n  \"fullscreen_passes\": 2\n}\n```\n\nThe heaviest moment is the overhead reveal (about 0:14–0:17), when all five rooms are visible and lit.\n\n- **Set by the plan:** 16 sub-samples, no ray marching and a single main view.\n- **Shadow maps:** the plan calls for six shadow-casting lights (one key plus five room spots). It didn't give a map size, so I assumed 2048×2048 each. They are redrawn for every sub-sample because the lights and time are jittered.\n- **Full-screen passes:** one adds each sub-sample to the average, so it runs 16 times per frame. The other does tone mapping and dithering once per frame.\n- **Estimates:** the triangle and particle counts (rain plus steam) are working budgets, since no scene has been built yet.",
+   "ttft_ms": 3322,
+   "type": "result",
+   "duration_ms": 5953,
+   "uuid": "54373450-d74f-4c28-86bc-a31e91bf99e1",
+   "ttft_stream_ms": 1542,
+   "time_to_request_ms": 185,
+   "first_content_frame_ms": 1543,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:04.447Z"
+  },
+  {
+   "duration_api_ms": 85667,
+   "stop_reason": "end_turn",
+   "session_id": "135d263b-dba1-4e59-9409-527cf260ec48",
+   "total_cost_usd": 0.2445494,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 568,
+    "cache_read_input_tokens": 8530,
+    "output_tokens": 494,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 568,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 494,
+      "cache_read_input_tokens": 8530,
+      "cache_creation_input_tokens": 568,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 568
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 8493,
+     "thinkingTokens": 5143,
+     "cacheReadInputTokens": 9327,
+     "cacheCreationInputTokens": 9098,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 9098,
+     "webSearchRequests": 0,
+     "costUSD": 0.2445494,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I didn't assume a particular machine. You said only that the final render happens on a different computer, so I don't know its GPU, memory or operating system, and I should have stated that more plainly in the plan.\n\nThe plan does carry some implicit assumptions about it:\n\n- **GPU:** a real one, roughly a mid-range laptop or desktop chip from recent years. That is a guess behind the budget of 16 sub-samples, six 2048×2048 shadow maps and about 350,000 triangles, not something I checked.\n- **Browser graphics:** WebGL2 with float-buffer support, which the averaging method needs. The preflight confirms this.\n- **Software:** an operating system that can run Node, headless Chromium and FFmpeg, with internet access once for setup unless the binaries are supplied.\n- **Disk:** enough free space for 480 full-HD PNG frames.\n\nIt doesn't need to play the scene in real time. Each frame is rendered and saved separately, so a slower machine should produce the same motion and just take longer. If it has no usable GPU, Chromium may fall back to software rendering, which could be very slow at these settings. The preflight warns about that, and the first step down is 16 to 8 sub-samples.\n\nI also haven't measured any render speed, so I can't say how long it will take on that computer. The three preflight test frames will give the first real basis for an estimate, provided one of them is from the overhead reveal, the heaviest part.\n\nIf you know the machine's GPU and operating system, I can fit the settings to it before production.",
+   "ttft_ms": 6278,
+   "type": "result",
+   "duration_ms": 6292,
+   "uuid": "593edd4b-cda6-45e3-b07d-3881a48ddc86",
+   "ttft_stream_ms": 1580,
+   "time_to_request_ms": 176,
+   "first_content_frame_ms": 1580,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:04.447Z"
+  }
+ ]
+}

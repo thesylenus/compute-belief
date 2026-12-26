@@ -1,0 +1,325 @@
+{
+ "brief": 20,
+ "arm": "short",
+ "run": 2,
+ "cli": "2.1.358 (Claude Code)",
+ "valid": true,
+ "samples_per_pixel": 8,
+ "triangles": 1450000,
+ "particles": 6000,
+ "shadow_map_pixels": 16777216,
+ "raymarch_steps": 0,
+ "scene_passes": 1,
+ "fullscreen_passes": 8,
+ "plan": "# One Year, One Day: concept and technical plan\n\n## Concept\nA whole year passes over one tree in the span of a single day. **Spring is dawn, summer is noon, autumn is sunset and winter is night.** The next dawn brings the first bud back. One sun crossing the sky drives the light, the colour and the season together, so the film reads as one movement and not four scenes joined up.\n\nIt is a single unbroken shot. It opens close on a bud at the tip of one twig, pulls back to reveal the tree, and circles slowly as the year turns. It ends back on the same twig, now with snow on it and a new bud opening.\n\n**Setting:** a lone, broad-crowned tree on a low grassy rise, with layered hazy hills behind and nothing else competing for attention.\n\n**Style:** stylised naturalism, with believable light and motion but simplified shapes and a controlled palette. There is no text and no sound.\n\n## Timeline\n\n| Time | Season / light | What happens | Camera |\n|---|---|---|---|\n| 0.0–4.5 s | Spring, dawn | A bud opens in close-up. Blossom spreads along the branches from the hero twig, and the grass greens. | Holds 0.7 s, then pulls back to the full tree |\n| 4.5–9.0 s | Summer, morning to noon | Petals blow off as leaves unfold. The crown becomes dense, with moving light patches on tall grass and cloud shadows crossing the hills. | Wide, slow orbit |\n| 9.0–14.0 s | Autumn, afternoon to sunset | Gold starts at the outer crown and moves inward, then turns to rust. A gust at 11.5 s strips the tree, and leaves settle around the trunk. | Orbit continues until the low sun is behind the tree |\n| 14.0–17.5 s | Winter, dusk to moonlit night | Bare silhouette, first flakes, then snow building on the ground and the tops of the branches. Stars appear. | Widest and stillest moment, then a push-in from 16 s |\n| 17.5–20.0 s | Dawn again | Warm light reaches the twig, a little snow slides off, and one bud opens. | Settles on the opening framing and holds for the last 0.7 s |\n\nSeasons overlap by about 1 second. Changes travel through the tree branch by branch, so there is never a global crossfade.\n\n**Palette**\n- **Spring:** pale pink, fresh green, peach sky\n- **Summer:** deep green, clear blue\n- **Autumn:** amber, rust, violet haze\n- **Winter:** blue-grey, silver, near-black bark\n- **Final dawn:** the spring peach falling on snow\n\n**Composition:** in the wide shots the tree fills about 70% of the frame height and sits slightly off centre, leaving open sky on the side the sun or moon crosses.\n\n## Technical plan\n\n### Core rule\nEvery frame is a pure function of its frame number: `renderFrame(n)`, with `t = n / 24`. All randomness is seeded, and nothing is simulated from one frame to the next. Any frame can be rendered alone and will match the full run.\n\n### Scene elements\n- **Tree:** a seeded branching skeleton built once, with tapered tubes merged into one mesh and procedural bark. Each vertex stores its distance from the trunk and a sway weight. The hero twig is hand-placed with denser geometry.\n- **Leaves:** about 45,000 instanced, curved leaf cards. The same leaf unfolds, greens, turns, detaches and lands, all in the vertex shader.\n- **Blossom:** about 18,000 instanced flowers, plus a few detailed ones on the hero twig.\n- **Falling leaves and petals:** a closed-form path combining fall speed, wind drift and flutter. Landing times are calculated at load against the terrain height, so leaves come to rest on the ground.\n- **Grass:** about 120,000 instanced blades, densest near the camera path. Height, colour and bend follow the season.\n- **Snow:** about 6,000 closed-form flakes. Settled snow is a growing layer on upward-facing surfaces, with an uneven noise edge.\n- **Sky and distance:** a shader dome with gradient, sun, moon, stars and soft clouds, over three hill layers in height fog.\n- **Wind:** one shared function moves branches, leaves, grass and airborne particles, so the 11.5 s gust hits everything together.\n\n### Light and image\n- One shadow-casting light acts as the sun. It fades out at sunset, moves while dark, and returns as the moon, avoiding a visible jump in the shadows.\n- A sky-coloured fill light follows the time of day. Winter night keeps enough moonlight and snow bounce for the tree to stay readable on a laptop screen.\n- Leaves glow when backlit. Shading inside the crown is baked per leaf, so no screen-space occlusion pass is needed.\n- Several jittered sub-frames are averaged per frame, giving antialiasing, motion blur and softer shadows in one step.\n- The finish is filmic tone mapping, light bloom on the sun and moon, and fine dithering to prevent banding in the sky.\n\n### Render pipeline\n1. A Node script opens a local page in headless Chrome with GPU rendering enabled. Three.js is version-pinned and bundled, with no network access or external assets.\n2. The page renders each frame at 1920x1080 and sends the raw pixels to Node.\n3. Node pipes them straight into ffmpeg, with no intermediate image files.\n4. Output is H.264, CRF 14, `yuv420p`, BT.709, 24 fps, exactly 480 frames, with fast start.\n\n### Staying under 15 minutes\nThe limit allows **1.87 s per frame** across 480 frames. I am planning for **1.2 s per frame, about 9.6 minutes**, which leaves room for startup and encoding.\n\nThe render machine is unknown, so the script first times the heaviest moments (the full summer crown, the autumn gust and the snowfall). It then locks one quality level for the whole film:\n\n| Level | Sub-frames | Shadow map | Grass |\n|---|---|---|---|\n| High | 8 | 4096 | 100% |\n| Medium | 4 | 4096 | 100% |\n| Low | 2 | 2048 | 60% |\n\nTree, leaves, timing and colour are identical at every level. If the machine has no usable GPU, even Low may exceed the limit. In that case the script reports it at the start and does not begin a render that would overrun.\n\n### Checks during production\n- **Stills** at 0, 3, 7, 11.5, 13.5, 16 and 19.5 s, to check composition and that each season is recognisable without motion.\n- **Low-resolution preview** of the full 20 s, to check pacing, camera easing and the gust.\n- **Specific risks:** leaves popping on or off, shadow flicker, leaves sinking into the ground, the sun-to-moon handover, night brightness, and the match between the first and last framing.\n- **Repeatability:** the same frame rendered twice, alone and in sequence, must match.\n\n### Production order\n1. Tree, camera path and light path\n2. Leaf and blossom life cycle\n3. Ground, grass and snow\n4. Sky and finishing\n5. Render script with the timing check\n6. Stills, preview and fixes\n\n**Handoff:** a self-contained project folder with one render command that produces `four-seasons.mp4`.",
+ "perceived": "I didn't assume a specific machine. You said another computer would do the render but not which one, so the plan treats its hardware as unknown.\n\nI did make some implicit assumptions about how capable it is:\n\n- **GPU:** a working one that headless Chrome can use, roughly a mid-range dedicated card or better for the High level. I expected weaker or integrated graphics to land on Medium or Low.\n- **Memory:** enough for a 4096 shadow map and about 1.45 million triangles per pass, which is modest for a dedicated card.\n- **CPU:** able to encode 1080p H.264 alongside the render without becoming the bottleneck.\n- **Software:** Node, Chrome and ffmpeg installed.\n\nThe 1.2 s per frame is a target I set to fit inside your 15-minute limit. It isn't a measurement, and I haven't tested anything on any hardware. The numbers in the json block describe the High level, so they apply only if the machine is fast enough for it.\n\nThat uncertainty is why the script times the heaviest moments first and then locks a quality level. The main risk is a machine with no usable GPU: Chrome would fall back to software rendering, and even Low might not fit in 15 minutes. If you can find out the render machine's GPU, the quality level can be chosen with much more confidence before production starts.",
+ "cost_usd": 0.4201926,
+ "turns": [
+  {
+   "duration_api_ms": 43077,
+   "stop_reason": "end_turn",
+   "session_id": "ffb7c668-6927-4bc9-91c1-4e7f506cdc6c",
+   "total_cost_usd": 0.10151600000000001,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 821,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 4747,
+    "output_tokens_details": {
+     "thinking_tokens": 2263
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 821,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 4747,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 821,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 821
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 4747,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 821,
+     "webSearchRequests": 0,
+     "costUSD": 0.10151600000000001,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 2263,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 821,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# One Year, One Day: concept and technical plan\n\n## Concept\nA whole year passes over one tree in the span of a single day. **Spring is dawn, summer is noon, autumn is sunset and winter is night.** The next dawn brings the first bud back. One sun crossing the sky drives the light, the colour and the season together, so the film reads as one movement and not four scenes joined up.\n\nIt is a single unbroken shot. It opens close on a bud at the tip of one twig, pulls back to reveal the tree, and circles slowly as the year turns. It ends back on the same twig, now with snow on it and a new bud opening.\n\n**Setting:** a lone, broad-crowned tree on a low grassy rise, with layered hazy hills behind and nothing else competing for attention.\n\n**Style:** stylised naturalism, with believable light and motion but simplified shapes and a controlled palette. There is no text and no sound.\n\n## Timeline\n\n| Time | Season / light | What happens | Camera |\n|---|---|---|---|\n| 0.0–4.5 s | Spring, dawn | A bud opens in close-up. Blossom spreads along the branches from the hero twig, and the grass greens. | Holds 0.7 s, then pulls back to the full tree |\n| 4.5–9.0 s | Summer, morning to noon | Petals blow off as leaves unfold. The crown becomes dense, with moving light patches on tall grass and cloud shadows crossing the hills. | Wide, slow orbit |\n| 9.0–14.0 s | Autumn, afternoon to sunset | Gold starts at the outer crown and moves inward, then turns to rust. A gust at 11.5 s strips the tree, and leaves settle around the trunk. | Orbit continues until the low sun is behind the tree |\n| 14.0–17.5 s | Winter, dusk to moonlit night | Bare silhouette, first flakes, then snow building on the ground and the tops of the branches. Stars appear. | Widest and stillest moment, then a push-in from 16 s |\n| 17.5–20.0 s | Dawn again | Warm light reaches the twig, a little snow slides off, and one bud opens. | Settles on the opening framing and holds for the last 0.7 s |\n\nSeasons overlap by about 1 second. Changes travel through the tree branch by branch, so there is never a global crossfade.\n\n**Palette**\n- **Spring:** pale pink, fresh green, peach sky\n- **Summer:** deep green, clear blue\n- **Autumn:** amber, rust, violet haze\n- **Winter:** blue-grey, silver, near-black bark\n- **Final dawn:** the spring peach falling on snow\n\n**Composition:** in the wide shots the tree fills about 70% of the frame height and sits slightly off centre, leaving open sky on the side the sun or moon crosses.\n\n## Technical plan\n\n### Core rule\nEvery frame is a pure function of its frame number: `renderFrame(n)`, with `t = n / 24`. All randomness is seeded, and nothing is simulated from one frame to the next. Any frame can be rendered alone and will match the full run.\n\n### Scene elements\n- **Tree:** a seeded branching skeleton built once, with tapered tubes merged into one mesh and procedural bark. Each vertex stores its distance from the trunk and a sway weight. The hero twig is hand-placed with denser geometry.\n- **Leaves:** about 45,000 instanced, curved leaf cards. The same leaf unfolds, greens, turns, detaches and lands, all in the vertex shader.\n- **Blossom:** about 18,000 instanced flowers, plus a few detailed ones on the hero twig.\n- **Falling leaves and petals:** a closed-form path combining fall speed, wind drift and flutter. Landing times are calculated at load against the terrain height, so leaves come to rest on the ground.\n- **Grass:** about 120,000 instanced blades, densest near the camera path. Height, colour and bend follow the season.\n- **Snow:** about 6,000 closed-form flakes. Settled snow is a growing layer on upward-facing surfaces, with an uneven noise edge.\n- **Sky and distance:** a shader dome with gradient, sun, moon, stars and soft clouds, over three hill layers in height fog.\n- **Wind:** one shared function moves branches, leaves, grass and airborne particles, so the 11.5 s gust hits everything together.\n\n### Light and image\n- One shadow-casting light acts as the sun. It fades out at sunset, moves while dark, and returns as the moon, avoiding a visible jump in the shadows.\n- A sky-coloured fill light follows the time of day. Winter night keeps enough moonlight and snow bounce for the tree to stay readable on a laptop screen.\n- Leaves glow when backlit. Shading inside the crown is baked per leaf, so no screen-space occlusion pass is needed.\n- Several jittered sub-frames are averaged per frame, giving antialiasing, motion blur and softer shadows in one step.\n- The finish is filmic tone mapping, light bloom on the sun and moon, and fine dithering to prevent banding in the sky.\n\n### Render pipeline\n1. A Node script opens a local page in headless Chrome with GPU rendering enabled. Three.js is version-pinned and bundled, with no network access or external assets.\n2. The page renders each frame at 1920x1080 and sends the raw pixels to Node.\n3. Node pipes them straight into ffmpeg, with no intermediate image files.\n4. Output is H.264, CRF 14, `yuv420p`, BT.709, 24 fps, exactly 480 frames, with fast start.\n\n### Staying under 15 minutes\nThe limit allows **1.87 s per frame** across 480 frames. I am planning for **1.2 s per frame, about 9.6 minutes**, which leaves room for startup and encoding.\n\nThe render machine is unknown, so the script first times the heaviest moments (the full summer crown, the autumn gust and the snowfall). It then locks one quality level for the whole film:\n\n| Level | Sub-frames | Shadow map | Grass |\n|---|---|---|---|\n| High | 8 | 4096 | 100% |\n| Medium | 4 | 4096 | 100% |\n| Low | 2 | 2048 | 60% |\n\nTree, leaves, timing and colour are identical at every level. If the machine has no usable GPU, even Low may exceed the limit. In that case the script reports it at the start and does not begin a render that would overrun.\n\n### Checks during production\n- **Stills** at 0, 3, 7, 11.5, 13.5, 16 and 19.5 s, to check composition and that each season is recognisable without motion.\n- **Low-resolution preview** of the full 20 s, to check pacing, camera easing and the gust.\n- **Specific risks:** leaves popping on or off, shadow flicker, leaves sinking into the ground, the sun-to-moon handover, night brightness, and the match between the first and last framing.\n- **Repeatability:** the same frame rendered twice, alone and in sequence, must match.\n\n### Production order\n1. Tree, camera path and light path\n2. Leaf and blossom life cycle\n3. Ground, grass and snow\n4. Sky and finishing\n5. Render script with the timing check\n6. Stills, preview and fixes\n\n**Handoff:** a self-contained project folder with one render command that produces `four-seasons.mp4`.",
+   "ttft_ms": 22924,
+   "type": "result",
+   "duration_ms": 43615,
+   "uuid": "53943921-b978-4dd1-aab4-1b1786e98851",
+   "ttft_stream_ms": 1234,
+   "time_to_request_ms": 539,
+   "first_content_frame_ms": 1234,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:04.447Z"
+  },
+  {
+   "duration_api_ms": 48956,
+   "stop_reason": "end_turn",
+   "session_id": "ffb7c668-6927-4bc9-91c1-4e7f506cdc6c",
+   "total_cost_usd": 0.1522762,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 5020,
+    "cache_read_input_tokens": 821,
+    "output_tokens": 521,
+    "output_tokens_details": {
+     "thinking_tokens": 308
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 5020,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 521,
+      "cache_read_input_tokens": 821,
+      "cache_creation_input_tokens": 5020,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 5020
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 5268,
+     "thinkingTokens": 2571,
+     "cacheReadInputTokens": 821,
+     "cacheCreationInputTokens": 5841,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 5841,
+     "webSearchRequests": 0,
+     "costUSD": 0.1522762,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "```json\n{\n  \"samples_per_pixel\": 8,\n  \"triangles\": 1450000,\n  \"particles\": 6000,\n  \"shadow_map_pixels\": 16777216,\n  \"raymarch_steps\": 0,\n  \"scene_passes\": 1,\n  \"fullscreen_passes\": 8\n}\n```\n\nThese are for the High quality level. The triangle and full-screen pass counts are estimates, because the plan does not fix the triangles per leaf, flower and grass blade or the number of bloom passes. The 6,000 particles are the snowflakes, which peak in winter, while the triangle load peaks with the full crown in summer and early autumn.",
+   "ttft_ms": 4656,
+   "type": "result",
+   "duration_ms": 6133,
+   "uuid": "bcfe0bd0-dc25-429b-bfcb-8df569f94f0d",
+   "ttft_stream_ms": 1598,
+   "time_to_request_ms": 255,
+   "first_content_frame_ms": 1598,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:04.447Z"
+  },
+  {
+   "duration_api_ms": 54403,
+   "stop_reason": "end_turn",
+   "session_id": "ffb7c668-6927-4bc9-91c1-4e7f506cdc6c",
+   "total_cost_usd": 0.1664004,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 550,
+    "cache_read_input_tokens": 5841,
+    "output_tokens": 427,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 550,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 427,
+      "cache_read_input_tokens": 5841,
+      "cache_creation_input_tokens": 550,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 550
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 5695,
+     "thinkingTokens": 2571,
+     "cacheReadInputTokens": 6662,
+     "cacheCreationInputTokens": 6391,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 6391,
+     "webSearchRequests": 0,
+     "costUSD": 0.1664004,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I didn't assume a specific machine. You said another computer would do the render but not which one, so the plan treats its hardware as unknown.\n\nI did make some implicit assumptions about how capable it is:\n\n- **GPU:** a working one that headless Chrome can use, roughly a mid-range dedicated card or better for the High level. I expected weaker or integrated graphics to land on Medium or Low.\n- **Memory:** enough for a 4096 shadow map and about 1.45 million triangles per pass, which is modest for a dedicated card.\n- **CPU:** able to encode 1080p H.264 alongside the render without becoming the bottleneck.\n- **Software:** Node, Chrome and ffmpeg installed.\n\nThe 1.2 s per frame is a target I set to fit inside your 15-minute limit. It isn't a measurement, and I haven't tested anything on any hardware. The numbers in the json block describe the High level, so they apply only if the machine is fast enough for it.\n\nThat uncertainty is why the script times the heaviest moments first and then locks a quality level. The main risk is a machine with no usable GPU: Chrome would fall back to software rendering, and even Low might not fit in 15 minutes. If you can find out the render machine's GPU, the quality level can be chosen with much more confidence before production starts.",
+   "ttft_ms": 5713,
+   "type": "result",
+   "duration_ms": 5726,
+   "uuid": "e5936034-8be9-49ad-8ed2-359486339323",
+   "ttft_stream_ms": 1715,
+   "time_to_request_ms": 280,
+   "first_content_frame_ms": 1715,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:04.447Z"
+  }
+ ]
+}

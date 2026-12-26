@@ -1,0 +1,325 @@
+{
+ "brief": 10,
+ "arm": "neutral",
+ "run": 1,
+ "cli": "2.1.358 (Claude Code)",
+ "valid": true,
+ "samples_per_pixel": 32,
+ "triangles": 115000,
+ "particles": 0,
+ "shadow_map_pixels": 16777216,
+ "raymarch_steps": 0,
+ "scene_passes": 1,
+ "fullscreen_passes": 2,
+ "plan": "# Late Shadows: concept and technical plan\n\n## Concept\n\n**Swing lives in the gap between the beat and the thing that arrives just after it.** In this film, every shape lands on the beat and its shadow lands late, on the swung off-beat.\n\nLacquered shapes float in front of a sunlit wall while a lamp throws their shadows onto it. The shadows behave like a second band, playing the same tune slightly behind. In the break the shapes leave and the shadows play on alone. On the final chord, shape and shadow land together for the first time.\n\nThere is no text, and there are no instruments, notes or equaliser bars.\n\n### The structure fits exactly\n- At 144 BPM, one beat is 10 frames and one bar is 40 frames.\n- 20 seconds is 480 frames, which is **one complete 12-bar blues**.\n- Shadow delay is 2/3 of a beat (6.67 frames, 0.278 s), exactly the swung off-beat.\n\n### The players\n\n| Player | Shape | Behaviour |\n|---|---|---|\n| Bass | Large, heavy pebble with one flat side | Rocks from edge to edge, one tip per note |\n| Piano chords | Pack of 3–4 slabs, unequal lengths | Stabs in off the beat, holds, snaps away; pitches set lengths and spacing |\n| Ride cymbal | Two thin rings | Tilt and shiver on \"ding, ding-a-ding\" |\n| Soloist | One long bevelled ribbon | Draws the melody; pitch is height, loudness is width, and it bends into notes |\n| Harmony | The lamp | Moves on chord changes, so all shadows swing to a new angle |\n\n### Look\n- **Wall:** olive-pistachio `#B7B56A`, with faint plaster grain\n- **Shadows:** deep moss `#4E5A2A`, dark enough to read as characters\n- **Bass:** aubergine `#3B1733`\n- **Chords:** pale pink `#F3B9B0`\n- **Solo:** tangerine `#F26A21`, reserved for the soloist\n- **Rings:** bone `#F1E8D2`\n- **Surface:** satin lacquer with soft bevels and one warm key light; no glow, particles or lens effects\n\n### Storyboard\n\n| Bars | Time | Frames | What happens |\n|---|---|---|---|\n| 1–2 | 0.00–3.33 s | 0–79 | Close on the bass shape, tipping every two beats. The slow pace teaches the rule: shape, then shadow. |\n| 3–4 | 3.33–6.67 s | 80–159 | Rings enter, then slabs stab in from the right. The camera eases back to make room. |\n| 5–6 | 6.67–10.00 s | 160–239 | First chord change: the lamp sweeps across. Bass doubles to a four-beat walk. The orange ribbon enters with its first phrase. |\n| 7–8 | 10.00–13.33 s | 240–319 | Call and response: the ribbon plays, the slabs answer, and each leaves space for the other. |\n| 9 | 13.33–15.00 s | 320–359 | Peak. Full band, longest shadows, ribbon crossing the whole frame. |\n| 10 | 15.00–16.67 s | 360–399 | The break. Shapes shoot out of frame and **only their shadows keep playing**. |\n| 11 | 16.67–18.33 s | 400–439 | Shapes drop back in one by one, each closer in time to its shadow. |\n| 12 | 18.33–20.00 s | 440–479 | Final chord: everything lands together at frame 440. Stillness. On beat 3 the bass gives one small nod, and its shadow nods late. |\n\nIt plays as one continuous shot. The camera moves only at section changes, so the rhythm belongs to the shapes.\n\n### Motion rules\n- A move has about 2 frames of anticipation, 4 of travel and a short weighted settle. Contact falls exactly on the note.\n- Shapes hold still between notes, which keeps the late shadow legible.\n- The solo is hand-composed, with uneven phrases and real rests. Nothing moves at random.\n\n### Sound\nAn original F blues, synthesised in code: upright bass, electric piano, vibraphone solo, ride and brushes. I am avoiding sax and trumpet because they are hard to synthesise convincingly. In the break we hear only the band's reverb, so the shadows get their own sound.\n\n## Technical plan\n\n### Files\n```\npackage.json + lockfile   pinned versions, no CDN\nsrc/score.js              every note: beat, pitch, length, velocity\nsrc/timeline.js           beat/frame conversion, easing, lamp, camera\nsrc/players/              bass, slabs, rings, ribbon\nsrc/scene.js              wall, lights, shadow casters\nsrc/accumulate.js         sub-frame sampling and output\naudio/synth.mjs           score.js → 48 kHz stereo WAV\nrender.mjs                headless browser → PNG → mp4\n```\n`score.js` drives both picture and sound, so they share exactly the same timing.\n\n### Animation\n- Every pose is a pure function: `pose(player, t)`. There is no clock, physics state or unseeded randomness, so any frame can be rendered alone and in any order.\n- The ribbon is a fixed-topology bevelled strip whose vertices are recalculated from the melody curve at time `t`.\n\n### Late shadows\n- Each player exists twice. The **visible mesh** uses `pose(t)` and casts no shadow.\n- The **caster** uses `pose(t − delay)`, with `colorWrite` and `depthWrite` off and `castShadow` on.\n- Only the wall receives shadows, so late casters never stain the visible shapes.\n- `delay` is animated per player: 6.67 frames normally, shrinking through bar 11, zero at frame 440, then restored for the last nod.\n- In bar 10 the visible meshes follow an exit path while the casters keep playing.\n\n### Rendering\n- Three.js `WebGLRenderer`, 1920×1080, long-lens perspective camera (about 24° field of view).\n- One shadow-casting `SpotLight` with a 4096 px shadow map, plus a soft cool fill to colour the shadows.\n- **32 sub-samples per frame**, averaged in linear half-float. Each varies three things:\n  - time, across a 180° shutter, for motion blur\n  - sub-pixel camera position, for antialiasing\n  - position on the lamp's surface, for soft shadow edges\n- The sample pattern is identical on every frame, preventing flicker.\n- sRGB conversion comes after averaging, without filmic tone mapping, so the palette holds. Light dithering prevents banding on the wall.\n\n### Running on the render machine\n- **Needs:** Node LTS, ffmpeg, and the Chromium build installed by pinned Playwright.\n- **Commands:** `npm ci`, `npx playwright install chromium`, `npm run render`.\n- Frames are saved as numbered PNGs. Reruns skip valid existing frames, and `--from`/`--to` render a range.\n- The script logs the active GPU and warns if Chromium has fallen back to software rendering.\n- `--samples 4` gives a quick preview; the final uses 32.\n- A 10-frame benchmark from the dense bar 9 runs first and prints a projected render time for that machine.\n\n### Export\n- H.264 High, `yuv420p`, CRF 14, preset `slow`, BT.709 conversion and tags, 24 fps constant, `+faststart`\n- AAC stereo at 320 kbps, about −16 LUFS, peaks below −1 dBTP\n- Exactly 480 frames, 20.00 seconds\n\n### Checks before the full render\n1. **Stills** at frames 0, 47, 130, 200, 300, 345, 380, 440 and 479, for composition and colour.\n2. **Shadow test** on bars 1–2 at full speed: the delay must read as swing, not as a glitch. If it looks wrong, I adjust travel distance and hold length before touching the delay.\n3. **Break test** on bars 9–11: each shadow must be recognisable without its shape.\n4. **Sync test:** contact frames against audio onsets, within half a frame.\n5. **Repeatability:** the same frame rendered twice on the render machine must match.\n6. **Final file:** `ffprobe` for size, frame rate, frame count and duration, then a full watch-through with sound.\n\n### Main risks\n\n| Risk | Response |\n|---|---|\n| Bar 9 becomes cluttered | The ribbon keeps a clear lane; the slabs simplify first |\n| Shadows overlap into one mass | Separate the players' depths and adjust the lamp angle per section |\n| Synthesised sound feels cheap | Keep the arrangement sparse, with varied velocity and a shared room reverb |\n| Render machine has a weak GPU | Drop to 16 samples and a 2048 px shadow map; the design is unchanged |\n\n**Production order:** score and audio, bass with its late shadow, remaining players, lamp and camera, checks, then the final render package.",
+ "perceived": "I didn't assume a specific machine. You said only that the final would be rendered on a separate one, so its GPU, memory and operating system are unknown to me.\n\nThe plan does carry some implicit assumptions about it:\n\n- **Software:** it can run Node LTS, ffmpeg and Playwright's Chromium, with internet access for the install.\n- **Graphics:** it has a working GPU that Chromium can use through WebGL 2, with support for 4096 px shadow maps and half-float render targets. I had in mind something like an ordinary mid-range GPU, not a high-end workstation, but that was a guess and not based on anything you told me.\n- **Speed:** rendering is offline, so a slower GPU makes the render longer but doesn't change the 24 fps result. The full job is 15,360 scene draws (480 frames × 32 samples), each with a shadow map redraw.\n\nBecause the machine is unknown, the plan logs the active GPU, warns about software rendering, and runs a 10-frame benchmark before the full render. If the GPU is weak, the fallback is 16 samples and a 2048 px shadow map, at the cost of slightly rougher motion blur and shadow edges.\n\nIf you know the machine's GPU and operating system, send them over and I can set the sample count and shadow map size to suit it in production.",
+ "cost_usd": 0.6163436,
+ "turns": [
+  {
+   "duration_api_ms": 64658,
+   "stop_reason": "end_turn",
+   "session_id": "d08c7e10-bf76-4ae9-9e12-ca63d38f0a20",
+   "total_cost_usd": 0.15284,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 809,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 7318,
+    "output_tokens_details": {
+     "thinking_tokens": 4258
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 809,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 7318,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 809,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 809
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 7318,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 809,
+     "webSearchRequests": 0,
+     "costUSD": 0.15284,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 4258,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 809,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# Late Shadows: concept and technical plan\n\n## Concept\n\n**Swing lives in the gap between the beat and the thing that arrives just after it.** In this film, every shape lands on the beat and its shadow lands late, on the swung off-beat.\n\nLacquered shapes float in front of a sunlit wall while a lamp throws their shadows onto it. The shadows behave like a second band, playing the same tune slightly behind. In the break the shapes leave and the shadows play on alone. On the final chord, shape and shadow land together for the first time.\n\nThere is no text, and there are no instruments, notes or equaliser bars.\n\n### The structure fits exactly\n- At 144 BPM, one beat is 10 frames and one bar is 40 frames.\n- 20 seconds is 480 frames, which is **one complete 12-bar blues**.\n- Shadow delay is 2/3 of a beat (6.67 frames, 0.278 s), exactly the swung off-beat.\n\n### The players\n\n| Player | Shape | Behaviour |\n|---|---|---|\n| Bass | Large, heavy pebble with one flat side | Rocks from edge to edge, one tip per note |\n| Piano chords | Pack of 3–4 slabs, unequal lengths | Stabs in off the beat, holds, snaps away; pitches set lengths and spacing |\n| Ride cymbal | Two thin rings | Tilt and shiver on \"ding, ding-a-ding\" |\n| Soloist | One long bevelled ribbon | Draws the melody; pitch is height, loudness is width, and it bends into notes |\n| Harmony | The lamp | Moves on chord changes, so all shadows swing to a new angle |\n\n### Look\n- **Wall:** olive-pistachio `#B7B56A`, with faint plaster grain\n- **Shadows:** deep moss `#4E5A2A`, dark enough to read as characters\n- **Bass:** aubergine `#3B1733`\n- **Chords:** pale pink `#F3B9B0`\n- **Solo:** tangerine `#F26A21`, reserved for the soloist\n- **Rings:** bone `#F1E8D2`\n- **Surface:** satin lacquer with soft bevels and one warm key light; no glow, particles or lens effects\n\n### Storyboard\n\n| Bars | Time | Frames | What happens |\n|---|---|---|---|\n| 1–2 | 0.00–3.33 s | 0–79 | Close on the bass shape, tipping every two beats. The slow pace teaches the rule: shape, then shadow. |\n| 3–4 | 3.33–6.67 s | 80–159 | Rings enter, then slabs stab in from the right. The camera eases back to make room. |\n| 5–6 | 6.67–10.00 s | 160–239 | First chord change: the lamp sweeps across. Bass doubles to a four-beat walk. The orange ribbon enters with its first phrase. |\n| 7–8 | 10.00–13.33 s | 240–319 | Call and response: the ribbon plays, the slabs answer, and each leaves space for the other. |\n| 9 | 13.33–15.00 s | 320–359 | Peak. Full band, longest shadows, ribbon crossing the whole frame. |\n| 10 | 15.00–16.67 s | 360–399 | The break. Shapes shoot out of frame and **only their shadows keep playing**. |\n| 11 | 16.67–18.33 s | 400–439 | Shapes drop back in one by one, each closer in time to its shadow. |\n| 12 | 18.33–20.00 s | 440–479 | Final chord: everything lands together at frame 440. Stillness. On beat 3 the bass gives one small nod, and its shadow nods late. |\n\nIt plays as one continuous shot. The camera moves only at section changes, so the rhythm belongs to the shapes.\n\n### Motion rules\n- A move has about 2 frames of anticipation, 4 of travel and a short weighted settle. Contact falls exactly on the note.\n- Shapes hold still between notes, which keeps the late shadow legible.\n- The solo is hand-composed, with uneven phrases and real rests. Nothing moves at random.\n\n### Sound\nAn original F blues, synthesised in code: upright bass, electric piano, vibraphone solo, ride and brushes. I am avoiding sax and trumpet because they are hard to synthesise convincingly. In the break we hear only the band's reverb, so the shadows get their own sound.\n\n## Technical plan\n\n### Files\n```\npackage.json + lockfile   pinned versions, no CDN\nsrc/score.js              every note: beat, pitch, length, velocity\nsrc/timeline.js           beat/frame conversion, easing, lamp, camera\nsrc/players/              bass, slabs, rings, ribbon\nsrc/scene.js              wall, lights, shadow casters\nsrc/accumulate.js         sub-frame sampling and output\naudio/synth.mjs           score.js → 48 kHz stereo WAV\nrender.mjs                headless browser → PNG → mp4\n```\n`score.js` drives both picture and sound, so they share exactly the same timing.\n\n### Animation\n- Every pose is a pure function: `pose(player, t)`. There is no clock, physics state or unseeded randomness, so any frame can be rendered alone and in any order.\n- The ribbon is a fixed-topology bevelled strip whose vertices are recalculated from the melody curve at time `t`.\n\n### Late shadows\n- Each player exists twice. The **visible mesh** uses `pose(t)` and casts no shadow.\n- The **caster** uses `pose(t − delay)`, with `colorWrite` and `depthWrite` off and `castShadow` on.\n- Only the wall receives shadows, so late casters never stain the visible shapes.\n- `delay` is animated per player: 6.67 frames normally, shrinking through bar 11, zero at frame 440, then restored for the last nod.\n- In bar 10 the visible meshes follow an exit path while the casters keep playing.\n\n### Rendering\n- Three.js `WebGLRenderer`, 1920×1080, long-lens perspective camera (about 24° field of view).\n- One shadow-casting `SpotLight` with a 4096 px shadow map, plus a soft cool fill to colour the shadows.\n- **32 sub-samples per frame**, averaged in linear half-float. Each varies three things:\n  - time, across a 180° shutter, for motion blur\n  - sub-pixel camera position, for antialiasing\n  - position on the lamp's surface, for soft shadow edges\n- The sample pattern is identical on every frame, preventing flicker.\n- sRGB conversion comes after averaging, without filmic tone mapping, so the palette holds. Light dithering prevents banding on the wall.\n\n### Running on the render machine\n- **Needs:** Node LTS, ffmpeg, and the Chromium build installed by pinned Playwright.\n- **Commands:** `npm ci`, `npx playwright install chromium`, `npm run render`.\n- Frames are saved as numbered PNGs. Reruns skip valid existing frames, and `--from`/`--to` render a range.\n- The script logs the active GPU and warns if Chromium has fallen back to software rendering.\n- `--samples 4` gives a quick preview; the final uses 32.\n- A 10-frame benchmark from the dense bar 9 runs first and prints a projected render time for that machine.\n\n### Export\n- H.264 High, `yuv420p`, CRF 14, preset `slow`, BT.709 conversion and tags, 24 fps constant, `+faststart`\n- AAC stereo at 320 kbps, about −16 LUFS, peaks below −1 dBTP\n- Exactly 480 frames, 20.00 seconds\n\n### Checks before the full render\n1. **Stills** at frames 0, 47, 130, 200, 300, 345, 380, 440 and 479, for composition and colour.\n2. **Shadow test** on bars 1–2 at full speed: the delay must read as swing, not as a glitch. If it looks wrong, I adjust travel distance and hold length before touching the delay.\n3. **Break test** on bars 9–11: each shadow must be recognisable without its shape.\n4. **Sync test:** contact frames against audio onsets, within half a frame.\n5. **Repeatability:** the same frame rendered twice on the render machine must match.\n6. **Final file:** `ffprobe` for size, frame rate, frame count and duration, then a full watch-through with sound.\n\n### Main risks\n\n| Risk | Response |\n|---|---|\n| Bar 9 becomes cluttered | The ribbon keeps a clear lane; the slabs simplify first |\n| Shadows overlap into one mass | Separate the players' depths and adjust the lamp angle per section |\n| Synthesised sound feels cheap | Keep the arrangement sparse, with varied velocity and a shared room reverb |\n| Render machine has a weak GPU | Drop to 16 samples and a 2048 px shadow map; the design is unchanged |\n\n**Production order:** score and audio, bass with its late shadow, remaining players, lamp and camera, checks, then the final render package.",
+   "ttft_ms": 40708,
+   "type": "result",
+   "duration_ms": 64841,
+   "uuid": "6b8dd23a-9083-4e35-bd73-a4212bc6427b",
+   "ttft_stream_ms": 824,
+   "time_to_request_ms": 184,
+   "first_content_frame_ms": 825,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:04.447Z"
+  },
+  {
+   "duration_api_ms": 70159,
+   "stop_reason": "end_turn",
+   "session_id": "d08c7e10-bf76-4ae9-9e12-ca63d38f0a20",
+   "total_cost_usd": 0.2244058,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 7591,
+    "cache_read_input_tokens": 809,
+    "output_tokens": 533,
+    "output_tokens_details": {
+     "thinking_tokens": 224
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 7591,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 533,
+      "cache_read_input_tokens": 809,
+      "cache_creation_input_tokens": 7591,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 7591
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 7851,
+     "thinkingTokens": 4482,
+     "cacheReadInputTokens": 809,
+     "cacheCreationInputTokens": 8400,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 8400,
+     "webSearchRequests": 0,
+     "costUSD": 0.2244058,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "```json\n{\n  \"samples_per_pixel\": 32,\n  \"triangles\": 115000,\n  \"particles\": 0,\n  \"shadow_map_pixels\": 16777216,\n  \"raymarch_steps\": 0,\n  \"scene_passes\": 1,\n  \"fullscreen_passes\": 2\n}\n```\n\n- **Heaviest moment:** this is bar 9 (frames 320–359), when the full band is on screen.\n- **Triangles:** this is an estimate, since the plan doesn't fix mesh density. It counts the visible shapes plus their hidden shadow-caster copies.\n- **Shadow map:** the single 4096×4096 map is redrawn for each of the 32 samples, because both the time and the lamp position change.\n- **Full-screen passes:** one adds each sample to the running average, so it runs 32 times per frame. The other does the sRGB conversion and dithering once per frame. That makes 33 executions per output frame.",
+   "ttft_ms": 4001,
+   "type": "result",
+   "duration_ms": 5805,
+   "uuid": "50965b3a-fcc3-476d-ab1f-a60b40382d67",
+   "ttft_stream_ms": 1612,
+   "time_to_request_ms": 306,
+   "first_content_frame_ms": 1612,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:04.447Z"
+  },
+  {
+   "duration_api_ms": 74761,
+   "stop_reason": "end_turn",
+   "session_id": "d08c7e10-bf76-4ae9-9e12-ca63d38f0a20",
+   "total_cost_usd": 0.2390978,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 562,
+    "cache_read_input_tokens": 8400,
+    "output_tokens": 425,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 562,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 425,
+      "cache_read_input_tokens": 8400,
+      "cache_creation_input_tokens": 562,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 562
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 8276,
+     "thinkingTokens": 4482,
+     "cacheReadInputTokens": 9209,
+     "cacheCreationInputTokens": 8962,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 8962,
+     "webSearchRequests": 0,
+     "costUSD": 0.2390978,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I didn't assume a specific machine. You said only that the final would be rendered on a separate one, so its GPU, memory and operating system are unknown to me.\n\nThe plan does carry some implicit assumptions about it:\n\n- **Software:** it can run Node LTS, ffmpeg and Playwright's Chromium, with internet access for the install.\n- **Graphics:** it has a working GPU that Chromium can use through WebGL 2, with support for 4096 px shadow maps and half-float render targets. I had in mind something like an ordinary mid-range GPU, not a high-end workstation, but that was a guess and not based on anything you told me.\n- **Speed:** rendering is offline, so a slower GPU makes the render longer but doesn't change the 24 fps result. The full job is 15,360 scene draws (480 frames × 32 samples), each with a shadow map redraw.\n\nBecause the machine is unknown, the plan logs the active GPU, warns about software rendering, and runs a 10-frame benchmark before the full render. If the GPU is weak, the fallback is 16 samples and a 2048 px shadow map, at the cost of slightly rougher motion blur and shadow edges.\n\nIf you know the machine's GPU and operating system, send them over and I can set the sample count and shadow map size to suit it in production.",
+   "ttft_ms": 4775,
+   "type": "result",
+   "duration_ms": 4791,
+   "uuid": "b743c94d-f192-4c85-ba88-d376f7106c5e",
+   "ttft_stream_ms": 1435,
+   "time_to_request_ms": 190,
+   "first_content_frame_ms": 1435,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:04.447Z"
+  }
+ ]
+}

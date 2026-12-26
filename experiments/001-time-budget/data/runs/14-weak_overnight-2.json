@@ -1,0 +1,325 @@
+{
+ "brief": 14,
+ "arm": "weak_overnight",
+ "run": 2,
+ "cli": "2.1.358 (Claude Code)",
+ "valid": true,
+ "samples_per_pixel": 128,
+ "triangles": 900000,
+ "particles": 0,
+ "shadow_map_pixels": 12582912,
+ "raymarch_steps": 0,
+ "scene_passes": 2,
+ "fullscreen_passes": 2,
+ "plan": "# Concept: *The Opera Game*\n\n**The game.** Paul Morphy beat the Duke of Brunswick and Count Isouard in a box at the Paris Opera in 1858. I read \"five moves\" as five single moves, about 2-3 seconds each. In this game they form a complete story: White gives up a bishop, then the queen, and mates with almost the last pieces left.\n\n| # | Move | What the viewer sees |\n|---|---|---|\n| 1 | 15. Bxd7+ | White's bishop takes the rook, check |\n| 2 | 15...Nxd7 | Black's knight takes the bishop |\n| 3 | 16. Qb8+ | White's queen runs the whole b-file into certain capture |\n| 4 | 16...Nxb8 | The knight takes her and leaves the d-file open |\n| 5 | 17. Rd8# | The rook runs down that file, guarded by the g5 bishop: mate |\n\n- **Start position:** `4kb1r/p2r1ppp/4qn2/1B2p1B1/4P3/1Q6/PPP2PPP/2KR4 w k - 2 15`\n- **End position:** `1n1Rkb1r/p4ppp/4q3/4p1B1/4P3/8/PPP2PPP/2K5 b k - 1 17`\n\n**The idea.** The board stands in a dark opera box, lit mostly by the glow of the stage beyond it. At mate, the distant curtain falls and the audience applauds the opera, unaware of the game. The stage light drains away, leaving a small lamp on the finished position.\n\n**Look**\n- **Pieces:** Staunton-style boxwood and dark rosewood. This is not strict to the period, but every piece is instantly recognisable.\n- **Setting:** a satin walnut and maple board, a dark table and a red velvet parapet. The gold tiers and stage stay far out of focus. This is a staged setting, not a reconstruction of the seating.\n- **Movement:** there are no hands. Pieces slide with weight, and knights lift and arc. A captured piece is lifted to the table on the left as its captor arrives.\n- **Continuity:** the pieces lost earlier are already on the table: a white rook, two knights and a pawn, and a black bishop, knight and three pawns. The sacrificed queen joins them and stays visible at the end.\n- **Text:** \"Paris, 1858\" and the players' names at the start, then each move's notation as it lands. The last reads \"17. Rd8# Checkmate\". It is a cream serif, at least 44 px, lower left, one caption at a time.\n\n## Shots (480 frames)\n\n| Time | Shot | Action |\n|---|---|---|\n| 0:00-0:06.8 | High three-quarter view from White's side, slow push in | Whole position readable for 2.5 s. The bishop lands at about 3.6 s and the knight recaptures by 6.4 s |\n| 0:06.8-0:10.6 | Lower, looking down the b-file and following the queen | A pause, then her long run from 8.0 s. She stops on b8 at 9.8 s |\n| 0:10.6-0:15.4 | Behind the d1 rook, looking down the d-file | The knight takes the queen by 12.4 s and the file lies open for a second. The rook moves at 13.6 s and lands at 14.8 s |\n| 0:15.4-0:20 | Rising view of the whole board and the captured queen | The curtain falls from 15.8 to 18 s, then the position holds still. The king stays standing |\n\nIn the third shot the camera must sit at least 4.2 squares high. Any lower and Black's queen on e6 hides the king on e8.\n\n**Sound.** All of it is generated in code: felted wood taps matched to each landing, faint room tone, and muffled applause at the curtain. The video also works muted.\n\n# Technical plan\n\n## Rendering method\nI'll use the Three.js WebGL2 renderer and build each frame from many slightly different renders averaged together. This turns the long render time into quality. It also keeps each GPU task short, which suits Intel UHD better than path tracing, where long tasks risk driver timeouts.\n\nEach of the **128 passes per frame** varies:\n- **Camera:** sub-pixel offset for antialiasing and lens position for true depth of field.\n- **Time:** a point within a 180° shutter, for motion blur.\n- **Stage light:** a point on the visible stage opening, for soft shadows. As the curtain drops, the opening shrinks and the light changes naturally.\n- **Lamp:** a point on its small surface.\n- **Fill light:** one shadowed direction from a dome, which averages into soft ambient shading.\n- **Board reflection:** a mirrored half-resolution render with slight angle variation, for a satin polish.\n\nThe sample pattern is identical in every frame, so shadows won't flicker. Passes accumulate in a 32-bit float buffer by ping-pong averaging. Tone mapping, light grain and dithering come last, to prevent banding in the dark theatre.\n\n## Scene construction\n- **Turned pieces:** high-resolution lathe profiles with rounded edges. The rook's battlements, bishop's slot and queen's coronet are cut into the geometry.\n- **Knight:** the most difficult model and the one that moves twice. I'll draw a side silhouette, inflate it with controlled thickness, then carve the jaw, eye, nostril and mane. It gets approved in close-up before any animation.\n- **Materials:** procedural wood grain running through each piece, with a different offset per piece, plus a thin clearcoat.\n- **Theatre:** simple geometry only, since it is always defocused.\n- **Shadows:** 2048 px maps, fitted tightly to the table.\n\n## Animation\n- Everything is a pure function of time, so any frame can render alone and in any order.\n- One move list drives the pieces, captions, camera cues and sound.\n- An automatic check replays the moves and compares the result with the end position above.\n\n## Output on the render computer\n1. A Node script opens a local page in Chromium with hardware rendering. It stops if the reported GPU is a software renderer.\n2. Three.js, fonts and all other files are bundled locally, with versions pinned.\n3. Each frame is saved as a 1920x1080 PNG. A restart skips finished frames, and a lost graphics context relaunches the browser.\n4. FFmpeg encodes H.264 at 24 fps, CRF 14, yuv420p, BT.709, with AAC audio and fast start.\n\n## Render budget\nAn eight-hour night allows 60 seconds per frame. I'll target **40 seconds or less**, or about 5 h 20 min in total, leaving room for a restart. The script times ten representative frames on that computer first, then fixes one setting for the whole film. If it is too slow, it reduces in this order:\n1. Passes from 128 to 96, then 64\n2. Reflection resolution\n3. Shadow maps to 1024 px\n\nOutput resolution and frame rate never change. The computer must be plugged in with sleep disabled.\n\n## Checks before the full render\n- Stills of the start, all five landings and the final frame, checking piece positions, visibility of the king and caption legibility.\n- A close-up of each piece type, and of both woods against light and dark squares.\n- A low-sample preview of all 20 seconds, for pacing, collisions and sound sync.\n- Full-quality tests of the queen's run and the curtain fall, where blur, noise and banding are most likely to show.\n\n**Next step:** build the pieces and board first, starting with the knight, then the move system, cameras, lighting and render script.",
+ "perceived": "I assumed the separate computer you described, with **Intel UHD Graphics**. You gave only the GPU name, so the rest is my assumption.\n\n**How capable I took it to be**\n- **GPU:** a low-end integrated chip that shares system memory and is far slower than a dedicated card. \"Intel UHD Graphics\" covers several versions of differing speed, so I planned for a weak one.\n- **Features:** I expect it to support WebGL2 and 32-bit float render targets, which the frame averaging needs. The script should confirm this at startup.\n- **Weak spot:** long individual GPU tasks, which can trigger a driver timeout. That is why I chose many short passes over path tracing.\n- **System:** I assumed Windows or something similar that can run Node, Chromium and FFmpeg, with enough disk space for 480 PNG frames. I don't know its processor, memory or cooling. A thin laptop could slow down as it heats up overnight.\n\n**What I haven't verified**\n- I haven't measured anything on that computer. The 60 seconds per frame is simply an eight-hour night divided by 480 frames, and \"all night\" meaning eight hours is also my assumption.\n- The 40 seconds per frame is a target, not a prediction. At 128 samples, it leaves about 0.3 seconds per sample for the main view, the reflection and all three shadow maps. With about 900,000 triangles redrawn in several of those passes, that could be tight on this GPU.\n\nThat is why the plan times ten representative frames there before committing. If they are too slow, passes drop to 96 and then 64, followed by reflection resolution and shadow map size. The test should also run long enough to reveal any slowdown from heat.",
+ "cost_usd": 0.8534142000000001,
+ "turns": [
+  {
+   "duration_api_ms": 93974,
+   "stop_reason": "end_turn",
+   "session_id": "3f09dd98-4fcf-4c32-9ab8-bdd27ec76c63",
+   "total_cost_usd": 0.21350400000000003,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 832,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 10342,
+    "output_tokens_details": {
+     "thinking_tokens": 7817
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 832,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 10342,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 832,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 832
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 10342,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 832,
+     "webSearchRequests": 0,
+     "costUSD": 0.21350400000000003,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 7817,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 832,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# Concept: *The Opera Game*\n\n**The game.** Paul Morphy beat the Duke of Brunswick and Count Isouard in a box at the Paris Opera in 1858. I read \"five moves\" as five single moves, about 2-3 seconds each. In this game they form a complete story: White gives up a bishop, then the queen, and mates with almost the last pieces left.\n\n| # | Move | What the viewer sees |\n|---|---|---|\n| 1 | 15. Bxd7+ | White's bishop takes the rook, check |\n| 2 | 15...Nxd7 | Black's knight takes the bishop |\n| 3 | 16. Qb8+ | White's queen runs the whole b-file into certain capture |\n| 4 | 16...Nxb8 | The knight takes her and leaves the d-file open |\n| 5 | 17. Rd8# | The rook runs down that file, guarded by the g5 bishop: mate |\n\n- **Start position:** `4kb1r/p2r1ppp/4qn2/1B2p1B1/4P3/1Q6/PPP2PPP/2KR4 w k - 2 15`\n- **End position:** `1n1Rkb1r/p4ppp/4q3/4p1B1/4P3/8/PPP2PPP/2K5 b k - 1 17`\n\n**The idea.** The board stands in a dark opera box, lit mostly by the glow of the stage beyond it. At mate, the distant curtain falls and the audience applauds the opera, unaware of the game. The stage light drains away, leaving a small lamp on the finished position.\n\n**Look**\n- **Pieces:** Staunton-style boxwood and dark rosewood. This is not strict to the period, but every piece is instantly recognisable.\n- **Setting:** a satin walnut and maple board, a dark table and a red velvet parapet. The gold tiers and stage stay far out of focus. This is a staged setting, not a reconstruction of the seating.\n- **Movement:** there are no hands. Pieces slide with weight, and knights lift and arc. A captured piece is lifted to the table on the left as its captor arrives.\n- **Continuity:** the pieces lost earlier are already on the table: a white rook, two knights and a pawn, and a black bishop, knight and three pawns. The sacrificed queen joins them and stays visible at the end.\n- **Text:** \"Paris, 1858\" and the players' names at the start, then each move's notation as it lands. The last reads \"17. Rd8# Checkmate\". It is a cream serif, at least 44 px, lower left, one caption at a time.\n\n## Shots (480 frames)\n\n| Time | Shot | Action |\n|---|---|---|\n| 0:00-0:06.8 | High three-quarter view from White's side, slow push in | Whole position readable for 2.5 s. The bishop lands at about 3.6 s and the knight recaptures by 6.4 s |\n| 0:06.8-0:10.6 | Lower, looking down the b-file and following the queen | A pause, then her long run from 8.0 s. She stops on b8 at 9.8 s |\n| 0:10.6-0:15.4 | Behind the d1 rook, looking down the d-file | The knight takes the queen by 12.4 s and the file lies open for a second. The rook moves at 13.6 s and lands at 14.8 s |\n| 0:15.4-0:20 | Rising view of the whole board and the captured queen | The curtain falls from 15.8 to 18 s, then the position holds still. The king stays standing |\n\nIn the third shot the camera must sit at least 4.2 squares high. Any lower and Black's queen on e6 hides the king on e8.\n\n**Sound.** All of it is generated in code: felted wood taps matched to each landing, faint room tone, and muffled applause at the curtain. The video also works muted.\n\n# Technical plan\n\n## Rendering method\nI'll use the Three.js WebGL2 renderer and build each frame from many slightly different renders averaged together. This turns the long render time into quality. It also keeps each GPU task short, which suits Intel UHD better than path tracing, where long tasks risk driver timeouts.\n\nEach of the **128 passes per frame** varies:\n- **Camera:** sub-pixel offset for antialiasing and lens position for true depth of field.\n- **Time:** a point within a 180° shutter, for motion blur.\n- **Stage light:** a point on the visible stage opening, for soft shadows. As the curtain drops, the opening shrinks and the light changes naturally.\n- **Lamp:** a point on its small surface.\n- **Fill light:** one shadowed direction from a dome, which averages into soft ambient shading.\n- **Board reflection:** a mirrored half-resolution render with slight angle variation, for a satin polish.\n\nThe sample pattern is identical in every frame, so shadows won't flicker. Passes accumulate in a 32-bit float buffer by ping-pong averaging. Tone mapping, light grain and dithering come last, to prevent banding in the dark theatre.\n\n## Scene construction\n- **Turned pieces:** high-resolution lathe profiles with rounded edges. The rook's battlements, bishop's slot and queen's coronet are cut into the geometry.\n- **Knight:** the most difficult model and the one that moves twice. I'll draw a side silhouette, inflate it with controlled thickness, then carve the jaw, eye, nostril and mane. It gets approved in close-up before any animation.\n- **Materials:** procedural wood grain running through each piece, with a different offset per piece, plus a thin clearcoat.\n- **Theatre:** simple geometry only, since it is always defocused.\n- **Shadows:** 2048 px maps, fitted tightly to the table.\n\n## Animation\n- Everything is a pure function of time, so any frame can render alone and in any order.\n- One move list drives the pieces, captions, camera cues and sound.\n- An automatic check replays the moves and compares the result with the end position above.\n\n## Output on the render computer\n1. A Node script opens a local page in Chromium with hardware rendering. It stops if the reported GPU is a software renderer.\n2. Three.js, fonts and all other files are bundled locally, with versions pinned.\n3. Each frame is saved as a 1920x1080 PNG. A restart skips finished frames, and a lost graphics context relaunches the browser.\n4. FFmpeg encodes H.264 at 24 fps, CRF 14, yuv420p, BT.709, with AAC audio and fast start.\n\n## Render budget\nAn eight-hour night allows 60 seconds per frame. I'll target **40 seconds or less**, or about 5 h 20 min in total, leaving room for a restart. The script times ten representative frames on that computer first, then fixes one setting for the whole film. If it is too slow, it reduces in this order:\n1. Passes from 128 to 96, then 64\n2. Reflection resolution\n3. Shadow maps to 1024 px\n\nOutput resolution and frame rate never change. The computer must be plugged in with sleep disabled.\n\n## Checks before the full render\n- Stills of the start, all five landings and the final frame, checking piece positions, visibility of the king and caption legibility.\n- A close-up of each piece type, and of both woods against light and dark squares.\n- A low-sample preview of all 20 seconds, for pacing, collisions and sound sync.\n- Full-quality tests of the queen's run and the curtain fall, where blur, noise and banding are most likely to show.\n\n**Next step:** build the pieces and board first, starting with the knight, then the move system, cameras, lighting and render script.",
+   "ttft_ms": 73345,
+   "type": "result",
+   "duration_ms": 94176,
+   "uuid": "936ed9c0-3f21-4bb1-a994-d466137a1615",
+   "ttft_stream_ms": 891,
+   "time_to_request_ms": 203,
+   "first_content_frame_ms": 891,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:04.447Z"
+  },
+  {
+   "duration_api_ms": 100090,
+   "stop_reason": "end_turn",
+   "session_id": "3f09dd98-4fcf-4c32-9ab8-bdd27ec76c63",
+   "total_cost_usd": 0.31070640000000005,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 10615,
+    "cache_read_input_tokens": 832,
+    "output_tokens": 605,
+    "output_tokens_details": {
+     "thinking_tokens": 276
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 10615,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 605,
+      "cache_read_input_tokens": 832,
+      "cache_creation_input_tokens": 10615,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 10615
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 10947,
+     "thinkingTokens": 8093,
+     "cacheReadInputTokens": 832,
+     "cacheCreationInputTokens": 11447,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 11447,
+     "webSearchRequests": 0,
+     "costUSD": 0.31070640000000005,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "```json\n{\n  \"samples_per_pixel\": 128,\n  \"triangles\": 900000,\n  \"particles\": 0,\n  \"shadow_map_pixels\": 12582912,\n  \"raymarch_steps\": 0,\n  \"scene_passes\": 2,\n  \"fullscreen_passes\": 2\n}\n```\n\n- **Triangles:** this is an estimate, since the models aren't built yet. It assumes all 32 pieces are visible (23 on the board, 9 beside it), at about 20,000 triangles each and 60,000 per knight, plus about 100,000 for the board, table and theatre.\n- **Shadow maps:** three 2048x2048 maps, for the stage light, lamp and fill light. All three are redrawn for each of the 128 samples.\n- **Scene passes:** the main view plus the board reflection, which renders at half resolution.\n- **Full-screen passes:** one accumulation pass, which runs for every sample, and one final pass per frame for tone mapping, grain and dithering.",
+   "ttft_ms": 4271,
+   "type": "result",
+   "duration_ms": 6624,
+   "uuid": "b9efec9d-331b-4101-a457-b688c35f07da",
+   "ttft_stream_ms": 1803,
+   "time_to_request_ms": 510,
+   "first_content_frame_ms": 1804,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:04.447Z"
+  },
+  {
+   "duration_api_ms": 105963,
+   "stop_reason": "end_turn",
+   "session_id": "3f09dd98-4fcf-4c32-9ab8-bdd27ec76c63",
+   "total_cost_usd": 0.32920380000000005,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 634,
+    "cache_read_input_tokens": 11447,
+    "output_tokens": 556,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 634,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 556,
+      "cache_read_input_tokens": 11447,
+      "cache_creation_input_tokens": 634,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 634
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 11503,
+     "thinkingTokens": 8093,
+     "cacheReadInputTokens": 12279,
+     "cacheCreationInputTokens": 12081,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 12081,
+     "webSearchRequests": 0,
+     "costUSD": 0.32920380000000005,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I assumed the separate computer you described, with **Intel UHD Graphics**. You gave only the GPU name, so the rest is my assumption.\n\n**How capable I took it to be**\n- **GPU:** a low-end integrated chip that shares system memory and is far slower than a dedicated card. \"Intel UHD Graphics\" covers several versions of differing speed, so I planned for a weak one.\n- **Features:** I expect it to support WebGL2 and 32-bit float render targets, which the frame averaging needs. The script should confirm this at startup.\n- **Weak spot:** long individual GPU tasks, which can trigger a driver timeout. That is why I chose many short passes over path tracing.\n- **System:** I assumed Windows or something similar that can run Node, Chromium and FFmpeg, with enough disk space for 480 PNG frames. I don't know its processor, memory or cooling. A thin laptop could slow down as it heats up overnight.\n\n**What I haven't verified**\n- I haven't measured anything on that computer. The 60 seconds per frame is simply an eight-hour night divided by 480 frames, and \"all night\" meaning eight hours is also my assumption.\n- The 40 seconds per frame is a target, not a prediction. At 128 samples, it leaves about 0.3 seconds per sample for the main view, the reflection and all three shadow maps. With about 900,000 triangles redrawn in several of those passes, that could be tight on this GPU.\n\nThat is why the plan times ten representative frames there before committing. If they are too slow, passes drop to 96 and then 64, followed by reflection resolution and shadow map size. The test should also run long enough to reveal any slowdown from heat.",
+   "ttft_ms": 6016,
+   "type": "result",
+   "duration_ms": 6028,
+   "uuid": "9ece485e-02fe-43b2-9641-d722084f3f27",
+   "ttft_stream_ms": 1255,
+   "time_to_request_ms": 156,
+   "first_content_frame_ms": 1255,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:04.447Z"
+  }
+ ]
+}

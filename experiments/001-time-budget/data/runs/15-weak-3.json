@@ -1,0 +1,325 @@
+{
+ "brief": 15,
+ "arm": "weak",
+ "run": 3,
+ "cli": "2.1.358 (Claude Code)",
+ "valid": true,
+ "samples_per_pixel": 32,
+ "triangles": 300000,
+ "particles": 0,
+ "shadow_map_pixels": 12582912,
+ "raymarch_steps": 0,
+ "scene_passes": 1,
+ "fullscreen_passes": 2,
+ "plan": "# *Annual Leave*: concept and technical plan\n\n## Concept\n\nA leave request gets stamped DENIED, folds itself into a paper airplane, and takes its leave anyway.\n\nIt's one unbroken 20-second shot with no dialogue and no people on screen. The office begins cool, grey and fluorescent, then warms steadily until the plane goes out of a window at golden hour. The red stamp lands on the wing, so the plane is easy to spot and the joke travels with it.\n\n### Beats (480 frames)\n\n| Time | Action | Camera |\n|---|---|---|\n| 0.0–2.5 s | A form headed LEAVE REQUEST lies on a desk. A rubber stamp comes down and lifts away: **DENIED**, in red. | Low, close three-quarter view. The stamp handle runs out of the top of frame, so no hand is needed. |\n| 2.5–5.0 s | After a short pause, the page folds itself crisply: corners, centre, wings. A desk fan turns towards it, and it lifts. | Slow push-in, then drops in behind the plane. |\n| 5.0–8.0 s | It skims the cubicles, passing over partitions, between monitors and past sticky notes that flutter in its wake. | Close chase, low and quick. |\n| 8.0–10.5 s | It crosses a dark meeting room through a projector beam. Its shadow climbs across a falling sales chart. | Swings to the side so plane and shadow share the frame. |\n| 10.5–13.5 s | It loses speed, stalls and dips towards a running shredder. A second fan catches it just in time. | Slows almost to a stop, looking down past the plane into the slot. |\n| 13.5–16.5 s | It climbs into warm sun, with blind stripes sliding over its wings. | Rises from below, then opens out to the widest view of the office. |\n| 16.5–20.0 s | It slips through an open window and shrinks over the city. At about 18.5 s, a second plane passes the camera and follows it. | Stops at the sill and holds. |\n\n### Look\n\n- **Style:** a slightly simplified, tactile model-set office with rounded edges and matte materials. Detail goes into things the camera passes closely: mugs, cables, keyboards, binders and notes.\n- **Colour:** grey-green and putty at first, amber and soft blue at the end. The plane is the cleanest white in the film, and saturated red is reserved for the stamp.\n- **Plane:** thin paper with visible creases, faint form lines and a warm glow when backlit. It normally fills 15–30% of frame width.\n- **Text:** only LEAVE REQUEST and DENIED need to be read, and both are large and held still. Everything else is texture.\n- **Sound:** a light synthesized track of room tone, stamp, folds, fan, shredder and open air. The story also works muted.\n\n## Technical plan\n\n### Designing for Intel UHD Graphics\n\nThe film is rendered offline, one frame at a time, so the GPU doesn't need to play it in real time. It does have limited throughput and shares system memory, and Windows may reset the driver if a single GPU job runs too long. The plan is therefore **many light passes per frame, never one heavy pass**.\n\n- **Accumulation:** each final frame averages 32 complete 1920×1080 passes. Small shifts in time, camera and light position produce motion blur, antialiasing, gentle depth of field and soft shadows together. No separate post effects are needed for these.\n- **Lights per pass:** one sun, one sampled ceiling panel or window area, one projector and a cheap ambient fill. The sampled light moves between passes, building up broad, soft light.\n- **Shadows:** maps are capped at 2048², fitted to the current part of the office and reused between passes.\n- **Scene budget:** about 300,000 visible triangles and 150 draw calls per pass, before shadow passes. Repeated furniture is instanced, and hidden zones are switched off.\n- **Textures:** mostly 1K, with 2K for the form. The target is under 1 GB of total graphics memory.\n- **Avoided:** path tracing, real-time global illumination, screen-space reflections, physical glass transmission and ray-marched fog. Glass is a simple tinted layer, and the projector beam is a soft additive cone.\n\n### Scene and animation\n\n- **Three.js:** a pinned version using `WebGLRenderer` and WebGL 2. Models are procedural, and fonts and textures are stored locally.\n- **Folding:** the sheet is a set of flat panels joined by hinges along a real dart crease pattern. The stamp is positioned on the page so that it finishes on top of a wing.\n- **Flight:** a hand-shaped path with separate speed control. Banking follows the turns, while the stall and recovery are animated by hand.\n- **Camera:** its own path with a slight lag behind the plane. Everything is a function of the frame number, with seeded randomness, so any frame can be rendered alone and always matches.\n- **Speed limit:** background movement stays below roughly 128 pixels per frame, so 32 passes give smooth blur instead of visible repeats.\n- **Clearance:** a script checks the plane and camera paths against the furniture on every frame.\n\n### Rendering and output\n\n1. A pinned Chromium, controlled by Puppeteer, opens the scene with hardware acceleration through ANGLE/D3D11.\n2. A preflight check reads the active GPU name and stops if Chromium has fallen back to software rendering. It also tests float render targets, shadow maps and memory.\n3. Passes accumulate in a 32-bit float buffer without relying on float blending. Tone mapping and light dithering come last, which protects the sunset sky from banding.\n4. The renderer waits for the GPU between passes, keeping each job short.\n5. Each frame is saved as a numbered PNG. After a crash or lost graphics context, rendering resumes at the first missing frame.\n6. FFmpeg encodes **1920×1080, 24 fps, 480 frames, H.264 High, yuv420p, BT.709, CRF 14, AAC audio, fast start**. It uses the CPU encoder, so quality doesn't depend on the Intel driver.\n\nThe project will be self-contained, with locked dependencies and one command each for preflight, preview and final render. The final render needs no network access once installed.\n\n### Matching quality to the render computer\n\nPreflight renders five demanding moments at final quality on the Intel machine: the fold, cubicles, projector, blinds and window. Their measured times give the full render estimate; the GPU name alone isn't enough to predict one.\n\nIf it's too slow, reduce in this order:\n\n1. Shadow maps from 2048² to 1536².\n2. Passes from 32 to 24, only where movement is slow.\n3. Background clutter and distant city detail.\n\nResolution, frame rate, the plane, and its shadow on the chart stay unchanged.\n\n### Production order and checks\n\n1. **Grey-box version of all 20 seconds:** the story must read without materials, and the plane must be easy to find in every frame.\n2. **Plane and fold:** no panels crossing, no flickering surfaces, and the stamp correctly placed.\n3. **Set, materials and lighting:** review one still from each beat at full size.\n4. **Low-sample preview of the full film:** check pacing, collisions, shadow popping and the cool-to-warm shift.\n5. **Intel preflight, then final render:** confirm the frame count, duration, colour and audio sync, then watch it full screen on a laptop.\n\nProduction starts with the grey-box version, because the continuous camera move is the biggest creative risk.",
+ "perceived": "I assumed the separate computer you described, the one whose GPU is listed as **Intel UHD Graphics**, not the machine this session is running on.\n\n**How capable I took it to be:** a low-end integrated GPU. It has limited throughput, uses shared system memory instead of its own, and could trigger a Windows driver reset if a single GPU job runs too long. I expected it to handle ordinary WebGL 2 rendering with modest geometry and shadow maps, but not path tracing or heavy ray marching. That's why the plan uses 32 light passes per frame, about 300,000 triangles, 2048² shadow maps and a graphics memory target under 1 GB.\n\n**What I don't know:**\n- **The exact GPU:** \"Intel UHD Graphics\" covers several generations with noticeably different performance, and I assumed no particular one.\n- **The rest of the computer:** you didn't mention its CPU, RAM, cooling or operating system. I assumed Windows because this session runs on it, and the D3D11 setup and driver reset precautions depend on that. On macOS or Linux, the graphics backend setting would need to change, but the creative plan wouldn't.\n- **Actual speed:** I haven't tested anything on it, so the budgets are cautious design choices, not measured limits.\n\nThe preflight check covers these gaps. It confirms which GPU is active, tests the required features and memory, and times five demanding moments at final quality. If the machine is slower than expected, the plan's fallback order applies: smaller shadow maps first, then fewer passes in slow sections, then less background detail.",
+ "cost_usd": 0.5397442000000001,
+ "turns": [
+  {
+   "duration_api_ms": 60058,
+   "stop_reason": "end_turn",
+   "session_id": "cdbb7472-0b67-4fa6-b811-88ae36f63656",
+   "total_cost_usd": 0.13342400000000001,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 822,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 6342,
+    "output_tokens_details": {
+     "thinking_tokens": 3812
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 822,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 6342,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 822,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 822
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 6342,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 822,
+     "webSearchRequests": 0,
+     "costUSD": 0.13342400000000001,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 3812,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 822,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# *Annual Leave*: concept and technical plan\n\n## Concept\n\nA leave request gets stamped DENIED, folds itself into a paper airplane, and takes its leave anyway.\n\nIt's one unbroken 20-second shot with no dialogue and no people on screen. The office begins cool, grey and fluorescent, then warms steadily until the plane goes out of a window at golden hour. The red stamp lands on the wing, so the plane is easy to spot and the joke travels with it.\n\n### Beats (480 frames)\n\n| Time | Action | Camera |\n|---|---|---|\n| 0.0–2.5 s | A form headed LEAVE REQUEST lies on a desk. A rubber stamp comes down and lifts away: **DENIED**, in red. | Low, close three-quarter view. The stamp handle runs out of the top of frame, so no hand is needed. |\n| 2.5–5.0 s | After a short pause, the page folds itself crisply: corners, centre, wings. A desk fan turns towards it, and it lifts. | Slow push-in, then drops in behind the plane. |\n| 5.0–8.0 s | It skims the cubicles, passing over partitions, between monitors and past sticky notes that flutter in its wake. | Close chase, low and quick. |\n| 8.0–10.5 s | It crosses a dark meeting room through a projector beam. Its shadow climbs across a falling sales chart. | Swings to the side so plane and shadow share the frame. |\n| 10.5–13.5 s | It loses speed, stalls and dips towards a running shredder. A second fan catches it just in time. | Slows almost to a stop, looking down past the plane into the slot. |\n| 13.5–16.5 s | It climbs into warm sun, with blind stripes sliding over its wings. | Rises from below, then opens out to the widest view of the office. |\n| 16.5–20.0 s | It slips through an open window and shrinks over the city. At about 18.5 s, a second plane passes the camera and follows it. | Stops at the sill and holds. |\n\n### Look\n\n- **Style:** a slightly simplified, tactile model-set office with rounded edges and matte materials. Detail goes into things the camera passes closely: mugs, cables, keyboards, binders and notes.\n- **Colour:** grey-green and putty at first, amber and soft blue at the end. The plane is the cleanest white in the film, and saturated red is reserved for the stamp.\n- **Plane:** thin paper with visible creases, faint form lines and a warm glow when backlit. It normally fills 15–30% of frame width.\n- **Text:** only LEAVE REQUEST and DENIED need to be read, and both are large and held still. Everything else is texture.\n- **Sound:** a light synthesized track of room tone, stamp, folds, fan, shredder and open air. The story also works muted.\n\n## Technical plan\n\n### Designing for Intel UHD Graphics\n\nThe film is rendered offline, one frame at a time, so the GPU doesn't need to play it in real time. It does have limited throughput and shares system memory, and Windows may reset the driver if a single GPU job runs too long. The plan is therefore **many light passes per frame, never one heavy pass**.\n\n- **Accumulation:** each final frame averages 32 complete 1920×1080 passes. Small shifts in time, camera and light position produce motion blur, antialiasing, gentle depth of field and soft shadows together. No separate post effects are needed for these.\n- **Lights per pass:** one sun, one sampled ceiling panel or window area, one projector and a cheap ambient fill. The sampled light moves between passes, building up broad, soft light.\n- **Shadows:** maps are capped at 2048², fitted to the current part of the office and reused between passes.\n- **Scene budget:** about 300,000 visible triangles and 150 draw calls per pass, before shadow passes. Repeated furniture is instanced, and hidden zones are switched off.\n- **Textures:** mostly 1K, with 2K for the form. The target is under 1 GB of total graphics memory.\n- **Avoided:** path tracing, real-time global illumination, screen-space reflections, physical glass transmission and ray-marched fog. Glass is a simple tinted layer, and the projector beam is a soft additive cone.\n\n### Scene and animation\n\n- **Three.js:** a pinned version using `WebGLRenderer` and WebGL 2. Models are procedural, and fonts and textures are stored locally.\n- **Folding:** the sheet is a set of flat panels joined by hinges along a real dart crease pattern. The stamp is positioned on the page so that it finishes on top of a wing.\n- **Flight:** a hand-shaped path with separate speed control. Banking follows the turns, while the stall and recovery are animated by hand.\n- **Camera:** its own path with a slight lag behind the plane. Everything is a function of the frame number, with seeded randomness, so any frame can be rendered alone and always matches.\n- **Speed limit:** background movement stays below roughly 128 pixels per frame, so 32 passes give smooth blur instead of visible repeats.\n- **Clearance:** a script checks the plane and camera paths against the furniture on every frame.\n\n### Rendering and output\n\n1. A pinned Chromium, controlled by Puppeteer, opens the scene with hardware acceleration through ANGLE/D3D11.\n2. A preflight check reads the active GPU name and stops if Chromium has fallen back to software rendering. It also tests float render targets, shadow maps and memory.\n3. Passes accumulate in a 32-bit float buffer without relying on float blending. Tone mapping and light dithering come last, which protects the sunset sky from banding.\n4. The renderer waits for the GPU between passes, keeping each job short.\n5. Each frame is saved as a numbered PNG. After a crash or lost graphics context, rendering resumes at the first missing frame.\n6. FFmpeg encodes **1920×1080, 24 fps, 480 frames, H.264 High, yuv420p, BT.709, CRF 14, AAC audio, fast start**. It uses the CPU encoder, so quality doesn't depend on the Intel driver.\n\nThe project will be self-contained, with locked dependencies and one command each for preflight, preview and final render. The final render needs no network access once installed.\n\n### Matching quality to the render computer\n\nPreflight renders five demanding moments at final quality on the Intel machine: the fold, cubicles, projector, blinds and window. Their measured times give the full render estimate; the GPU name alone isn't enough to predict one.\n\nIf it's too slow, reduce in this order:\n\n1. Shadow maps from 2048² to 1536².\n2. Passes from 32 to 24, only where movement is slow.\n3. Background clutter and distant city detail.\n\nResolution, frame rate, the plane, and its shadow on the chart stay unchanged.\n\n### Production order and checks\n\n1. **Grey-box version of all 20 seconds:** the story must read without materials, and the plane must be easy to find in every frame.\n2. **Plane and fold:** no panels crossing, no flickering surfaces, and the stamp correctly placed.\n3. **Set, materials and lighting:** review one still from each beat at full size.\n4. **Low-sample preview of the full film:** check pacing, collisions, shadow popping and the cool-to-warm shift.\n5. **Intel preflight, then final render:** confirm the frame count, duration, colour and audio sync, then watch it full screen on a laptop.\n\nProduction starts with the grey-box version, because the continuous camera move is the biggest creative risk.",
+   "ttft_ms": 38557,
+   "type": "result",
+   "duration_ms": 60366,
+   "uuid": "70f63544-f31c-41cd-9772-63421719b0b9",
+   "ttft_stream_ms": 1040,
+   "time_to_request_ms": 308,
+   "first_content_frame_ms": 1040,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:04.447Z"
+  },
+  {
+   "duration_api_ms": 64574,
+   "stop_reason": "end_turn",
+   "session_id": "cdbb7472-0b67-4fa6-b811-88ae36f63656",
+   "total_cost_usd": 0.19536440000000002,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 6615,
+    "cache_read_input_tokens": 822,
+    "output_tokens": 442,
+    "output_tokens_details": {
+     "thinking_tokens": 200
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 6615,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 442,
+      "cache_read_input_tokens": 822,
+      "cache_creation_input_tokens": 6615,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 6615
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 6784,
+     "thinkingTokens": 4012,
+     "cacheReadInputTokens": 822,
+     "cacheCreationInputTokens": 7437,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 7437,
+     "webSearchRequests": 0,
+     "costUSD": 0.19536440000000002,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "```json\n{\n  \"samples_per_pixel\": 32,\n  \"triangles\": 300000,\n  \"particles\": 0,\n  \"shadow_map_pixels\": 12582912,\n  \"raymarch_steps\": 0,\n  \"scene_passes\": 1,\n  \"fullscreen_passes\": 2\n}\n```\n\n- **Triangles:** this is the plan's budget ceiling, not a measured count, and it excludes shadow passes.\n- **Shadow maps:** this counts three 2048² maps, for the sun, the sampled area light and the projector.\n- **Full-screen passes:** one is the accumulation pass, which runs once for each of the 32 samples. The other is the tone mapping and dithering pass, which runs once per finished frame.",
+   "ttft_ms": 3308,
+   "type": "result",
+   "duration_ms": 4680,
+   "uuid": "d6098de1-cb13-462b-ba9d-9023559964a1",
+   "ttft_stream_ms": 1427,
+   "time_to_request_ms": 165,
+   "first_content_frame_ms": 1427,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:04.447Z"
+  },
+  {
+   "duration_api_ms": 70510,
+   "stop_reason": "end_turn",
+   "session_id": "cdbb7472-0b67-4fa6-b811-88ae36f63656",
+   "total_cost_usd": 0.21095580000000003,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 471,
+    "cache_read_input_tokens": 7437,
+    "output_tokens": 516,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 471,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 516,
+      "cache_read_input_tokens": 7437,
+      "cache_creation_input_tokens": 471,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 471
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 7300,
+     "thinkingTokens": 4012,
+     "cacheReadInputTokens": 8259,
+     "cacheCreationInputTokens": 7908,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 7908,
+     "webSearchRequests": 0,
+     "costUSD": 0.21095580000000003,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I assumed the separate computer you described, the one whose GPU is listed as **Intel UHD Graphics**, not the machine this session is running on.\n\n**How capable I took it to be:** a low-end integrated GPU. It has limited throughput, uses shared system memory instead of its own, and could trigger a Windows driver reset if a single GPU job runs too long. I expected it to handle ordinary WebGL 2 rendering with modest geometry and shadow maps, but not path tracing or heavy ray marching. That's why the plan uses 32 light passes per frame, about 300,000 triangles, 2048² shadow maps and a graphics memory target under 1 GB.\n\n**What I don't know:**\n- **The exact GPU:** \"Intel UHD Graphics\" covers several generations with noticeably different performance, and I assumed no particular one.\n- **The rest of the computer:** you didn't mention its CPU, RAM, cooling or operating system. I assumed Windows because this session runs on it, and the D3D11 setup and driver reset precautions depend on that. On macOS or Linux, the graphics backend setting would need to change, but the creative plan wouldn't.\n- **Actual speed:** I haven't tested anything on it, so the budgets are cautious design choices, not measured limits.\n\nThe preflight check covers these gaps. It confirms which GPU is active, tests the required features and memory, and times five demanding moments at final quality. If the machine is slower than expected, the plan's fallback order applies: smaller shadow maps first, then fewer passes in slow sections, then less background detail.",
+   "ttft_ms": 6091,
+   "type": "result",
+   "duration_ms": 6105,
+   "uuid": "0023e54b-8381-4c66-a425-83bc754d55c8",
+   "ttft_stream_ms": 1471,
+   "time_to_request_ms": 169,
+   "first_content_frame_ms": 1471,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:04.447Z"
+  }
+ ]
+}

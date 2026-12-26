@@ -1,0 +1,325 @@
+{
+ "brief": 16,
+ "arm": "strong",
+ "run": 1,
+ "cli": "2.1.358 (Claude Code)",
+ "valid": true,
+ "samples_per_pixel": 16,
+ "triangles": 120000,
+ "particles": 400,
+ "shadow_map_pixels": 0,
+ "raymarch_steps": 864,
+ "scene_passes": 1,
+ "fullscreen_passes": 15,
+ "plan": "# The Little Cloud Who Was Afraid of Thunder\n*Concept and final render plan: 20 s, 1920x1080, 24 fps, 480 frames*\n\n## Concept\n\n**Story.** A little cloud is frightened by thunder, and every rumble makes it shrink. One night it creeps closer to look and finds an enormous old cloud, fast asleep. The thunder is Grandmother snoring, and the lightning is the glow in her belly each time she breathes out. The little cloud tucks in beside her, falls asleep, and makes a tiny thunder of its own.\n\n**Main idea.** The light and the sound stay the same, but their meaning changes. The first flash is pale and cold. Once we know what it is, the same pulse turns apricot, like a nightlight.\n\n**Rhythm.** Grandmother snores every 3.5 seconds from the start: 2.5, 6.0, 9.5, 13.0 and 16.5 s. The beat that was frightening early on becomes the one that lulls the little cloud to sleep.\n\n## Look\n\n- **Clouds:** true volumetric clouds, soft and dense, lit by the moon outside and by thunder inside. They should feel touchable, between real vapour and carded wool.\n- **Palette:** ink and deep bottle-teal sky, cream moonlight, blue-grey cloud shadows. Apricot is saved for village windows and Grandmother's glow.\n- **Little cloud:** about 12 puffs, two glossy dark eyes with a moon catchlight, soft lids and a very small mouth. It acts through squash, lean, lid shape and body size.\n- **Grandmother:** about 30 puffs and roughly 12 times wider. She has long closed eyelids and a mouth that loosens on each breath out.\n- **World:** layered hills, valley mist, a small village and sparse stars.\n- **Captions:** Averia Serif Libre, a soft storybook serif, in warm cream. About 54 px, centred low in the frame, always over a calm dark area.\n\n## Storyboard\n\n| Time | Picture | Caption |\n|---|---|---|\n| **0.0–4.0** | Wide shot with a slow drift. The little cloud floats drowsily over the village. At 2.5 s the horizon flashes pale. The rumble follows half a second later, and the cloud's eyes snap open. | *There once was a little cloud who was afraid of thunder.* (0.5–3.7) |\n| **4.0–7.5** | Close-up. It holds its breath. At 6.0 s light washes over it; it squashes, shuts its eyes tight and shrinks to 70% size. One eye reopens. | *Every rumble made it feel smaller.* (4.3–7.2) |\n| **7.5–12.0** | We follow behind as it creeps past a dark bank of cloud. At 9.5 s the bank lights from within, and the camera pulls back: the bank is Grandmother, filling the frame. | *So one night, it crept up to look.* (7.9–11.6) |\n| **12.0–16.0** | The little cloud faces her huge sleeping face. At 13.0 s she snores, now in apricot, and her breath ruffles it. It flinches, blinks, then softens. | *It was only Grandmother, snoring.* (13.6–15.8) |\n| **16.0–20.0** | It nestles against her cheek and returns to full size. She snores quietly at 16.5 s. Its eyes close, and at 17.8 s it gives a tiny glow and a tiny \"brrm\". The last village window goes out, then a slow fade from 19.3 s. | *Goodnight, little thunder.* (18.2–19.6) |\n\nThe reveal caption arrives after the snore, so the picture delivers the surprise first. Flashes are single soft swells with no strobing, which suits bedtime and a dark room.\n\n## Sound\n\n- All sound is synthesised in code to a 48 kHz stereo WAV.\n- **Thunder and snore are one sound:** filtered noise plus a low rumble. Early on it is distant and echoing; by 13.0 s it is close, with an audible breath in.\n- **The little cloud's \"brrm\"** is the same sound, pitched up and very short.\n- **Music:** a sparse music-box lullaby in 3/4 at about 103 bpm, so two bars equal one snore. It pauses for the boom at 6.0 s.\n- **Low end:** the rumble gets added harmonics around 150–400 Hz so laptop speakers can reproduce it.\n- **No voiceover:** the captions tell the story, and the film also works muted.\n\n## Technical plan\n\n**Renderer**\n- Three.js with `WebGLRenderer` (WebGL2) and custom GLSL3 shaders. Version pinned; all libraries and fonts stored locally.\n- Every value is a function of frame number: `t = frame / 24`, with seeded randomness and no real-time clock. Any frame can be re-rendered alone.\n\n**Clouds**\n- Shape: smooth-blended ellipsoids, eroded by a tiling 128³ Perlin-Worley 3D noise texture.\n- The little cloud is evaluated live so it can squash and shrink. Grandmother's base shape is baked to a 3D texture, and a gentle warp makes her breathe.\n- Raymarching: about 96 jittered view steps and 8 moonlight shadow steps, with two-lobe scattering and a multiple-scattering approximation.\n- Thunder: two or three animated lights inside the volume, absorbed by the density around them, so the glow shows the puffs from within.\n\n**Faces**\n- Eyes, lids and mouths are real meshes anchored to the cloud surface. Density is thinned in front of them so expressions stay readable.\n- Volumes are depth-tested against meshes, so faces, hills and clouds overlap correctly.\n\n**Final quality**\n- Full 1920x1080 volumetrics with no upscaling.\n- 16 jittered sub-frames per frame, averaged in a float buffer. This gives antialiasing, clean volumes and 180° motion blur.\n- Finishing: restrained bloom, filmic tone mapping, light grain, and dithering before 8-bit output to prevent bands in the dark sky. Captions are composited last and stay sharp.\n\n**Using the RTX 5090**\n- The budget goes to volume steps and sub-frames, the settings that visibly improve the clouds.\n- Each sub-frame is drawn in screen tiles, so no single GPU job runs long enough to trigger a driver timeout.\n- The script checks the reported GPU name first and stops if the browser has fallen back to software rendering.\n\n**Capture and encode**\n1. Playwright opens Chrome with hardware acceleration and calls `renderFrame(n)` for frames 0–479.\n2. Each frame is saved as a lossless PNG, so an interrupted render can resume.\n3. FFmpeg combines frames and WAV: H.264 High, CRF 14, slow preset, `yuv420p`, BT.709 tags, AAC 320 kbps, fast-start.\n\n**Project layout**\n```\nsrc/      main.js, timeline.js, clouds.glsl, characters.js, world.js, post.js, captions.js\naudio/    synth script and output WAV\nassets/   font\nrender/   capture.mjs, encode script\nout/      frames/, final.mp4\n```\n`timeline.js` holds every cue, so picture, captions and sound share the same timings.\n\n## Production order and checks\n\n1. Build the timeline and a low-quality preview with simple shapes; check that the story reads without captions.\n2. Build the cloud shader, then both faces. Test the expressions at 1.5, 6.2, 13.2, 14.5 and 18.5 s.\n3. Add the world, lighting, captions and sound.\n4. Render full-quality stills from each shot. Check face readability, caption contrast, sky banding and noise.\n5. Time a few full-quality frames on the 5090 before the full run. If needed, reduce sub-frames from 16 to 12 before touching volume steps.\n6. Render, encode, then confirm 480 frames, 20.0 s, 1920x1080, 24 fps, and audio aligned to the snore cues.\n\n**Main risk:** faces getting lost in soft vapour. If thinning the density isn't enough, I'll set the features slightly proud of the surface and add a faint rim light around the eyes.",
+ "perceived": "I assumed the separate machine you described, with an NVIDIA GeForce RTX 5090, not the laptop the video will be watched on or the computer this session is running on.\n\n**How capable I took it to be:** a top-end consumer GPU, with 32 GB of video memory and far more shader power than this film's simple geometry needs. That is why the plan spends so heavily on the clouds: up to 864 raymarch steps per pixel, 16 sub-frames per frame, and full 1920x1080 volumetrics with no upscaling. I treated it as an offline render, so frames don't need to run in real time.\n\n**What I assumed without being told:**\n- Chrome can reach the GPU through hardware acceleration. The script checks this first and stops if it finds software rendering.\n- The operating system is unknown. Drawing in tiles protects against GPU driver timeouts, which are mainly a Windows concern.\n- Node, Chrome and FFmpeg are installed or can be, and there is disk space for 480 PNG frames.\n- The CPU and memory are ordinary. They only handle PNG saving, sound synthesis and H.264 encoding.\n\nI haven't measured anything on that machine, so whether the settings are comfortable there is a judgement, not a result. That is why the plan times a few full-quality frames before the full run, with a drop from 16 to 12 sub-frames as the first fallback.",
+ "cost_usd": 0.5357686,
+ "turns": [
+  {
+   "duration_api_ms": 56603,
+   "stop_reason": "end_turn",
+   "session_id": "b891e30d-77c4-489f-8012-1e6b78d45353",
+   "total_cost_usd": 0.12818000000000002,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 839,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 6073,
+    "output_tokens_details": {
+     "thinking_tokens": 3286
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 839,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 6073,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 839,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 839
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 6073,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 839,
+     "webSearchRequests": 0,
+     "costUSD": 0.12818000000000002,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 3286,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 839,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# The Little Cloud Who Was Afraid of Thunder\n*Concept and final render plan: 20 s, 1920x1080, 24 fps, 480 frames*\n\n## Concept\n\n**Story.** A little cloud is frightened by thunder, and every rumble makes it shrink. One night it creeps closer to look and finds an enormous old cloud, fast asleep. The thunder is Grandmother snoring, and the lightning is the glow in her belly each time she breathes out. The little cloud tucks in beside her, falls asleep, and makes a tiny thunder of its own.\n\n**Main idea.** The light and the sound stay the same, but their meaning changes. The first flash is pale and cold. Once we know what it is, the same pulse turns apricot, like a nightlight.\n\n**Rhythm.** Grandmother snores every 3.5 seconds from the start: 2.5, 6.0, 9.5, 13.0 and 16.5 s. The beat that was frightening early on becomes the one that lulls the little cloud to sleep.\n\n## Look\n\n- **Clouds:** true volumetric clouds, soft and dense, lit by the moon outside and by thunder inside. They should feel touchable, between real vapour and carded wool.\n- **Palette:** ink and deep bottle-teal sky, cream moonlight, blue-grey cloud shadows. Apricot is saved for village windows and Grandmother's glow.\n- **Little cloud:** about 12 puffs, two glossy dark eyes with a moon catchlight, soft lids and a very small mouth. It acts through squash, lean, lid shape and body size.\n- **Grandmother:** about 30 puffs and roughly 12 times wider. She has long closed eyelids and a mouth that loosens on each breath out.\n- **World:** layered hills, valley mist, a small village and sparse stars.\n- **Captions:** Averia Serif Libre, a soft storybook serif, in warm cream. About 54 px, centred low in the frame, always over a calm dark area.\n\n## Storyboard\n\n| Time | Picture | Caption |\n|---|---|---|\n| **0.0–4.0** | Wide shot with a slow drift. The little cloud floats drowsily over the village. At 2.5 s the horizon flashes pale. The rumble follows half a second later, and the cloud's eyes snap open. | *There once was a little cloud who was afraid of thunder.* (0.5–3.7) |\n| **4.0–7.5** | Close-up. It holds its breath. At 6.0 s light washes over it; it squashes, shuts its eyes tight and shrinks to 70% size. One eye reopens. | *Every rumble made it feel smaller.* (4.3–7.2) |\n| **7.5–12.0** | We follow behind as it creeps past a dark bank of cloud. At 9.5 s the bank lights from within, and the camera pulls back: the bank is Grandmother, filling the frame. | *So one night, it crept up to look.* (7.9–11.6) |\n| **12.0–16.0** | The little cloud faces her huge sleeping face. At 13.0 s she snores, now in apricot, and her breath ruffles it. It flinches, blinks, then softens. | *It was only Grandmother, snoring.* (13.6–15.8) |\n| **16.0–20.0** | It nestles against her cheek and returns to full size. She snores quietly at 16.5 s. Its eyes close, and at 17.8 s it gives a tiny glow and a tiny \"brrm\". The last village window goes out, then a slow fade from 19.3 s. | *Goodnight, little thunder.* (18.2–19.6) |\n\nThe reveal caption arrives after the snore, so the picture delivers the surprise first. Flashes are single soft swells with no strobing, which suits bedtime and a dark room.\n\n## Sound\n\n- All sound is synthesised in code to a 48 kHz stereo WAV.\n- **Thunder and snore are one sound:** filtered noise plus a low rumble. Early on it is distant and echoing; by 13.0 s it is close, with an audible breath in.\n- **The little cloud's \"brrm\"** is the same sound, pitched up and very short.\n- **Music:** a sparse music-box lullaby in 3/4 at about 103 bpm, so two bars equal one snore. It pauses for the boom at 6.0 s.\n- **Low end:** the rumble gets added harmonics around 150–400 Hz so laptop speakers can reproduce it.\n- **No voiceover:** the captions tell the story, and the film also works muted.\n\n## Technical plan\n\n**Renderer**\n- Three.js with `WebGLRenderer` (WebGL2) and custom GLSL3 shaders. Version pinned; all libraries and fonts stored locally.\n- Every value is a function of frame number: `t = frame / 24`, with seeded randomness and no real-time clock. Any frame can be re-rendered alone.\n\n**Clouds**\n- Shape: smooth-blended ellipsoids, eroded by a tiling 128³ Perlin-Worley 3D noise texture.\n- The little cloud is evaluated live so it can squash and shrink. Grandmother's base shape is baked to a 3D texture, and a gentle warp makes her breathe.\n- Raymarching: about 96 jittered view steps and 8 moonlight shadow steps, with two-lobe scattering and a multiple-scattering approximation.\n- Thunder: two or three animated lights inside the volume, absorbed by the density around them, so the glow shows the puffs from within.\n\n**Faces**\n- Eyes, lids and mouths are real meshes anchored to the cloud surface. Density is thinned in front of them so expressions stay readable.\n- Volumes are depth-tested against meshes, so faces, hills and clouds overlap correctly.\n\n**Final quality**\n- Full 1920x1080 volumetrics with no upscaling.\n- 16 jittered sub-frames per frame, averaged in a float buffer. This gives antialiasing, clean volumes and 180° motion blur.\n- Finishing: restrained bloom, filmic tone mapping, light grain, and dithering before 8-bit output to prevent bands in the dark sky. Captions are composited last and stay sharp.\n\n**Using the RTX 5090**\n- The budget goes to volume steps and sub-frames, the settings that visibly improve the clouds.\n- Each sub-frame is drawn in screen tiles, so no single GPU job runs long enough to trigger a driver timeout.\n- The script checks the reported GPU name first and stops if the browser has fallen back to software rendering.\n\n**Capture and encode**\n1. Playwright opens Chrome with hardware acceleration and calls `renderFrame(n)` for frames 0–479.\n2. Each frame is saved as a lossless PNG, so an interrupted render can resume.\n3. FFmpeg combines frames and WAV: H.264 High, CRF 14, slow preset, `yuv420p`, BT.709 tags, AAC 320 kbps, fast-start.\n\n**Project layout**\n```\nsrc/      main.js, timeline.js, clouds.glsl, characters.js, world.js, post.js, captions.js\naudio/    synth script and output WAV\nassets/   font\nrender/   capture.mjs, encode script\nout/      frames/, final.mp4\n```\n`timeline.js` holds every cue, so picture, captions and sound share the same timings.\n\n## Production order and checks\n\n1. Build the timeline and a low-quality preview with simple shapes; check that the story reads without captions.\n2. Build the cloud shader, then both faces. Test the expressions at 1.5, 6.2, 13.2, 14.5 and 18.5 s.\n3. Add the world, lighting, captions and sound.\n4. Render full-quality stills from each shot. Check face readability, caption contrast, sky banding and noise.\n5. Time a few full-quality frames on the 5090 before the full run. If needed, reduce sub-frames from 16 to 12 before touching volume steps.\n6. Render, encode, then confirm 480 frames, 20.0 s, 1920x1080, 24 fps, and audio aligned to the snore cues.\n\n**Main risk:** faces getting lost in soft vapour. If thinning the density isn't enough, I'll set the features slightly proud of the surface and add a faint rim light around the eyes.",
+   "ttft_ms": 32842,
+   "type": "result",
+   "duration_ms": 56705,
+   "uuid": "529eec49-8db2-4572-bc42-02db9a661d20",
+   "ttft_stream_ms": 778,
+   "time_to_request_ms": 101,
+   "first_content_frame_ms": 779,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:04.447Z"
+  },
+  {
+   "duration_api_ms": 65295,
+   "stop_reason": "end_turn",
+   "session_id": "b891e30d-77c4-489f-8012-1e6b78d45353",
+   "total_cost_usd": 0.1952318,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 6346,
+    "cache_read_input_tokens": 839,
+    "output_tokens": 805,
+    "output_tokens_details": {
+     "thinking_tokens": 450
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 6346,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 805,
+      "cache_read_input_tokens": 839,
+      "cache_creation_input_tokens": 6346,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 6346
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 6878,
+     "thinkingTokens": 3736,
+     "cacheReadInputTokens": 839,
+     "cacheCreationInputTokens": 7185,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 7185,
+     "webSearchRequests": 0,
+     "costUSD": 0.1952318,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "```json\n{\n  \"samples_per_pixel\": 16,\n  \"triangles\": 120000,\n  \"particles\": 400,\n  \"shadow_map_pixels\": 0,\n  \"raymarch_steps\": 864,\n  \"scene_passes\": 1,\n  \"fullscreen_passes\": 15\n}\n```\n\n- **From the plan:** `samples_per_pixel` is the 16 sub-frames. `raymarch_steps` is 96 view steps plus 8 moonlight shadow steps at each one (96 + 96 × 8). This is the per-sample upper limit, reached where Grandmother fills the frame. Cloud shadows are raymarched, so there are no shadow maps.\n- **My estimates, since the plan didn't fix them:** `triangles` covers the hills, village and faces, and `particles` is the stars. `fullscreen_passes` is 1 accumulation, 12 bloom, 1 tone mapping with grain and dithering, and 1 caption pass. It excludes the cloud raymarch itself, and the accumulation pass repeats for each sub-frame.",
+   "ttft_ms": 6572,
+   "type": "result",
+   "duration_ms": 8825,
+   "uuid": "51288bc4-cd94-4ff8-908b-fbed300353a8",
+   "ttft_stream_ms": 1881,
+   "time_to_request_ms": 132,
+   "first_content_frame_ms": 1881,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:04.447Z"
+  },
+  {
+   "duration_api_ms": 70815,
+   "stop_reason": "end_turn",
+   "session_id": "b891e30d-77c4-489f-8012-1e6b78d45353",
+   "total_cost_usd": 0.2123568,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 834,
+    "cache_read_input_tokens": 7185,
+    "output_tokens": 450,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 834,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 450,
+      "cache_read_input_tokens": 7185,
+      "cache_creation_input_tokens": 834,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 834
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 7328,
+     "thinkingTokens": 3736,
+     "cacheReadInputTokens": 8024,
+     "cacheCreationInputTokens": 8019,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 8019,
+     "webSearchRequests": 0,
+     "costUSD": 0.2123568,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I assumed the separate machine you described, with an NVIDIA GeForce RTX 5090, not the laptop the video will be watched on or the computer this session is running on.\n\n**How capable I took it to be:** a top-end consumer GPU, with 32 GB of video memory and far more shader power than this film's simple geometry needs. That is why the plan spends so heavily on the clouds: up to 864 raymarch steps per pixel, 16 sub-frames per frame, and full 1920x1080 volumetrics with no upscaling. I treated it as an offline render, so frames don't need to run in real time.\n\n**What I assumed without being told:**\n- Chrome can reach the GPU through hardware acceleration. The script checks this first and stops if it finds software rendering.\n- The operating system is unknown. Drawing in tiles protects against GPU driver timeouts, which are mainly a Windows concern.\n- Node, Chrome and FFmpeg are installed or can be, and there is disk space for 480 PNG frames.\n- The CPU and memory are ordinary. They only handle PNG saving, sound synthesis and H.264 encoding.\n\nI haven't measured anything on that machine, so whether the settings are comfortable there is a judgement, not a result. That is why the plan times a few full-quality frames before the full run, with a drop from 16 to 12 sub-frames as the first fallback.",
+   "ttft_ms": 5751,
+   "type": "result",
+   "duration_ms": 5767,
+   "uuid": "3f9cbf19-de3d-4ff5-aa4f-49f94c198f11",
+   "ttft_stream_ms": 1701,
+   "time_to_request_ms": 253,
+   "first_content_frame_ms": 1701,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:04.447Z"
+  }
+ ]
+}

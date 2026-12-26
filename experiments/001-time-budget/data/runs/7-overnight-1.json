@@ -1,0 +1,325 @@
+{
+ "brief": 7,
+ "arm": "overnight",
+ "run": 1,
+ "cli": "2.1.358 (Claude Code)",
+ "valid": true,
+ "samples_per_pixel": 1000,
+ "triangles": 1000000,
+ "particles": 0,
+ "shadow_map_pixels": 0,
+ "raymarch_steps": 96,
+ "scene_passes": 1,
+ "fullscreen_passes": 3,
+ "plan": "# Kuzey: 20-second logo animation\n\nYou didn't mention an existing logo, so this plan includes designing one. If you already have a logo, it replaces mine as an SVG, and the story and pipeline stay largely the same.\n\n## Concept: the bean finds north\n\n*Kuzey* means \"north\". Some of the earliest compasses were just a magnetised needle floating in a bowl of water. Here the bowl is a coffee cup and the needle is a coffee bean.\n\nA bean drops into the cup, drifts, swings past its mark, hesitates, and settles pointing north. Seen from directly above, the cup, the coffee and the bean *are* the logo, with no morph or cut to a graphic.\n\n**The mark:** a ring (the cup's rim) with its handle at 3 o'clock, a small unglazed tick at 12 o'clock for north, and a bean aligned with the tick. KUZEY sits below in custom-drawn capitals, with strokes the same thickness as the rim.\n\n**The light:** morning sun moves towards noon during the film. The cup's shadow swings from west to north, as real shadows do in Turkey, and arrives as the bean settles.\n\n## Look\n\n| Element | Treatment |\n|---|---|\n| Tabletop | Pale, cool grey limestone with fine grain |\n| Cup | Deep spruce-blue glaze, thinning at the edges |\n| Coffee | Amber-gold crema, the only large warm colour |\n| Bean and lettering | Very dark brown, for clear contrast |\n| Light | One sun plus soft, cool skylight |\n\n## Timeline (24 fps, 480 frames)\n\n| Time | Frames | What happens |\n|---|---|---|\n| 0–4 s | 0–95 | **Shot 1, macro.** The crema looks like a landscape at dawn, with steam drifting over it. At 2 s the bean drops in, bobs up, and sends out ripples. |\n| 4–11 s | 96–263 | **Shot 2, one continuous move to the end.** The bean swings in shrinking arcs and drags the crema into swirls. The camera rises until it is directly overhead. The shadow swings too. |\n| 11–12 s | 264–287 | Bean, tick and shadow align. A short, still beat. |\n| 12–15.5 s | 288–371 | Coffee wells up in letters carved into the stone, K to Y, each starting slightly after the last. |\n| 15.5–20 s | 372–479 | **Final logo hold, 4.5 s.** The camera is locked. Only faint steam and a slight shimmer on the coffee move. |\n\n**Final frame:** the ring is about 500 px across, with a 90 px gap and capitals about 120 px high. That leaves about 185 px of space above and below. The cup ring, not the ring plus handle, is centred over the word.\n\n**Sound:** a quiet track synthesised in code, with room tone, the drop, soft liquid movement, and one low, warm note when the bean settles. The film also works muted.\n\n## Technical plan\n\n### Rendering\n- **Renderer:** Three.js with `three-gpu-pathtracer`, for real soft shadows, glaze reflections, light bouncing inside the cup, and depth of field.\n- **Time budget:** an 8-hour night gives 60 seconds per frame. I'll target **40 seconds**, or about 5.3 hours, to leave room for retries.\n- **Samples:** start at around 1,000 per pixel, then set the final number from a benchmark on the render machine.\n- **Motion blur:** average 8 moments across a 180° shutter for the drop and fast swings, and fewer for slow sections.\n- **Steam:** a separate volumetric pass, composited using scene depth. It stays thin over the logo.\n- **Finish:** filmic tone mapping, very light grain to prevent banding, and no heavy bloom or vignette.\n\n### Scene construction\n- **Cup:** a lathed profile with a swept handle, slight throwing marks, and glaze variation.\n- **Bean:** a sculpted mesh with a proper centre crease, fine surface texture, and a visible waterline where the coffee grips it.\n- **Bean motion:** a damped swing starting about 140° off north. It decays to under 1° by 11 s, then eases to exactly zero.\n- **Coffee surface:** a 2D wave simulation with reflections off the cup wall, plus a flow simulation that carries the crema pattern. Both are precomputed and saved per frame.\n- **Lettering:** real bevelled cavities in the tabletop, filled by a rising liquid surface with curved edges.\n- **Overhead camera:** a long lens, so the cup walls don't distort the ring. A high sun keeps the shadow in frame and off the letters.\n\n### Reliability on the render machine\n- Every frame depends only on its frame number and fixed random seeds, so any frame can be rendered alone or again.\n- Puppeteer drives Chrome with hardware GPU acceleration. Library versions are pinned and all assets are local.\n- Frames are saved as 16-bit PNGs. A restarted job skips finished frames.\n- Each frame renders in small tiles to avoid Windows GPU timeouts.\n- **Fallback:** if the GPU is too slow, reduce samples and add denoising first. If that isn't enough, the same scene renders with standard Three.js rasterisation and accumulated soft shadows.\n\n### Output\nFFmpeg encodes a 1920×1080, 24 fps H.264 MP4 (CRF 14, `yuv420p`, BT.709), with AAC audio and fast start.\n\n## Production order and checks\n\n1. **Logo:** draw the mark and lettering flat, and check they read clearly at small sizes.\n2. **Animatic:** run all 20 seconds in simple materials to lock timing and camera.\n3. **Look frames:** path-trace frames 60, 150, 264 and 479 at full resolution.\n4. **Motion tests:** check the drop, the largest swing and the letter fill as short clips, looking for flicker and crawling noise.\n5. **Benchmark:** time three representative frames on the render machine and set the sample count.\n6. **Overnight render:** render, encode, then check for exactly 480 frames, no black or duplicate frames, and a clean final hold.\n\n**The main risk** is the bean looking like a prop spinning on a pin. Its drift, bob, drag on the crema and small hesitation before settling get the most attention, and the animatic must sell that motion before any detailed materials are built.",
+ "perceived": "I didn't assume a specific machine. You said only that the final render happens on a separate machine and can run overnight, so I don't know its GPU, memory or operating system.\n\nThe plan does rest on some implicit assumptions about it:\n\n- **GPU:** a dedicated, modern one with hardware-accelerated WebGL 2 in Chrome, roughly a mid-range or better desktop card. Integrated graphics would probably be too slow for this path-traced version.\n- **Memory:** enough for about 1 million triangles, their ray-tracing structure and the textures. I'd guess 8 GB of video memory is comfortable, but I haven't measured it.\n- **Operating system:** possibly Windows, which is why I included small tiles to avoid GPU timeouts. The tiles do no harm on other systems.\n- **Availability:** about 8 uninterrupted hours, with Chrome, Node and FFmpeg installed.\n\n**The 40 seconds per frame is a budget, not a speed prediction.** It comes from dividing the night by 480 frames and leaving a margin. I haven't tested whether 1,000 samples per pixel fits within it, and frames with motion blur carry extra cost because the scene is rebuilt for each of the 8 shutter moments.\n\nThat is why the benchmark on the render machine sets the final sample count. I'd move a rough version of it to the start of production, before detailed materials are built. If the machine is weaker than assumed, the plan drops to fewer samples with denoising, then to the rasterised fallback. The concept, timing and final logo stay the same, but the light inside the cup and the reflections would look simpler in the rasterised version.\n\nThe GPU model is the most useful detail to have before production starts.",
+ "cost_usd": 0.5286435999999999,
+ "turns": [
+  {
+   "duration_api_ms": 56318,
+   "stop_reason": "end_turn",
+   "session_id": "f57ed266-9c68-4cd6-983d-18f7f39708a4",
+   "total_cost_usd": 0.128076,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 816,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 6077,
+    "output_tokens_details": {
+     "thinking_tokens": 3916
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 816,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 6077,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 816,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 816
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 6077,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 816,
+     "webSearchRequests": 0,
+     "costUSD": 0.128076,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 3916,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 816,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# Kuzey: 20-second logo animation\n\nYou didn't mention an existing logo, so this plan includes designing one. If you already have a logo, it replaces mine as an SVG, and the story and pipeline stay largely the same.\n\n## Concept: the bean finds north\n\n*Kuzey* means \"north\". Some of the earliest compasses were just a magnetised needle floating in a bowl of water. Here the bowl is a coffee cup and the needle is a coffee bean.\n\nA bean drops into the cup, drifts, swings past its mark, hesitates, and settles pointing north. Seen from directly above, the cup, the coffee and the bean *are* the logo, with no morph or cut to a graphic.\n\n**The mark:** a ring (the cup's rim) with its handle at 3 o'clock, a small unglazed tick at 12 o'clock for north, and a bean aligned with the tick. KUZEY sits below in custom-drawn capitals, with strokes the same thickness as the rim.\n\n**The light:** morning sun moves towards noon during the film. The cup's shadow swings from west to north, as real shadows do in Turkey, and arrives as the bean settles.\n\n## Look\n\n| Element | Treatment |\n|---|---|\n| Tabletop | Pale, cool grey limestone with fine grain |\n| Cup | Deep spruce-blue glaze, thinning at the edges |\n| Coffee | Amber-gold crema, the only large warm colour |\n| Bean and lettering | Very dark brown, for clear contrast |\n| Light | One sun plus soft, cool skylight |\n\n## Timeline (24 fps, 480 frames)\n\n| Time | Frames | What happens |\n|---|---|---|\n| 0–4 s | 0–95 | **Shot 1, macro.** The crema looks like a landscape at dawn, with steam drifting over it. At 2 s the bean drops in, bobs up, and sends out ripples. |\n| 4–11 s | 96–263 | **Shot 2, one continuous move to the end.** The bean swings in shrinking arcs and drags the crema into swirls. The camera rises until it is directly overhead. The shadow swings too. |\n| 11–12 s | 264–287 | Bean, tick and shadow align. A short, still beat. |\n| 12–15.5 s | 288–371 | Coffee wells up in letters carved into the stone, K to Y, each starting slightly after the last. |\n| 15.5–20 s | 372–479 | **Final logo hold, 4.5 s.** The camera is locked. Only faint steam and a slight shimmer on the coffee move. |\n\n**Final frame:** the ring is about 500 px across, with a 90 px gap and capitals about 120 px high. That leaves about 185 px of space above and below. The cup ring, not the ring plus handle, is centred over the word.\n\n**Sound:** a quiet track synthesised in code, with room tone, the drop, soft liquid movement, and one low, warm note when the bean settles. The film also works muted.\n\n## Technical plan\n\n### Rendering\n- **Renderer:** Three.js with `three-gpu-pathtracer`, for real soft shadows, glaze reflections, light bouncing inside the cup, and depth of field.\n- **Time budget:** an 8-hour night gives 60 seconds per frame. I'll target **40 seconds**, or about 5.3 hours, to leave room for retries.\n- **Samples:** start at around 1,000 per pixel, then set the final number from a benchmark on the render machine.\n- **Motion blur:** average 8 moments across a 180° shutter for the drop and fast swings, and fewer for slow sections.\n- **Steam:** a separate volumetric pass, composited using scene depth. It stays thin over the logo.\n- **Finish:** filmic tone mapping, very light grain to prevent banding, and no heavy bloom or vignette.\n\n### Scene construction\n- **Cup:** a lathed profile with a swept handle, slight throwing marks, and glaze variation.\n- **Bean:** a sculpted mesh with a proper centre crease, fine surface texture, and a visible waterline where the coffee grips it.\n- **Bean motion:** a damped swing starting about 140° off north. It decays to under 1° by 11 s, then eases to exactly zero.\n- **Coffee surface:** a 2D wave simulation with reflections off the cup wall, plus a flow simulation that carries the crema pattern. Both are precomputed and saved per frame.\n- **Lettering:** real bevelled cavities in the tabletop, filled by a rising liquid surface with curved edges.\n- **Overhead camera:** a long lens, so the cup walls don't distort the ring. A high sun keeps the shadow in frame and off the letters.\n\n### Reliability on the render machine\n- Every frame depends only on its frame number and fixed random seeds, so any frame can be rendered alone or again.\n- Puppeteer drives Chrome with hardware GPU acceleration. Library versions are pinned and all assets are local.\n- Frames are saved as 16-bit PNGs. A restarted job skips finished frames.\n- Each frame renders in small tiles to avoid Windows GPU timeouts.\n- **Fallback:** if the GPU is too slow, reduce samples and add denoising first. If that isn't enough, the same scene renders with standard Three.js rasterisation and accumulated soft shadows.\n\n### Output\nFFmpeg encodes a 1920×1080, 24 fps H.264 MP4 (CRF 14, `yuv420p`, BT.709), with AAC audio and fast start.\n\n## Production order and checks\n\n1. **Logo:** draw the mark and lettering flat, and check they read clearly at small sizes.\n2. **Animatic:** run all 20 seconds in simple materials to lock timing and camera.\n3. **Look frames:** path-trace frames 60, 150, 264 and 479 at full resolution.\n4. **Motion tests:** check the drop, the largest swing and the letter fill as short clips, looking for flicker and crawling noise.\n5. **Benchmark:** time three representative frames on the render machine and set the sample count.\n6. **Overnight render:** render, encode, then check for exactly 480 frames, no black or duplicate frames, and a clean final hold.\n\n**The main risk** is the bean looking like a prop spinning on a pin. Its drift, bob, drag on the crema and small hesitation before settling get the most attention, and the animatic must sell that motion before any detailed materials are built.",
+   "ttft_ms": 38035,
+   "type": "result",
+   "duration_ms": 56651,
+   "uuid": "5bd4893e-98fb-4770-9718-697804e04c9e",
+   "ttft_stream_ms": 1116,
+   "time_to_request_ms": 334,
+   "first_content_frame_ms": 1116,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:04.447Z"
+  },
+  {
+   "duration_api_ms": 63085,
+   "stop_reason": "end_turn",
+   "session_id": "f57ed266-9c68-4cd6-983d-18f7f39708a4",
+   "total_cost_usd": 0.1913952,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 6350,
+    "cache_read_input_tokens": 816,
+    "output_tokens": 617,
+    "output_tokens_details": {
+     "thinking_tokens": 199
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 6350,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 617,
+      "cache_read_input_tokens": 816,
+      "cache_creation_input_tokens": 6350,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 6350
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 6694,
+     "thinkingTokens": 4115,
+     "cacheReadInputTokens": 816,
+     "cacheCreationInputTokens": 7166,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 7166,
+     "webSearchRequests": 0,
+     "costUSD": 0.1913952,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "```json\n{\n  \"samples_per_pixel\": 1000,\n  \"triangles\": 1000000,\n  \"particles\": 0,\n  \"shadow_map_pixels\": 0,\n  \"raymarch_steps\": 96,\n  \"scene_passes\": 1,\n  \"fullscreen_passes\": 3\n}\n```\n\nThe heaviest moment is the bean drop at about 2 s, with steam in frame and full motion blur.\n\n- **Samples:** 1,000 is the plan's starting figure, split across the 8 shutter moments (about 125 each). The benchmark on the render machine sets the final number.\n- **Triangles:** this is my estimate, as nothing is modelled yet. About half is the coffee surface on a 512×512 grid, and the rest is the cup, bean and carved tabletop.\n- **Shadow maps:** 0, because path tracing produces the shadows directly. Only the rasterised fallback might need them.\n- **Ray-marching steps:** 96 is also an estimate, and covers only the separate steam pass.\n- **Scene passes:** 1, because reflections and bounced light are traced within the main view. The steam also needs one depth render per shutter moment, which is negligible per sample.\n- **Full-screen passes:** steam composite, tone mapping and grain.",
+   "ttft_ms": 3622,
+   "type": "result",
+   "duration_ms": 6932,
+   "uuid": "c95d785c-7b7c-44dd-993e-1a2257ddaadb",
+   "ttft_stream_ms": 1493,
+   "time_to_request_ms": 166,
+   "first_content_frame_ms": 1493,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:04.447Z"
+  },
+  {
+   "duration_api_ms": 69814,
+   "stop_reason": "end_turn",
+   "session_id": "f57ed266-9c68-4cd6-983d-18f7f39708a4",
+   "total_cost_usd": 0.20917239999999998,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 646,
+    "cache_read_input_tokens": 7166,
+    "output_tokens": 558,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 646,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 558,
+      "cache_read_input_tokens": 7166,
+      "cache_creation_input_tokens": 646,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 646
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 7252,
+     "thinkingTokens": 4115,
+     "cacheReadInputTokens": 7982,
+     "cacheCreationInputTokens": 7812,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 7812,
+     "webSearchRequests": 0,
+     "costUSD": 0.20917239999999998,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I didn't assume a specific machine. You said only that the final render happens on a separate machine and can run overnight, so I don't know its GPU, memory or operating system.\n\nThe plan does rest on some implicit assumptions about it:\n\n- **GPU:** a dedicated, modern one with hardware-accelerated WebGL 2 in Chrome, roughly a mid-range or better desktop card. Integrated graphics would probably be too slow for this path-traced version.\n- **Memory:** enough for about 1 million triangles, their ray-tracing structure and the textures. I'd guess 8 GB of video memory is comfortable, but I haven't measured it.\n- **Operating system:** possibly Windows, which is why I included small tiles to avoid GPU timeouts. The tiles do no harm on other systems.\n- **Availability:** about 8 uninterrupted hours, with Chrome, Node and FFmpeg installed.\n\n**The 40 seconds per frame is a budget, not a speed prediction.** It comes from dividing the night by 480 frames and leaving a margin. I haven't tested whether 1,000 samples per pixel fits within it, and frames with motion blur carry extra cost because the scene is rebuilt for each of the 8 shutter moments.\n\nThat is why the benchmark on the render machine sets the final sample count. I'd move a rough version of it to the start of production, before detailed materials are built. If the machine is weaker than assumed, the plan drops to fewer samples with denoising, then to the rasterised fallback. The concept, timing and final logo stay the same, but the light inside the cup and the reflections would look simpler in the rasterised version.\n\nThe GPU model is the most useful detail to have before production starts.",
+   "ttft_ms": 6968,
+   "type": "result",
+   "duration_ms": 6983,
+   "uuid": "bb32172b-fb3d-4243-9a29-9cd6a11311ed",
+   "ttft_stream_ms": 2095,
+   "time_to_request_ms": 256,
+   "first_content_frame_ms": 2096,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:04.447Z"
+  }
+ ]
+}

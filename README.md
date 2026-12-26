@@ -37,9 +37,9 @@ I figured I’d give it something a little more specific to work with. **Ask you
 
 ## Research updates
 
+- **26 Dec 2026:** Telling Claude “the final render can run overnight” made its plans about as heavy as telling it there was an RTX 5090. On Intel UHD it helped a lot, but the GPU name still mattered. 120 new plans, exploratory, suggested by Reddit user [alex_creatorriver](https://www.reddit.com/r/ClaudeAI/s/3MtgYV7KBv). [F005](experiments/001-time-budget/RESULTS.md) Next: [what if both GPUs get the whole night?](experiments/001-time-budget/RESULTS.md#next)
 - **26 Dec 2026:** 49 of 60 Intel UHD agents noted that the render didn’t have to run in real time. All 49 still planned lighter than the RTX 5090 average for the same brief. Exploratory. The count held up in a second, blind coding. [F004](FINDINGS.md#f004)
 - **26 Dec 2026:** Added [APPLY.md](APPLY.md), a short note to hand your agent before it plans a video. Not tested yet.
-- **24 Dec 2026:** Asking for ambition helped, but it didn’t cancel the effect of naming Intel UHD. [F003](docs/FOLLOWUP_RESULTS.md)
 
 ## How it started
 

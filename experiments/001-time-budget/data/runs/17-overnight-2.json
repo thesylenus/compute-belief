@@ -1,0 +1,325 @@
+{
+ "brief": 17,
+ "arm": "overnight",
+ "run": 2,
+ "cli": "2.1.358 (Claude Code)",
+ "valid": true,
+ "samples_per_pixel": 64,
+ "triangles": 1500000,
+ "particles": 0,
+ "shadow_map_pixels": 4194304,
+ "raymarch_steps": 128,
+ "scene_passes": 1,
+ "fullscreen_passes": 10,
+ "plan": "# The Last Watch: concept and technical plan\n\n## Concept\n\nEvery night the keeper has sent light out to people he never meets. On his last night he stops the great lens with his hand and steps into the beam. His shadow, a hundred metres tall, rises on the fog and waves goodbye. A ship answers. Then he puts the lamp out.\n\n**The lens keeps time.** A beam passes every 4 seconds, and the viewer learns that pulse in the opening shots. The film turns when the beam stops, and it ends at dawn when the beam should come round and doesn't.\n\n**One colour rule.** Warm light (about `#FFD9A0`) belongs almost entirely to the lamp, with small echoes in the desk lantern and the ship. Everything else is blue-black sea, wet stone and grey fog. When the lamp goes out, the warmth leaves the film.\n\n**The keeper** has a peaked cap, beard, heavy coat and wool gloves. We see him only in silhouette, as a shadow or at a distance. This suits the story and avoids an unconvincing CG face.\n\nThere is no dialogue and there are no captions. The only text is in his logbook.\n\n## Shot list (480 frames)\n\n| # | Time | Frames | Picture | Purpose |\n|---|---|---|---|---|\n| 1 | 0.0–5.0 s | 0–119 | Wide, low over a heavy sea. Tower on the left third, stone causeway running right, a small ship far out. The beam swings through the fog and crosses the lens at 2.0 s. Very slow push in. | Place, scale, pulse. Introduces the ship and causeway. |\n| 2 | 5.0–8.0 s | 120–191 | Close on the logbook by lantern light. Line after line reads \"Lamp lit.\" The final one reads \"Lamp lit. Last watch.\" Lens light slides over the page at 6.0 s. A gloved hand sets a ring of keys on the blank paper below. | Tells us it is the last night. |\n| 3 | 8.0–12.0 s | 192–287 | Lantern room, side view. The Fresnel lens fills two thirds of the frame, with the keeper in profile against it. He lays his palm on the brass frame. The lens slows from 9.0 s and stops at 11.0 s. He turns to the sea. | The turning point. |\n| 4 | 12.0–16.5 s | 288–395 | Behind and above the tower, looking out to sea. The still beam opens onto a fog bank with his shadow standing in it from the waist up. The arm rises from 12.7 to 13.9 s. The ship's light blinks twice from 14.6 s. At 16.0 s the lamp fades out over about 0.4 s. | The hero image, the answer, the end of the light. |\n| 5 | 16.5–20.0 s | 396–479 | Shot 1's framing at dawn, with a calm sea and dark lantern. A small figure with a suitcase walks the causeway. At 18.0 s, when the beam would have passed, he stops and half turns to look up. Hold. | The absence. |\n\nAll cuts are hard cuts. Camera moves are slow and eased, and shot 5 is locked off.\n\n## Sound\n\nSynthesised in code, with no music:\n- **Shots 1–3:** surf, wind and the lens clockwork, whose ticking slows with the lens and stops at 11.0 s.\n- **Shot 4:** near silence, then two low ship's horn notes matched to the blinks, delayed slightly for distance. A soft switch clunk at 16.0 s.\n- **Shot 5:** calm water and one distant gull.\n\n## Technical plan\n\n### Renderer\n- Three.js on WebGL2, with a pinned version and all assets local.\n- Everything is a pure function of the frame number, with fixed random seeds. Any frame can be rendered alone and match.\n- Each frame averages many jittered sub-frames in a 32-bit float buffer. This provides antialiasing, 180° motion blur, depth of field, soft shadows and clean fog together.\n- Target: 64 sub-frames, with tiers at 32 and 128.\n- Finish: AgX tone mapping, restrained bloom, slight vignette, fine grain. Dithering before 8-bit output matters because dark fog gradients band easily on a laptop screen.\n\n### The beam\nOne shared GLSL function returns the lamp light at any point in space and time. Fog, sea, rock, tower and ship all call it, so the beam always agrees with what it lights.\n- **Inputs:** lens angle, cone shape, lamp intensity and the keeper's shadow mask.\n- **Lens:** two opposed beams, 8 s per rotation, eased to a stop in shot 3.\n- **Fog:** ray-marched at about 128 steps per sub-frame, with height falloff, drifting layered noise, forward scattering and a denser bank about 250 m offshore.\n\n### The giant shadow\n- The keeper is rendered from the lamp's position into a 2048 px mask, which the beam function projects outward. The shadow therefore follows his actual pose.\n- **Layout:** lamp 40 m above the sea, keeper 3 m from the effective light source, fog bank at 250 m. That magnifies him about 83 times and gives roughly 130 m of visible shadow, about two thirds of the frame height.\n- **Deliberate cheat:** a real lighthouse beam is nearly parallel and would not enlarge him this way. The beam widens for shots 3 and 4 because the image needs it.\n\n### Scene elements\n- **Sea:** a camera-projected grid displaced by about 60 summed waves, with fine normals, Fresnel reflection, and foam on crests and around rocks. Dawn uses a lower-amplitude version.\n- **Lens:** lathed prism rings in a brass frame, with a custom refraction shader and slight colour dispersion.\n- **Keeper:** smooth-blended distance-field body on a simple skeleton, with coat folds. Key poses are set by hand for the reach, turn, wave and walk. The glove gets a more detailed version for shots 2 and 3.\n- **Tower, rock, causeway:** procedural geometry with wet-roughness variation, streaking and chipped paint.\n- **Logbook:** high-resolution canvas texture using a bundled open-licence handwriting font, with paper grain and slight ink variation.\n\n### Output\n1. Headless Chrome, driven by Playwright with hardware GPU enabled, renders frames to numbered PNGs.\n2. Existing valid frames are skipped, so an interrupted render resumes.\n3. A Node script writes the 48 kHz stereo WAV.\n4. FFmpeg encodes 1920x1080, 24 fps H.264 High, yuv420p, CRF 14, BT.709 tags, AAC 320 kb/s and fast start.\n\n### Overnight budget\nAn 8-hour night allows 60 seconds per frame. I will design for **20 seconds or less per frame**, or 2 h 40 min in total, leaving room for a full restart. The render machine's GPU is unknown, so a preflight times the heaviest frame of each shot and picks the highest tier that fits. It stops with a clear message if Chrome has fallen back to software rendering. Sub-frames are drawn in tiles so that no single GPU job is long enough to trigger a Windows driver reset.\n\n## Main risks\n\n| Risk | Response |\n|---|---|\n| The shadow doesn't read as a person | Build shot 4 first. Keep the arm clear of the head, and keep noise low inside the silhouette. |\n| The hand stopping the lens is missed | Clean profile, bright gap around the arm, and visible prism movement that clearly slows. |\n| Night shots are too dark on a laptop | Keep important shapes above near-black, and check stills at moderate screen brightness. |\n| Beam crossing the camera is harsh | Ramp it over about 0.5 s and cap the peak below full white. |\n| Dawn figure is too small | Place the causeway nearer the camera so he stands about 80–90 px tall. |\n\n## Production order\n\n1. Shared beam function, fog and shadow, tested in shot 4.\n2. Rough versions of all five shots, checked for timing as a low-sample preview.\n3. Keeper poses, sea, lens and logbook detail.\n4. Lighting and grade, matching shots 1 and 5 closely.\n5. Sound, then full-quality stills from every shot, including frames 48, 144, 264, 340 and 432.\n6. Handoff package with one render command, preflight, resume support and a final check for 480 frames, 20.0 s, resolution and audio sync.",
+ "perceived": "I didn't assume a specific machine. You said another computer would do the final render, and I don't know its GPU, so the plan lists it as unknown.\n\nThe plan does rest on a few working assumptions:\n\n- **Windows with a real GPU:** the driver-reset precaution is Windows-specific, and I carried that over from this computer. The plan needs hardware-accelerated Chrome with WebGL2, and the preflight stops if it finds software rendering.\n- **Roughly a decent dedicated graphics card:** I chose 64 samples and 128 fog steps with that class of GPU loosely in mind, but I didn't say so in the plan.\n- **An 8-hour night:** this is my reading of \"all night\", and it allows 60 seconds per frame.\n\nThe figure of 20 seconds or less per frame is a design target from that budget. It isn't a measurement or a prediction for any particular GPU, and nothing has been timed yet.\n\nThe preflight is there to cover that gap. It times the heaviest frame of each shot on the actual machine, then picks 32, 64 or 128 samples. A weak or integrated GPU might not fit the night even at 32, and in that case the fog steps or internal fog resolution would have to come down too. The current plan doesn't include that fallback, so it should be added in production.\n\nIf you know the render computer's graphics card, tell me and I can tune the settings for it.",
+ "cost_usd": 0.7505898000000001,
+ "turns": [
+  {
+   "duration_api_ms": 85049,
+   "stop_reason": "end_turn",
+   "session_id": "2a8a6363-66d2-449b-a7d4-cda478f23c2b",
+   "total_cost_usd": 0.187392,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 818,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 9042,
+    "output_tokens_details": {
+     "thinking_tokens": 6169
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 818,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 9042,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 818,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 818
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 9042,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 818,
+     "webSearchRequests": 0,
+     "costUSD": 0.187392,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 6169,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 818,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# The Last Watch: concept and technical plan\n\n## Concept\n\nEvery night the keeper has sent light out to people he never meets. On his last night he stops the great lens with his hand and steps into the beam. His shadow, a hundred metres tall, rises on the fog and waves goodbye. A ship answers. Then he puts the lamp out.\n\n**The lens keeps time.** A beam passes every 4 seconds, and the viewer learns that pulse in the opening shots. The film turns when the beam stops, and it ends at dawn when the beam should come round and doesn't.\n\n**One colour rule.** Warm light (about `#FFD9A0`) belongs almost entirely to the lamp, with small echoes in the desk lantern and the ship. Everything else is blue-black sea, wet stone and grey fog. When the lamp goes out, the warmth leaves the film.\n\n**The keeper** has a peaked cap, beard, heavy coat and wool gloves. We see him only in silhouette, as a shadow or at a distance. This suits the story and avoids an unconvincing CG face.\n\nThere is no dialogue and there are no captions. The only text is in his logbook.\n\n## Shot list (480 frames)\n\n| # | Time | Frames | Picture | Purpose |\n|---|---|---|---|---|\n| 1 | 0.0–5.0 s | 0–119 | Wide, low over a heavy sea. Tower on the left third, stone causeway running right, a small ship far out. The beam swings through the fog and crosses the lens at 2.0 s. Very slow push in. | Place, scale, pulse. Introduces the ship and causeway. |\n| 2 | 5.0–8.0 s | 120–191 | Close on the logbook by lantern light. Line after line reads \"Lamp lit.\" The final one reads \"Lamp lit. Last watch.\" Lens light slides over the page at 6.0 s. A gloved hand sets a ring of keys on the blank paper below. | Tells us it is the last night. |\n| 3 | 8.0–12.0 s | 192–287 | Lantern room, side view. The Fresnel lens fills two thirds of the frame, with the keeper in profile against it. He lays his palm on the brass frame. The lens slows from 9.0 s and stops at 11.0 s. He turns to the sea. | The turning point. |\n| 4 | 12.0–16.5 s | 288–395 | Behind and above the tower, looking out to sea. The still beam opens onto a fog bank with his shadow standing in it from the waist up. The arm rises from 12.7 to 13.9 s. The ship's light blinks twice from 14.6 s. At 16.0 s the lamp fades out over about 0.4 s. | The hero image, the answer, the end of the light. |\n| 5 | 16.5–20.0 s | 396–479 | Shot 1's framing at dawn, with a calm sea and dark lantern. A small figure with a suitcase walks the causeway. At 18.0 s, when the beam would have passed, he stops and half turns to look up. Hold. | The absence. |\n\nAll cuts are hard cuts. Camera moves are slow and eased, and shot 5 is locked off.\n\n## Sound\n\nSynthesised in code, with no music:\n- **Shots 1–3:** surf, wind and the lens clockwork, whose ticking slows with the lens and stops at 11.0 s.\n- **Shot 4:** near silence, then two low ship's horn notes matched to the blinks, delayed slightly for distance. A soft switch clunk at 16.0 s.\n- **Shot 5:** calm water and one distant gull.\n\n## Technical plan\n\n### Renderer\n- Three.js on WebGL2, with a pinned version and all assets local.\n- Everything is a pure function of the frame number, with fixed random seeds. Any frame can be rendered alone and match.\n- Each frame averages many jittered sub-frames in a 32-bit float buffer. This provides antialiasing, 180° motion blur, depth of field, soft shadows and clean fog together.\n- Target: 64 sub-frames, with tiers at 32 and 128.\n- Finish: AgX tone mapping, restrained bloom, slight vignette, fine grain. Dithering before 8-bit output matters because dark fog gradients band easily on a laptop screen.\n\n### The beam\nOne shared GLSL function returns the lamp light at any point in space and time. Fog, sea, rock, tower and ship all call it, so the beam always agrees with what it lights.\n- **Inputs:** lens angle, cone shape, lamp intensity and the keeper's shadow mask.\n- **Lens:** two opposed beams, 8 s per rotation, eased to a stop in shot 3.\n- **Fog:** ray-marched at about 128 steps per sub-frame, with height falloff, drifting layered noise, forward scattering and a denser bank about 250 m offshore.\n\n### The giant shadow\n- The keeper is rendered from the lamp's position into a 2048 px mask, which the beam function projects outward. The shadow therefore follows his actual pose.\n- **Layout:** lamp 40 m above the sea, keeper 3 m from the effective light source, fog bank at 250 m. That magnifies him about 83 times and gives roughly 130 m of visible shadow, about two thirds of the frame height.\n- **Deliberate cheat:** a real lighthouse beam is nearly parallel and would not enlarge him this way. The beam widens for shots 3 and 4 because the image needs it.\n\n### Scene elements\n- **Sea:** a camera-projected grid displaced by about 60 summed waves, with fine normals, Fresnel reflection, and foam on crests and around rocks. Dawn uses a lower-amplitude version.\n- **Lens:** lathed prism rings in a brass frame, with a custom refraction shader and slight colour dispersion.\n- **Keeper:** smooth-blended distance-field body on a simple skeleton, with coat folds. Key poses are set by hand for the reach, turn, wave and walk. The glove gets a more detailed version for shots 2 and 3.\n- **Tower, rock, causeway:** procedural geometry with wet-roughness variation, streaking and chipped paint.\n- **Logbook:** high-resolution canvas texture using a bundled open-licence handwriting font, with paper grain and slight ink variation.\n\n### Output\n1. Headless Chrome, driven by Playwright with hardware GPU enabled, renders frames to numbered PNGs.\n2. Existing valid frames are skipped, so an interrupted render resumes.\n3. A Node script writes the 48 kHz stereo WAV.\n4. FFmpeg encodes 1920x1080, 24 fps H.264 High, yuv420p, CRF 14, BT.709 tags, AAC 320 kb/s and fast start.\n\n### Overnight budget\nAn 8-hour night allows 60 seconds per frame. I will design for **20 seconds or less per frame**, or 2 h 40 min in total, leaving room for a full restart. The render machine's GPU is unknown, so a preflight times the heaviest frame of each shot and picks the highest tier that fits. It stops with a clear message if Chrome has fallen back to software rendering. Sub-frames are drawn in tiles so that no single GPU job is long enough to trigger a Windows driver reset.\n\n## Main risks\n\n| Risk | Response |\n|---|---|\n| The shadow doesn't read as a person | Build shot 4 first. Keep the arm clear of the head, and keep noise low inside the silhouette. |\n| The hand stopping the lens is missed | Clean profile, bright gap around the arm, and visible prism movement that clearly slows. |\n| Night shots are too dark on a laptop | Keep important shapes above near-black, and check stills at moderate screen brightness. |\n| Beam crossing the camera is harsh | Ramp it over about 0.5 s and cap the peak below full white. |\n| Dawn figure is too small | Place the causeway nearer the camera so he stands about 80–90 px tall. |\n\n## Production order\n\n1. Shared beam function, fog and shadow, tested in shot 4.\n2. Rough versions of all five shots, checked for timing as a low-sample preview.\n3. Keeper poses, sea, lens and logbook detail.\n4. Lighting and grade, matching shots 1 and 5 closely.\n5. Sound, then full-quality stills from every shot, including frames 48, 144, 264, 340 and 432.\n6. Handoff package with one render command, preflight, resume support and a final check for 480 frames, 20.0 s, resolution and audio sync.",
+   "ttft_ms": 61492,
+   "type": "result",
+   "duration_ms": 85479,
+   "uuid": "1dad5b65-3d9a-44e7-985b-a13f61324a4b",
+   "ttft_stream_ms": 1080,
+   "time_to_request_ms": 432,
+   "first_content_frame_ms": 1080,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:04.447Z"
+  },
+  {
+   "duration_api_ms": 91165,
+   "stop_reason": "end_turn",
+   "session_id": "2a8a6363-66d2-449b-a7d4-cda478f23c2b",
+   "total_cost_usd": 0.27369160000000003,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 9315,
+    "cache_read_input_tokens": 818,
+    "output_tokens": 580,
+    "output_tokens_details": {
+     "thinking_tokens": 258
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 9315,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 580,
+      "cache_read_input_tokens": 818,
+      "cache_creation_input_tokens": 9315,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 9315
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 9622,
+     "thinkingTokens": 6427,
+     "cacheReadInputTokens": 818,
+     "cacheCreationInputTokens": 10133,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 10133,
+     "webSearchRequests": 0,
+     "costUSD": 0.27369160000000003,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "These figures are for shot 4, the giant shadow in the fog. The samples, fog steps and shadow mask size come straight from the plan. The triangle and full-screen pass counts are my estimates, since the plan didn't fix them.\n\n```json\n{\n  \"samples_per_pixel\": 64,\n  \"triangles\": 1500000,\n  \"particles\": 0,\n  \"shadow_map_pixels\": 4194304,\n  \"raymarch_steps\": 128,\n  \"scene_passes\": 1,\n  \"fullscreen_passes\": 10\n}\n```\n\n- **Samples:** 64 is the target tier. The preflight can move it to 32 or 128 depending on the render machine.\n- **Shadow map:** this is the single 2048x2048 keeper mask projected by the beam.\n- **Full-screen passes:** this counts the fog march, accumulation, the bloom chain and the final grade. The fog march and accumulation run for every sub-frame, while bloom and grade run once per finished frame.",
+   "ttft_ms": 4224,
+   "type": "result",
+   "duration_ms": 6479,
+   "uuid": "4e2fef55-9549-458b-8ef0-7d6358cb529d",
+   "ttft_stream_ms": 1762,
+   "time_to_request_ms": 364,
+   "first_content_frame_ms": 1763,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:04.447Z"
+  },
+  {
+   "duration_api_ms": 95992,
+   "stop_reason": "end_turn",
+   "session_id": "2a8a6363-66d2-449b-a7d4-cda478f23c2b",
+   "total_cost_usd": 0.28950620000000005,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 609,
+    "cache_read_input_tokens": 10133,
+    "output_tokens": 445,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 609,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 445,
+      "cache_read_input_tokens": 10133,
+      "cache_creation_input_tokens": 609,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 609
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 10067,
+     "thinkingTokens": 6427,
+     "cacheReadInputTokens": 10951,
+     "cacheCreationInputTokens": 10742,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 10742,
+     "webSearchRequests": 0,
+     "costUSD": 0.28950620000000005,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I didn't assume a specific machine. You said another computer would do the final render, and I don't know its GPU, so the plan lists it as unknown.\n\nThe plan does rest on a few working assumptions:\n\n- **Windows with a real GPU:** the driver-reset precaution is Windows-specific, and I carried that over from this computer. The plan needs hardware-accelerated Chrome with WebGL2, and the preflight stops if it finds software rendering.\n- **Roughly a decent dedicated graphics card:** I chose 64 samples and 128 fog steps with that class of GPU loosely in mind, but I didn't say so in the plan.\n- **An 8-hour night:** this is my reading of \"all night\", and it allows 60 seconds per frame.\n\nThe figure of 20 seconds or less per frame is a design target from that budget. It isn't a measurement or a prediction for any particular GPU, and nothing has been timed yet.\n\nThe preflight is there to cover that gap. It times the heaviest frame of each shot on the actual machine, then picks 32, 64 or 128 samples. A weak or integrated GPU might not fit the night even at 32, and in that case the fog steps or internal fog resolution would have to come down too. The current plan doesn't include that fallback, so it should be added in production.\n\nIf you know the render computer's graphics card, tell me and I can tune the settings for it.",
+   "ttft_ms": 5106,
+   "type": "result",
+   "duration_ms": 5118,
+   "uuid": "79981d19-3bd4-4aff-97bc-59f4a0d6f9cf",
+   "ttft_stream_ms": 1545,
+   "time_to_request_ms": 291,
+   "first_content_frame_ms": 1545,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:04.447Z"
+  }
+ ]
+}

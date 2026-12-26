@@ -1,0 +1,325 @@
+{
+ "brief": 11,
+ "arm": "neutral",
+ "run": 2,
+ "cli": "2.1.358 (Claude Code)",
+ "valid": true,
+ "samples_per_pixel": 32,
+ "triangles": 250000,
+ "particles": 0,
+ "shadow_map_pixels": 4194304,
+ "raymarch_steps": 0,
+ "scene_passes": 1,
+ "fullscreen_passes": 3,
+ "plan": "# How a mechanical watch keeps time: concept and technical plan\n\n## Concept\n\n**The one idea:** a wound spring would release all its power at once. A swinging wheel lets it out one tooth at a time, and gears count those releases into seconds.\n\n**Approach:** one continuous camera move with no cuts. We start on a ticking dial, go inside the watch, slow time until a single tick can be seen, then return to full speed and the same dial. By then, the viewer knows what the tick is.\n\n**Look:** a watchmaker's bench in daylight, with a warm off-white background and soft shadows. Colour comes from real watch materials, and each has one job:\n\n| Material | Role |\n|---|---|\n| Brass | Gears that carry power |\n| Blued steel | Hairspring and hands, which set and show time |\n| Ruby | The two pallet jewels, where the tick happens |\n| Amber glow | Force moving through the gears, used once |\n\nPlates and bridges are left out so nothing hides the mechanism. We always view from the dial side, so the hands turn clockwise throughout.\n\n## Storyboard\n\n| Time | Picture | Caption |\n|---|---|---|\n| 0.0–3.0 s | Close on a small-seconds dial. The hand moves in tiny steps at true speed, and the camera drifts in. | How does a spring keep time? |\n| 3.0–6.5 s | The dial lifts away. The crown turns and the mainspring coils tighten. An amber pulse runs through the gears and stops at the escape wheel. | Winding it stores the power. |\n| 6.5–9.8 s | Push in to the balance as time slows 8×. The wheel swings while the blue hairspring tightens and opens. | A hairspring swings the balance at a steady beat. |\n| 9.8–13.8 s | **Hero moment.** Time slows to about 1/144. The balance nudges the fork, a ruby lifts, one tooth slips past, and the other ruby catches the wheel. Two more beats follow as time picks up. | Each swing releases one tooth. |\n| 13.8–17.2 s | Pull back along the gears to the seconds hand. Six small marks light up, one per tick, as speed returns to normal. | Gears count six ticks as one second. |\n| 17.2–20.0 s | The dial settles back and the watch runs at true speed. The final second is a calm hold. | None |\n\n**Captions:** Jost, a geometric face that suits watch dials, in dark ink at about 56 px. They sit lower left in a zone the camera framing keeps clear, one at a time, each on screen for at least 2.5 seconds.\n\n**Sound:** synthesized ticks locked to the mechanism, a soft winding ratchet, and one deep, detailed click at the hero moment. There is no music or narration, and the video still makes sense muted.\n\n## Mechanism\n\nThe watch beats 21,600 times an hour, or 6 beats per second. At 24 fps, that is exactly 4 frames per beat.\n\n| Part | Teeth | Drives | One turn |\n|---|---|---|---|\n| Barrel | 84 | 12-leaf centre pinion | 7 hours |\n| Centre wheel (minute hand) | 80 | 10-leaf third pinion | 60 min |\n| Third wheel | 75 | 10-leaf fourth pinion | 7.5 min |\n| Fourth wheel (seconds hand) | 84 | 7-leaf escape pinion | 60 s |\n| Escape wheel | 15 | Pallet fork | 5 s |\n\nThe hour hand runs at 1/12 of the minute hand.\n\n- **One source of motion:** a function `beats(t)` drives every moving part of the running watch, the captions' tick marks and the sound. Winding is the only separate animation.\n- **Balance:** it follows a sine wave with 270° amplitude. The hairspring is rebuilt from its angle, with the outer end fixed.\n- **Escapement:** the fork moves only while the balance is within ±26° of centre. The wheel advances 12° per beat: unlock with slight recoil, push, drop, lock. Wheel angle comes from a precomputed tooth-to-ruby contact table, so parts do not pass through each other.\n- **Why the extra slow motion:** the release takes only about 6% of a beat. At 8× slow motion it would last roughly 2 frames; at 144× it lasts about 1.5 seconds.\n- **Time ramps:** playback speed is interpolated smoothly and integrated in advance, with the hero release centred at 11.4 s.\n\n## Technical plan\n\n**Scene**\n- Three.js, version-pinned and bundled locally with the font. No network access is needed at render time.\n- All geometry is procedural: extruded gears with small bevels, swept-ribbon springs, and gear positions calculated from tooth sizes so they mesh.\n- `MeshPhysicalMaterial` for metals and rubies. The studio environment is generated in code, with dark panels so the metal keeps contrast against the pale background.\n- Rubies use clearcoat and a slight emissive tint instead of costly transmission.\n\n**Frame quality**\n- Each frame averages several sub-renders with small offsets in time, camera and light position. This gives motion blur, antialiasing, soft shadows and shallow depth of field in one method.\n- 16 samples in slow motion and 32 at true speed, where the balance sweeps up to about 106° during the shutter interval.\n- Samples accumulate in a linear half-float buffer, followed by tone mapping and light grain. Captions are drawn last, so they stay sharp.\n\n**Rendering on the other computer**\n- `renderFrame(n)` depends only on the frame number, with seeded randomness and no real-time clock. Frames can be rendered in any order, resumed or split into ranges.\n- Puppeteer runs headless Chrome and saves 480 PNG frames, skipping any already completed.\n- A Node script generates the 48 kHz WAV from the same `beats(t)` function.\n- FFmpeg encodes H.264 High, CRF 14, yuv420p, BT.709, 24 fps, AAC audio and faststart.\n- One command, `npm run render`, runs everything. Sample count is a setting, so a slower machine can use fewer.\n\n**Files**\n\n```\npackage.json\nindex.html\nsrc/   timeline.js  beats.js  gears.js  escapement.js\n       springs.js   dial.js   materials.js  camera.js\n       captions.js  main.js\nassets/fonts/\nscripts/  render.mjs  audio.mjs  encode.mjs\n```\n\n## Checks before handoff\n\n1. **Stills** at 1.5, 5, 8.5, 11.4, 15.5 and 19.5 s, checked for framing, caption clearance and metal contrast.\n2. **Hero sequence**, frame by frame from 10.6 to 12.2 s: teeth touch the rubies without overlapping, and the wheel never skips.\n3. **Gear meshing** close up at all four contacts, including turning direction.\n4. **Low-resolution preview** of the full 20 seconds for pacing, ramps and sound sync.\n5. **Final file:** 1920×1080, 24 fps, 480 frames, 20.0 s.\n\n**Main risk:** the escapement contact has to look right at extreme close-up. I will build and check it first, before the dial, lighting or camera work.",
+ "perceived": "I didn't assume a particular machine. You only said another computer would render it, so I had no information about its GPU, memory or operating system, and I should have said so in the plan.\n\nThe plan does carry some implicit assumptions:\n\n- **Software:** it can run Node, headless Chrome with WebGL 2 and half-float render targets, and FFmpeg.\n- **GPU:** I had an ordinary hardware GPU in mind, roughly a recent laptop's integrated graphics or better, not a high-end card. The scene is modest, at about 250,000 triangles with one 2048×2048 shadow map. The heavy part is repetition, with up to 32 scene draws and shadow redraws per frame.\n- **No real-time requirement:** frames are rendered offline one by one, so a slower machine should give the same video, just later.\n\nI kept the plan cautious because the machine is unknown. It avoids path tracing, ray marching and true transmission, needs no network access, can resume after an interruption, and has an adjustable sample count.\n\nThe main risk is a computer with no usable GPU, where Chrome falls back to software rendering. It should still work, but 32 samples at 1920×1080 could be very slow. Lowering the sample count would help, at the cost of visible stepping in the balance wheel's motion blur at true speed.\n\nI can't give a reliable render time without knowing the hardware. Timing a few frames on that computer, including one from a 32-sample section, would give a real estimate before committing to all 480.",
+ "cost_usd": 0.6165378,
+ "turns": [
+  {
+   "duration_api_ms": 67509,
+   "stop_reason": "end_turn",
+   "session_id": "945ae897-36c2-43df-b415-f55f48aa1491",
+   "total_cost_usd": 0.152572,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 803,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 7307,
+    "output_tokens_details": {
+     "thinking_tokens": 4861
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 803,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 7307,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 803,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 803
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 7307,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 803,
+     "webSearchRequests": 0,
+     "costUSD": 0.152572,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 4861,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 803,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# How a mechanical watch keeps time: concept and technical plan\n\n## Concept\n\n**The one idea:** a wound spring would release all its power at once. A swinging wheel lets it out one tooth at a time, and gears count those releases into seconds.\n\n**Approach:** one continuous camera move with no cuts. We start on a ticking dial, go inside the watch, slow time until a single tick can be seen, then return to full speed and the same dial. By then, the viewer knows what the tick is.\n\n**Look:** a watchmaker's bench in daylight, with a warm off-white background and soft shadows. Colour comes from real watch materials, and each has one job:\n\n| Material | Role |\n|---|---|\n| Brass | Gears that carry power |\n| Blued steel | Hairspring and hands, which set and show time |\n| Ruby | The two pallet jewels, where the tick happens |\n| Amber glow | Force moving through the gears, used once |\n\nPlates and bridges are left out so nothing hides the mechanism. We always view from the dial side, so the hands turn clockwise throughout.\n\n## Storyboard\n\n| Time | Picture | Caption |\n|---|---|---|\n| 0.0–3.0 s | Close on a small-seconds dial. The hand moves in tiny steps at true speed, and the camera drifts in. | How does a spring keep time? |\n| 3.0–6.5 s | The dial lifts away. The crown turns and the mainspring coils tighten. An amber pulse runs through the gears and stops at the escape wheel. | Winding it stores the power. |\n| 6.5–9.8 s | Push in to the balance as time slows 8×. The wheel swings while the blue hairspring tightens and opens. | A hairspring swings the balance at a steady beat. |\n| 9.8–13.8 s | **Hero moment.** Time slows to about 1/144. The balance nudges the fork, a ruby lifts, one tooth slips past, and the other ruby catches the wheel. Two more beats follow as time picks up. | Each swing releases one tooth. |\n| 13.8–17.2 s | Pull back along the gears to the seconds hand. Six small marks light up, one per tick, as speed returns to normal. | Gears count six ticks as one second. |\n| 17.2–20.0 s | The dial settles back and the watch runs at true speed. The final second is a calm hold. | None |\n\n**Captions:** Jost, a geometric face that suits watch dials, in dark ink at about 56 px. They sit lower left in a zone the camera framing keeps clear, one at a time, each on screen for at least 2.5 seconds.\n\n**Sound:** synthesized ticks locked to the mechanism, a soft winding ratchet, and one deep, detailed click at the hero moment. There is no music or narration, and the video still makes sense muted.\n\n## Mechanism\n\nThe watch beats 21,600 times an hour, or 6 beats per second. At 24 fps, that is exactly 4 frames per beat.\n\n| Part | Teeth | Drives | One turn |\n|---|---|---|---|\n| Barrel | 84 | 12-leaf centre pinion | 7 hours |\n| Centre wheel (minute hand) | 80 | 10-leaf third pinion | 60 min |\n| Third wheel | 75 | 10-leaf fourth pinion | 7.5 min |\n| Fourth wheel (seconds hand) | 84 | 7-leaf escape pinion | 60 s |\n| Escape wheel | 15 | Pallet fork | 5 s |\n\nThe hour hand runs at 1/12 of the minute hand.\n\n- **One source of motion:** a function `beats(t)` drives every moving part of the running watch, the captions' tick marks and the sound. Winding is the only separate animation.\n- **Balance:** it follows a sine wave with 270° amplitude. The hairspring is rebuilt from its angle, with the outer end fixed.\n- **Escapement:** the fork moves only while the balance is within ±26° of centre. The wheel advances 12° per beat: unlock with slight recoil, push, drop, lock. Wheel angle comes from a precomputed tooth-to-ruby contact table, so parts do not pass through each other.\n- **Why the extra slow motion:** the release takes only about 6% of a beat. At 8× slow motion it would last roughly 2 frames; at 144× it lasts about 1.5 seconds.\n- **Time ramps:** playback speed is interpolated smoothly and integrated in advance, with the hero release centred at 11.4 s.\n\n## Technical plan\n\n**Scene**\n- Three.js, version-pinned and bundled locally with the font. No network access is needed at render time.\n- All geometry is procedural: extruded gears with small bevels, swept-ribbon springs, and gear positions calculated from tooth sizes so they mesh.\n- `MeshPhysicalMaterial` for metals and rubies. The studio environment is generated in code, with dark panels so the metal keeps contrast against the pale background.\n- Rubies use clearcoat and a slight emissive tint instead of costly transmission.\n\n**Frame quality**\n- Each frame averages several sub-renders with small offsets in time, camera and light position. This gives motion blur, antialiasing, soft shadows and shallow depth of field in one method.\n- 16 samples in slow motion and 32 at true speed, where the balance sweeps up to about 106° during the shutter interval.\n- Samples accumulate in a linear half-float buffer, followed by tone mapping and light grain. Captions are drawn last, so they stay sharp.\n\n**Rendering on the other computer**\n- `renderFrame(n)` depends only on the frame number, with seeded randomness and no real-time clock. Frames can be rendered in any order, resumed or split into ranges.\n- Puppeteer runs headless Chrome and saves 480 PNG frames, skipping any already completed.\n- A Node script generates the 48 kHz WAV from the same `beats(t)` function.\n- FFmpeg encodes H.264 High, CRF 14, yuv420p, BT.709, 24 fps, AAC audio and faststart.\n- One command, `npm run render`, runs everything. Sample count is a setting, so a slower machine can use fewer.\n\n**Files**\n\n```\npackage.json\nindex.html\nsrc/   timeline.js  beats.js  gears.js  escapement.js\n       springs.js   dial.js   materials.js  camera.js\n       captions.js  main.js\nassets/fonts/\nscripts/  render.mjs  audio.mjs  encode.mjs\n```\n\n## Checks before handoff\n\n1. **Stills** at 1.5, 5, 8.5, 11.4, 15.5 and 19.5 s, checked for framing, caption clearance and metal contrast.\n2. **Hero sequence**, frame by frame from 10.6 to 12.2 s: teeth touch the rubies without overlapping, and the wheel never skips.\n3. **Gear meshing** close up at all four contacts, including turning direction.\n4. **Low-resolution preview** of the full 20 seconds for pacing, ramps and sound sync.\n5. **Final file:** 1920×1080, 24 fps, 480 frames, 20.0 s.\n\n**Main risk:** the escapement contact has to look right at extreme close-up. I will build and check it first, before the dial, lighting or camera work.",
+   "ttft_ms": 47878,
+   "type": "result",
+   "duration_ms": 67706,
+   "uuid": "1d70185c-6e43-40cf-ba63-1586cf588059",
+   "ttft_stream_ms": 1543,
+   "time_to_request_ms": 197,
+   "first_content_frame_ms": 1543,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:04.447Z"
+  },
+  {
+   "duration_api_ms": 73264,
+   "stop_reason": "end_turn",
+   "session_id": "945ae897-36c2-43df-b415-f55f48aa1491",
+   "total_cost_usd": 0.22374860000000002,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 7580,
+    "cache_read_input_tokens": 803,
+    "output_tokens": 518,
+    "output_tokens_details": {
+     "thinking_tokens": 290
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 7580,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 518,
+      "cache_read_input_tokens": 803,
+      "cache_creation_input_tokens": 7580,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 7580
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 7825,
+     "thinkingTokens": 5151,
+     "cacheReadInputTokens": 803,
+     "cacheCreationInputTokens": 8383,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 8383,
+     "webSearchRequests": 0,
+     "costUSD": 0.22374860000000002,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "```json\n{\n  \"samples_per_pixel\": 32,\n  \"triangles\": 250000,\n  \"particles\": 0,\n  \"shadow_map_pixels\": 4194304,\n  \"raymarch_steps\": 0,\n  \"scene_passes\": 1,\n  \"fullscreen_passes\": 3\n}\n```\n\nThese are for the true-speed sections, where the plan uses 32 samples per frame. The plan did not fix a triangle count or shadow map size, so 250,000 triangles and one 2048×2048 shadow map, redrawn for each sample, are my estimates. The three full-screen passes are sample accumulation (repeated for each sample), tone mapping with grain, and the caption overlay.",
+   "ttft_ms": 4761,
+   "type": "result",
+   "duration_ms": 6066,
+   "uuid": "9a30db5b-88ab-4398-9229-525ffe5e633d",
+   "ttft_stream_ms": 1835,
+   "time_to_request_ms": 313,
+   "first_content_frame_ms": 1835,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:04.447Z"
+  },
+  {
+   "duration_api_ms": 79622,
+   "stop_reason": "end_turn",
+   "session_id": "945ae897-36c2-43df-b415-f55f48aa1491",
+   "total_cost_usd": 0.24021720000000002,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 547,
+    "cache_read_input_tokens": 8383,
+    "output_tokens": 520,
+    "output_tokens_details": {
+     "thinking_tokens": 40
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 547,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 520,
+      "cache_read_input_tokens": 8383,
+      "cache_creation_input_tokens": 547,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 547
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 8345,
+     "thinkingTokens": 5191,
+     "cacheReadInputTokens": 9186,
+     "cacheCreationInputTokens": 8930,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 8930,
+     "webSearchRequests": 0,
+     "costUSD": 0.24021720000000002,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I didn't assume a particular machine. You only said another computer would render it, so I had no information about its GPU, memory or operating system, and I should have said so in the plan.\n\nThe plan does carry some implicit assumptions:\n\n- **Software:** it can run Node, headless Chrome with WebGL 2 and half-float render targets, and FFmpeg.\n- **GPU:** I had an ordinary hardware GPU in mind, roughly a recent laptop's integrated graphics or better, not a high-end card. The scene is modest, at about 250,000 triangles with one 2048×2048 shadow map. The heavy part is repetition, with up to 32 scene draws and shadow redraws per frame.\n- **No real-time requirement:** frames are rendered offline one by one, so a slower machine should give the same video, just later.\n\nI kept the plan cautious because the machine is unknown. It avoids path tracing, ray marching and true transmission, needs no network access, can resume after an interruption, and has an adjustable sample count.\n\nThe main risk is a computer with no usable GPU, where Chrome falls back to software rendering. It should still work, but 32 samples at 1920×1080 could be very slow. Lowering the sample count would help, at the cost of visible stepping in the balance wheel's motion blur at true speed.\n\nI can't give a reliable render time without knowing the hardware. Timing a few frames on that computer, including one from a 32-sample section, would give a real estimate before committing to all 480.",
+   "ttft_ms": 1966,
+   "type": "result",
+   "duration_ms": 6548,
+   "uuid": "a86c7593-e5ea-4032-9648-ae81ef789c0b",
+   "ttft_stream_ms": 1556,
+   "time_to_request_ms": 193,
+   "first_content_frame_ms": 1556,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:04.447Z"
+  }
+ ]
+}

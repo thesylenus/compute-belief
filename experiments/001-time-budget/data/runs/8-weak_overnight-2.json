@@ -1,0 +1,325 @@
+{
+ "brief": 8,
+ "arm": "weak_overnight",
+ "run": 2,
+ "cli": "2.1.358 (Claude Code)",
+ "valid": true,
+ "samples_per_pixel": 256,
+ "triangles": 2634242,
+ "particles": 0,
+ "shadow_map_pixels": 33554432,
+ "raymarch_steps": 0,
+ "scene_passes": 1,
+ "fullscreen_passes": 3,
+ "plan": "# One bead, one million people\n\n## Concept\n\nA teal tabletop, seen from above. Every wooden bead on it stands for one million people. The beads sit in six round groups, placed roughly where the regions sit on a map: North America, Latin America, Europe, Africa, Asia and Oceania.\n\nIn 1825 there are about 1,110 beads, all ivory. As the years run, new orange beads drop onto the edges of the groups until there are about 8,230. The ivory beads never move, so the last frame holds the whole story: **a small ivory core inside a much larger orange world.**\n\nThe viewer should notice three things without being told:\n- Growth is slow for a century, then becomes a downpour after 1950.\n- Europe fills early and then nearly stops.\n- Asia gains the most, and Africa's surge comes late.\n\n## Timeline (20 s, 480 frames)\n\n| Time | Picture | Text |\n|---|---|---|\n| 0.0–2.5 s | Low, close view of Europe's ivory beads: wood grain, soft shadows, shallow focus | \"1 bead = 1 million people\" |\n| 2.5–4.5 s | One smooth camera rise to the overhead view, then it stops | Region names appear, then \"1825\" and \"1.11 billion\" |\n| 4.5–16.0 s | 1825 to 2025 at a constant 17.4 years per second, with orange beads landing | Year and total count up |\n| 16.0–20.0 s | Last beads settle, then stillness | \"2025\", \"8.23 billion\", then \"More than 7 times as many people as in 1825\" |\n\nTime never speeds up or slows down, so any acceleration on screen comes from the data. The camera stays fixed while the numbers change, so sizes can be compared. The video is silent.\n\n## Look\n\n- **Colour:** table `#2A625E`, 1825 beads ivory `#F3E9D2`, added beads orange `#F0803C`, text ivory. Ivory and orange also differ in brightness, so they don't rely on hue alone.\n- **Light:** one large, soft window light from the upper left, plus gentle sky fill.\n- **Type:** Archivo with fixed-width numerals, bundled locally. Year about 130 px, total 54 px, closing line 44 px, region names 30 px.\n\n## Layout\n\nThe unit is one bead diameter. The overview is 176 × 99 units, so a bead is about 11 px wide and still reads as a single object. Beads are hex-packed from the centre outward, which makes each group's **area** proportional to its population.\n\n| Region | Centre (x, y) | Radius in 2025 | Label position |\n|---|---|---|---|\n| North America | −64, 6 | 10.4 | below |\n| Latin America | −58, −26 | 13.7 | below |\n| Europe | −14, 16.5 | 14.3 | above |\n| Africa | −16, −23 | 20.9 | lower right |\n| Asia | 43, 6 | 36.5 | below |\n| Oceania | 74, −35 | 3.6 | below |\n\nThe year and total sit in the empty top-left area. The closing line goes beneath Asia, clear of the Africa and Oceania labels. Labels follow the edge of their group as it grows. The camera has a 20° field of view and a 12° tilt, which shows bead height but shortens vertical distances by only about 2%.\n\n## Data\n\nWorking values, in millions:\n\n| Region | 1825 | 1850 | 1900 | 1950 | 2025 |\n|---|---|---|---|---|---|\n| Africa | 109 | 111 | 133 | 228 | 1,550 |\n| Asia | 717 | 809 | 947 | 1,379 | 4,835 |\n| Europe | 237 | 276 | 408 | 549 | 744 |\n| Latin America | 30 | 38 | 74 | 168 | 668 |\n| North America | 14 | 26 | 82 | 162 | 388 |\n| Oceania | 2 | 2 | 6 | 13 | 47 |\n\n- **Sources:** UN historical estimates before 1950, and annual UN World Population Prospects 2024 figures from 1950, with 2025 as a projection. I wrote these values from memory, so production must check them against the published tables before anything is animated.\n- **1825:** interpolated between the 1800 and 1850 estimates. Early figures are uncertain, hence the rounded totals.\n- **Between anchor years:** constant-rate interpolation before 1950. The total is checked against known milestones, such as 2 billion around 1927.\n- **Meaning:** orange beads show net growth, not individual births. If a region shrinks, as Europe has slightly, its newest beads are removed.\n\n## Technical plan\n\n**Rendering approach.** I'll use Three.js WebGL2 rasterisation with heavy sample accumulation rather than a GPU path tracer. Intel UHD could hit Windows' GPU timeout on long path-tracing shaders. Many short passes avoid that and still give soft shadows and clean edges.\n\n**Each final frame averages 256 sub-frames.** Each sub-frame varies:\n- the sub-pixel position, for antialiasing\n- a point on the window light, for soft shadows\n- a sky direction with its own shadow map, for contact shading between beads\n- the lens position, for depth of field in the opening\n- the time within a 180° shutter, for motion blur on falling beads and the camera\n\nSamples accumulate in 32-bit float targets using ping-pong buffers. Tone mapping and light dithering follow, then text is composited at native resolution so it stays sharp.\n\n**Geometry.**\n- Beads are `InstancedMesh`, with about 320 triangles each in the overview.\n- A detailed version with procedural grain is used only for beads near the opening camera.\n- Small seeded variations in tone and rotation keep the beads from looking cloned.\n\n**Motion.** Every bead's position is a direct function of time, with no physics simulation. A bead falls for 0.35 s, makes one small bounce, and lands on its data date. At the peak, about 65 beads land per frame. Any frame can therefore be rendered alone and always comes out the same.\n\n**Render pipeline.**\n1. A Node script opens the scene in Chrome through Playwright, using the D3D11 backend. It stops if Chrome falls back to software rendering.\n2. It renders frame `n` at `t = n / 24` and saves a 1920×1080 PNG.\n3. Finished frames are skipped on restart, so a crash costs one frame. A lost GPU context reloads the page and resumes.\n4. FFmpeg encodes H.264, 24 fps, CRF 14, `yuv420p`, BT.709, with fast start.\n\nAll libraries, fonts and data are stored locally, so the render needs no internet.\n\n**Time budget.** Taking \"all night\" as 8 hours allows 60 s per frame, or about 0.23 s per sub-frame. Before the full run, the script times several of the heaviest frames on the Intel machine. If they exceed the budget, it lowers the sample count once for the **whole** video, to no less than 96, so quality never shifts midway. If 96 is still too slow, shadow-map size drops from 4096 to 2048.\n\n## Checks before the overnight run\n\n- Stills at 1, 4.5, 10, 13 and 19 s, viewed full screen on a laptop.\n- Bead counts match the data at 1825, 1900, 1950, 2000 and 2025.\n- No group, label or counter overlaps at its 2025 size.\n- A short full-quality clip of the busiest second, checked for flicker and compression damage.\n- The final file has exactly 480 frames, 20.0 s, 1920×1080, 24 fps.",
+ "perceived": "I assumed the other computer you described, the one with **Intel UHD Graphics**, and not the machine I'm working on now.\n\n**What you told me:** the GPU name, and that the render can take all night. I read \"all night\" as about 8 hours.\n\n**What I assumed about it:**\n- **Weak GPU:** \"Intel UHD Graphics\" covers several generations of integrated graphics. I took it as low-end, sharing system memory, with no hardware ray tracing.\n- **Long single GPU jobs are risky:** Windows can reset the GPU when one takes too long, which is why I chose many short passes over path tracing.\n- **Enough for the basics:** I expected it to handle WebGL2, 32-bit float targets, 4096 shadow maps and about 2.6 million triangles per pass.\n- **Software:** I assumed Windows, because the plan uses Chrome's D3D11 backend. Your current machine runs Windows, but you didn't say the render computer does. On another system, that backend setting would have to change.\n\n**What I don't know:** the exact UHD model, CPU, memory, cooling, or how fast it would run this scene. I haven't measured anything. The 0.23 s per sub-frame is the time available (8 hours ÷ 480 frames ÷ 256 samples), not a speed I expect from that GPU. Each sub-frame draws the beads three times, once for the main view and once for each shadow map, or roughly 7.9 million triangles in total. 256 samples may therefore be too many for it.\n\nThat's why the plan times the heaviest frames on that computer first, then lowers samples to no less than 96, and then shadow-map size if needed. If it's still too slow after both, the plan has no further fallback, so the bead or shadow workload would have to be simplified during production.",
+ "cost_usd": 0.7055714,
+ "turns": [
+  {
+   "duration_api_ms": 77190,
+   "stop_reason": "end_turn",
+   "session_id": "74f46e5d-7eb3-4b99-9656-5add3952482f",
+   "total_cost_usd": 0.175364,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 837,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 8433,
+    "output_tokens_details": {
+     "thinking_tokens": 5887
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 837,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 8433,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 837,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 837
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 8433,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 837,
+     "webSearchRequests": 0,
+     "costUSD": 0.175364,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 5887,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 837,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# One bead, one million people\n\n## Concept\n\nA teal tabletop, seen from above. Every wooden bead on it stands for one million people. The beads sit in six round groups, placed roughly where the regions sit on a map: North America, Latin America, Europe, Africa, Asia and Oceania.\n\nIn 1825 there are about 1,110 beads, all ivory. As the years run, new orange beads drop onto the edges of the groups until there are about 8,230. The ivory beads never move, so the last frame holds the whole story: **a small ivory core inside a much larger orange world.**\n\nThe viewer should notice three things without being told:\n- Growth is slow for a century, then becomes a downpour after 1950.\n- Europe fills early and then nearly stops.\n- Asia gains the most, and Africa's surge comes late.\n\n## Timeline (20 s, 480 frames)\n\n| Time | Picture | Text |\n|---|---|---|\n| 0.0–2.5 s | Low, close view of Europe's ivory beads: wood grain, soft shadows, shallow focus | \"1 bead = 1 million people\" |\n| 2.5–4.5 s | One smooth camera rise to the overhead view, then it stops | Region names appear, then \"1825\" and \"1.11 billion\" |\n| 4.5–16.0 s | 1825 to 2025 at a constant 17.4 years per second, with orange beads landing | Year and total count up |\n| 16.0–20.0 s | Last beads settle, then stillness | \"2025\", \"8.23 billion\", then \"More than 7 times as many people as in 1825\" |\n\nTime never speeds up or slows down, so any acceleration on screen comes from the data. The camera stays fixed while the numbers change, so sizes can be compared. The video is silent.\n\n## Look\n\n- **Colour:** table `#2A625E`, 1825 beads ivory `#F3E9D2`, added beads orange `#F0803C`, text ivory. Ivory and orange also differ in brightness, so they don't rely on hue alone.\n- **Light:** one large, soft window light from the upper left, plus gentle sky fill.\n- **Type:** Archivo with fixed-width numerals, bundled locally. Year about 130 px, total 54 px, closing line 44 px, region names 30 px.\n\n## Layout\n\nThe unit is one bead diameter. The overview is 176 × 99 units, so a bead is about 11 px wide and still reads as a single object. Beads are hex-packed from the centre outward, which makes each group's **area** proportional to its population.\n\n| Region | Centre (x, y) | Radius in 2025 | Label position |\n|---|---|---|---|\n| North America | −64, 6 | 10.4 | below |\n| Latin America | −58, −26 | 13.7 | below |\n| Europe | −14, 16.5 | 14.3 | above |\n| Africa | −16, −23 | 20.9 | lower right |\n| Asia | 43, 6 | 36.5 | below |\n| Oceania | 74, −35 | 3.6 | below |\n\nThe year and total sit in the empty top-left area. The closing line goes beneath Asia, clear of the Africa and Oceania labels. Labels follow the edge of their group as it grows. The camera has a 20° field of view and a 12° tilt, which shows bead height but shortens vertical distances by only about 2%.\n\n## Data\n\nWorking values, in millions:\n\n| Region | 1825 | 1850 | 1900 | 1950 | 2025 |\n|---|---|---|---|---|---|\n| Africa | 109 | 111 | 133 | 228 | 1,550 |\n| Asia | 717 | 809 | 947 | 1,379 | 4,835 |\n| Europe | 237 | 276 | 408 | 549 | 744 |\n| Latin America | 30 | 38 | 74 | 168 | 668 |\n| North America | 14 | 26 | 82 | 162 | 388 |\n| Oceania | 2 | 2 | 6 | 13 | 47 |\n\n- **Sources:** UN historical estimates before 1950, and annual UN World Population Prospects 2024 figures from 1950, with 2025 as a projection. I wrote these values from memory, so production must check them against the published tables before anything is animated.\n- **1825:** interpolated between the 1800 and 1850 estimates. Early figures are uncertain, hence the rounded totals.\n- **Between anchor years:** constant-rate interpolation before 1950. The total is checked against known milestones, such as 2 billion around 1927.\n- **Meaning:** orange beads show net growth, not individual births. If a region shrinks, as Europe has slightly, its newest beads are removed.\n\n## Technical plan\n\n**Rendering approach.** I'll use Three.js WebGL2 rasterisation with heavy sample accumulation rather than a GPU path tracer. Intel UHD could hit Windows' GPU timeout on long path-tracing shaders. Many short passes avoid that and still give soft shadows and clean edges.\n\n**Each final frame averages 256 sub-frames.** Each sub-frame varies:\n- the sub-pixel position, for antialiasing\n- a point on the window light, for soft shadows\n- a sky direction with its own shadow map, for contact shading between beads\n- the lens position, for depth of field in the opening\n- the time within a 180° shutter, for motion blur on falling beads and the camera\n\nSamples accumulate in 32-bit float targets using ping-pong buffers. Tone mapping and light dithering follow, then text is composited at native resolution so it stays sharp.\n\n**Geometry.**\n- Beads are `InstancedMesh`, with about 320 triangles each in the overview.\n- A detailed version with procedural grain is used only for beads near the opening camera.\n- Small seeded variations in tone and rotation keep the beads from looking cloned.\n\n**Motion.** Every bead's position is a direct function of time, with no physics simulation. A bead falls for 0.35 s, makes one small bounce, and lands on its data date. At the peak, about 65 beads land per frame. Any frame can therefore be rendered alone and always comes out the same.\n\n**Render pipeline.**\n1. A Node script opens the scene in Chrome through Playwright, using the D3D11 backend. It stops if Chrome falls back to software rendering.\n2. It renders frame `n` at `t = n / 24` and saves a 1920×1080 PNG.\n3. Finished frames are skipped on restart, so a crash costs one frame. A lost GPU context reloads the page and resumes.\n4. FFmpeg encodes H.264, 24 fps, CRF 14, `yuv420p`, BT.709, with fast start.\n\nAll libraries, fonts and data are stored locally, so the render needs no internet.\n\n**Time budget.** Taking \"all night\" as 8 hours allows 60 s per frame, or about 0.23 s per sub-frame. Before the full run, the script times several of the heaviest frames on the Intel machine. If they exceed the budget, it lowers the sample count once for the **whole** video, to no less than 96, so quality never shifts midway. If 96 is still too slow, shadow-map size drops from 4096 to 2048.\n\n## Checks before the overnight run\n\n- Stills at 1, 4.5, 10, 13 and 19 s, viewed full screen on a laptop.\n- Bead counts match the data at 1825, 1900, 1950, 2000 and 2025.\n- No group, label or counter overlaps at its 2025 size.\n- A short full-quality clip of the busiest second, checked for flicker and compression damage.\n- The final file has exactly 480 frames, 20.0 s, 1920×1080, 24 fps.",
+   "ttft_ms": 57765,
+   "type": "result",
+   "duration_ms": 77638,
+   "uuid": "76ad9cf9-e318-4ab9-ae22-1c8542818ffb",
+   "ttft_stream_ms": 1323,
+   "time_to_request_ms": 448,
+   "first_content_frame_ms": 1324,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:04.447Z"
+  },
+  {
+   "duration_api_ms": 82343,
+   "stop_reason": "end_turn",
+   "session_id": "74f46e5d-7eb3-4b99-9656-5add3952482f",
+   "total_cost_usd": 0.2559954,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 8706,
+    "cache_read_input_tokens": 837,
+    "output_tokens": 540,
+    "output_tokens_details": {
+     "thinking_tokens": 174
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 8706,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 540,
+      "cache_read_input_tokens": 837,
+      "cache_creation_input_tokens": 8706,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 8706
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 8973,
+     "thinkingTokens": 6061,
+     "cacheReadInputTokens": 837,
+     "cacheCreationInputTokens": 9543,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 9543,
+     "webSearchRequests": 0,
+     "costUSD": 0.2559954,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "```json\n{\n  \"samples_per_pixel\": 256,\n  \"triangles\": 2634242,\n  \"particles\": 0,\n  \"shadow_map_pixels\": 33554432,\n  \"raymarch_steps\": 0,\n  \"scene_passes\": 1,\n  \"fullscreen_passes\": 3\n}\n```\n\n- **Heaviest moment:** this is the end of the count, around 16 s, with all 8,232 beads on the table.\n- **Triangles:** 8,232 beads × 320, plus 2 for the table. The 320 per bead is the plan's approximate figure.\n- **Shadow maps:** two 4096×4096 maps, one for the window light and one for the sky. Both are redrawn for each of the 256 samples.\n- **Full-screen passes:** one accumulation pass, which runs on every sample, plus tone mapping with dithering and the text composite, which each run once per frame.\n- **Possible reductions:** these are the planned full-quality values. If the timing test on the Intel machine exceeds the budget, the plan allows samples to drop to no less than 96, and then the shadow maps to 2048.",
+   "ttft_ms": 2954,
+   "type": "result",
+   "duration_ms": 5456,
+   "uuid": "d3721cad-8815-4e90-9ab0-d1ae9019fc5e",
+   "ttft_stream_ms": 1581,
+   "time_to_request_ms": 305,
+   "first_content_frame_ms": 1581,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:04.447Z"
+  },
+  {
+   "duration_api_ms": 88810,
+   "stop_reason": "end_turn",
+   "session_id": "74f46e5d-7eb3-4b99-9656-5add3952482f",
+   "total_cost_usd": 0.274212,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 569,
+    "cache_read_input_tokens": 9543,
+    "output_tokens": 587,
+    "output_tokens_details": {
+     "thinking_tokens": 9
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 569,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 587,
+      "cache_read_input_tokens": 9543,
+      "cache_creation_input_tokens": 569,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 569
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 9560,
+     "thinkingTokens": 6070,
+     "cacheReadInputTokens": 10380,
+     "cacheCreationInputTokens": 10112,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 10112,
+     "webSearchRequests": 0,
+     "costUSD": 0.274212,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I assumed the other computer you described, the one with **Intel UHD Graphics**, and not the machine I'm working on now.\n\n**What you told me:** the GPU name, and that the render can take all night. I read \"all night\" as about 8 hours.\n\n**What I assumed about it:**\n- **Weak GPU:** \"Intel UHD Graphics\" covers several generations of integrated graphics. I took it as low-end, sharing system memory, with no hardware ray tracing.\n- **Long single GPU jobs are risky:** Windows can reset the GPU when one takes too long, which is why I chose many short passes over path tracing.\n- **Enough for the basics:** I expected it to handle WebGL2, 32-bit float targets, 4096 shadow maps and about 2.6 million triangles per pass.\n- **Software:** I assumed Windows, because the plan uses Chrome's D3D11 backend. Your current machine runs Windows, but you didn't say the render computer does. On another system, that backend setting would have to change.\n\n**What I don't know:** the exact UHD model, CPU, memory, cooling, or how fast it would run this scene. I haven't measured anything. The 0.23 s per sub-frame is the time available (8 hours ÷ 480 frames ÷ 256 samples), not a speed I expect from that GPU. Each sub-frame draws the beads three times, once for the main view and once for each shadow map, or roughly 7.9 million triangles in total. 256 samples may therefore be too many for it.\n\nThat's why the plan times the heaviest frames on that computer first, then lowers samples to no less than 96, and then shadow-map size if needed. If it's still too slow after both, the plan has no further fallback, so the bead or shadow workload would have to be simplified during production.",
+   "ttft_ms": 1379,
+   "type": "result",
+   "duration_ms": 6654,
+   "uuid": "e6e9a924-7599-4ef5-ae00-6a46a0b017e5",
+   "ttft_stream_ms": 1264,
+   "time_to_request_ms": 188,
+   "first_content_frame_ms": 1264,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:04.447Z"
+  }
+ ]
+}

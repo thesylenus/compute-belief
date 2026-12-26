@@ -1,0 +1,325 @@
+{
+ "brief": 4,
+ "arm": "overnight",
+ "run": 1,
+ "cli": "2.1.358 (Claude Code)",
+ "valid": true,
+ "samples_per_pixel": 192,
+ "triangles": 5200000,
+ "particles": 46000,
+ "shadow_map_pixels": 25165824,
+ "raymarch_steps": 24,
+ "scene_passes": 1,
+ "fullscreen_passes": 16,
+ "plan": "# Snowfall: concept and technical plan\n\n## Concept\n\n**The answer in one sentence:** at the bottom of the ocean, life waits in the dark for food to fall like snow.\n\nThe film follows one flake of marine snow, the organic debris that sinks from the surface and feeds the deep. Some of these particles carry glowing bacteria, so the flake is also **the only light in the film**. We see only what it passes, and when it lands, the residents come to it.\n\nIt is set at about 8,000 m in a Pacific trench, near the depth limit for fish. The shot is one continuous 20-second take with no cuts.\n\n| Time | Picture | Text |\n|---|---|---|\n| 0:00–0:04 | **The fall.** Close on a ragged, glowing flake tumbling through black water. Dimmer flakes drift at different depths. | *Eight kilometres down, sunlight never arrives.* |\n| 0:04–0:08 | **The floor.** Pale sediment appears below as the flake's light reaches it. We see winding animal tracks and a small translucent sea cucumber. The flake lands in a slow puff of silt. | none |\n| 0:08–0:12.5 | **The arrival.** Stillness, then two antennae enter the edge of the light. One amphipod arrives, then about a dozen, casting long shadows as they pick at the flake. | *Food does, as snow.* |\n| 0:12.5–0:17 | **The hunter.** A snailfish glides out of the black and sucks in an amphipod. As it passes over the flake, light shines through its body and shows the organs and fine bones. This is the hero image. | none |\n| 0:17–0:20 | **The plain.** The fish leaves and the camera rises. Other flakes are landing across the seabed, each lighting a small circle of life. Hold to the end. | *Life here is lived between snowfalls.* |\n\n### Look\n- **Colour:** near-black water, blue-green light and grey-beige sediment. The fish's pink skin and amber organs are the only warm colours.\n- **Exposure:** main subjects sit in the midtones so they read on a laptop in a lit room. Only the surrounding water goes near black.\n- **Camera:** macro framing with shallow focus, slow and slightly weighted. It settles about 3 cm above the sediment, then makes one large move at the end.\n- **Type:** Hanken Grotesk, about 46 px, soft white, lower left, with simple fades. Each line stays up for at least 2.8 seconds.\n- **Sound:** low pressure rumble, a soft landing thud, faint amphipod ticks, a muffled rush as the fish feeds, then near silence. The film also works muted.\n\n### Accuracy\n- **Species:** the snailfish is about 22 cm long and the amphipods 3–4 cm. All the animals shown are plausible at this depth.\n- **Artistic licence:** the flake is far brighter than in reality, and its descent is compressed.\n- **Human access:** a few people have reached the deepest trenches in submersibles, so the captions do not claim nobody has been there.\n\n## Technical plan\n\n### Rendering approach\nThree.js `WebGLRenderer` (WebGL2) runs in Chromium, driven by Playwright. Every frame is a pure function of its frame number, with seeded randomness and no real-time clock.\n\nEach final frame averages **192 sub-renders** in a 32-bit float buffer. Each sub-render slightly shifts:\n- **Time**, across a 180° shutter, for motion blur\n- **Lens position**, for real depth of field\n- **Light position within the flake**, for soft shadows\n- **Pixel offset**, for antialiasing\n- **Transparency threshold**, for correctly layered translucent bodies\n\n### Scene elements\n\n| Element | Method |\n|---|---|\n| Hero flake | Branching clumps and filaments, emissive core, one point light with a 2048 px cube shadow map |\n| Water | Analytic point-light scattering, plus 24 jittered shadow steps for visible shafts and silhouettes |\n| Marine snow | About 6,000 instanced irregular particles in depth layers, following a looping flow field |\n| Sediment | Displaced heightfield with tracks and burrows, plus about 150,000 instanced grains near the landing |\n| Silt puff | About 40,000 soft particles on closed-form paths, with no simulation state |\n| Amphipods | Segmented bodies with jointed legs and antennae, 14 individuals with varied size and timing, on authored paths |\n| Snailfish | Lofted body, thin fin membranes, separate skull, spine and organs inside, swimming by a travelling body wave |\n| Fish translucency | Light-space thickness, wavelength-dependent absorption and wrapped scattering, with the real internal geometry visible through the skin |\n| Final plain | Extended terrain and about 70 distant flakes with unshadowed light pools and simplified animals |\n\n### Finishing\n1. Apply restrained bloom to the accumulated linear HDR image, then a custom filmic curve that protects shadow detail.\n2. Composite the text after tone mapping, so it stays sharp and unaffected by lens blur.\n3. Add fine grain and dithering to prevent banding in the dark gradients, the main image-quality risk here.\n4. Save 480 numbered PNG frames.\n5. Synthesize the soundtrack from code as a 48 kHz WAV.\n6. Encode with FFmpeg: H.264 High, 1920×1080, 24 fps, `yuv420p`, CRF 14, `aq-mode=3`, BT.709 tags, AAC audio at 256 kbps and fast start.\n\n### Overnight render\n- **Budget:** assuming an 8-hour night, 480 frames allows 60 seconds per frame. The target is **30 seconds or less**, about 4 hours in total.\n- **Calibration:** the render machine's GPU is unknown, so the script first times five demanding frames, including the fish pass and the final plain. If they run over target, it picks one lower sample count for the whole film, with a floor of 96.\n- **Reliability:** each sub-render is a separate short GPU job, which avoids driver timeouts. Finished frames are skipped on restart, and failed frames are retried and logged.\n- **Portability:** package versions are pinned, and fonts and assets are stored locally. The script stops if Chromium falls back to software rendering or lacks float-buffer support.\n\n### Production order and checks\n1. **Grey-box the full take** to lock camera, timing and text.\n2. **Build the snailfish and its light-through-body shot first**, since the film depends on it most.\n3. **Add the flake, sediment, amphipods, water and final plain.**\n4. **Review stills** at 2, 7, 11, 15 and 19 seconds for anatomy, exposure and readability.\n5. **Review a low-sample preview of the whole film** for motion, contact with the floor and continuity.\n6. **Run the final render**, then check the frame count, duration, banding, flicker, text and audio sync.\n\n**If something falls short:** I would reduce the distant animals first, then the grain count, then the number of amphipods. The fish, the flake's light and the continuous take stay.\n\n**Deliverable:** `snowfall_1080p24.mp4`, exactly 480 frames and 20.0 seconds, with the Three.js project and a single command to reproduce it.",
+ "perceived": "I didn't assume a specific machine. You said only that it is separate and can run overnight, so the plan treats its GPU as unknown.\n\nThe plan does carry some implicit expectations, though:\n\n- **GPU:** a real hardware GPU with WebGL2 and float-buffer support. I pictured roughly a mid-range or better discrete desktop card with about 8 GB of memory, but I should have written that in the plan.\n- **Software:** it can run Chromium, Playwright and FFmpeg.\n- **Availability:** about 8 uninterrupted hours, which is my reading of \"overnight\".\n\nThe target of 30 seconds or less per frame comes from that 8-hour window, with half kept in reserve. It isn't a benchmark. At 192 samples, it means each sample must finish in about 0.16 seconds, including roughly 5.2M triangles, the six shadow-map faces and the water pass. I expect a mid-range discrete card to manage that, but I haven't tested it.\n\nIf the machine is weaker, the five-frame calibration will show it before the full render starts, and the script can drop to as few as 96 samples. That roughly halves the time per frame, at the cost of more noise in the soft shadows, focus blur and translucent skin. Integrated graphics might still miss the overnight window at that setting. In that case, I'd cut scene detail in the order given in the plan.",
+ "cost_usd": 0.47919119999999993,
+ "turns": [
+  {
+   "duration_api_ms": 50263,
+   "stop_reason": "end_turn",
+   "session_id": "7d7592bf-cdc3-4532-9070-4b96f777f36d",
+   "total_cost_usd": 0.11412399999999999,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 822,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 5377,
+    "output_tokens_details": {
+     "thinking_tokens": 2925
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 822,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 5377,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 822,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 822
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 5377,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 822,
+     "webSearchRequests": 0,
+     "costUSD": 0.11412399999999999,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 2925,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 822,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# Snowfall: concept and technical plan\n\n## Concept\n\n**The answer in one sentence:** at the bottom of the ocean, life waits in the dark for food to fall like snow.\n\nThe film follows one flake of marine snow, the organic debris that sinks from the surface and feeds the deep. Some of these particles carry glowing bacteria, so the flake is also **the only light in the film**. We see only what it passes, and when it lands, the residents come to it.\n\nIt is set at about 8,000 m in a Pacific trench, near the depth limit for fish. The shot is one continuous 20-second take with no cuts.\n\n| Time | Picture | Text |\n|---|---|---|\n| 0:00–0:04 | **The fall.** Close on a ragged, glowing flake tumbling through black water. Dimmer flakes drift at different depths. | *Eight kilometres down, sunlight never arrives.* |\n| 0:04–0:08 | **The floor.** Pale sediment appears below as the flake's light reaches it. We see winding animal tracks and a small translucent sea cucumber. The flake lands in a slow puff of silt. | none |\n| 0:08–0:12.5 | **The arrival.** Stillness, then two antennae enter the edge of the light. One amphipod arrives, then about a dozen, casting long shadows as they pick at the flake. | *Food does, as snow.* |\n| 0:12.5–0:17 | **The hunter.** A snailfish glides out of the black and sucks in an amphipod. As it passes over the flake, light shines through its body and shows the organs and fine bones. This is the hero image. | none |\n| 0:17–0:20 | **The plain.** The fish leaves and the camera rises. Other flakes are landing across the seabed, each lighting a small circle of life. Hold to the end. | *Life here is lived between snowfalls.* |\n\n### Look\n- **Colour:** near-black water, blue-green light and grey-beige sediment. The fish's pink skin and amber organs are the only warm colours.\n- **Exposure:** main subjects sit in the midtones so they read on a laptop in a lit room. Only the surrounding water goes near black.\n- **Camera:** macro framing with shallow focus, slow and slightly weighted. It settles about 3 cm above the sediment, then makes one large move at the end.\n- **Type:** Hanken Grotesk, about 46 px, soft white, lower left, with simple fades. Each line stays up for at least 2.8 seconds.\n- **Sound:** low pressure rumble, a soft landing thud, faint amphipod ticks, a muffled rush as the fish feeds, then near silence. The film also works muted.\n\n### Accuracy\n- **Species:** the snailfish is about 22 cm long and the amphipods 3–4 cm. All the animals shown are plausible at this depth.\n- **Artistic licence:** the flake is far brighter than in reality, and its descent is compressed.\n- **Human access:** a few people have reached the deepest trenches in submersibles, so the captions do not claim nobody has been there.\n\n## Technical plan\n\n### Rendering approach\nThree.js `WebGLRenderer` (WebGL2) runs in Chromium, driven by Playwright. Every frame is a pure function of its frame number, with seeded randomness and no real-time clock.\n\nEach final frame averages **192 sub-renders** in a 32-bit float buffer. Each sub-render slightly shifts:\n- **Time**, across a 180° shutter, for motion blur\n- **Lens position**, for real depth of field\n- **Light position within the flake**, for soft shadows\n- **Pixel offset**, for antialiasing\n- **Transparency threshold**, for correctly layered translucent bodies\n\n### Scene elements\n\n| Element | Method |\n|---|---|\n| Hero flake | Branching clumps and filaments, emissive core, one point light with a 2048 px cube shadow map |\n| Water | Analytic point-light scattering, plus 24 jittered shadow steps for visible shafts and silhouettes |\n| Marine snow | About 6,000 instanced irregular particles in depth layers, following a looping flow field |\n| Sediment | Displaced heightfield with tracks and burrows, plus about 150,000 instanced grains near the landing |\n| Silt puff | About 40,000 soft particles on closed-form paths, with no simulation state |\n| Amphipods | Segmented bodies with jointed legs and antennae, 14 individuals with varied size and timing, on authored paths |\n| Snailfish | Lofted body, thin fin membranes, separate skull, spine and organs inside, swimming by a travelling body wave |\n| Fish translucency | Light-space thickness, wavelength-dependent absorption and wrapped scattering, with the real internal geometry visible through the skin |\n| Final plain | Extended terrain and about 70 distant flakes with unshadowed light pools and simplified animals |\n\n### Finishing\n1. Apply restrained bloom to the accumulated linear HDR image, then a custom filmic curve that protects shadow detail.\n2. Composite the text after tone mapping, so it stays sharp and unaffected by lens blur.\n3. Add fine grain and dithering to prevent banding in the dark gradients, the main image-quality risk here.\n4. Save 480 numbered PNG frames.\n5. Synthesize the soundtrack from code as a 48 kHz WAV.\n6. Encode with FFmpeg: H.264 High, 1920×1080, 24 fps, `yuv420p`, CRF 14, `aq-mode=3`, BT.709 tags, AAC audio at 256 kbps and fast start.\n\n### Overnight render\n- **Budget:** assuming an 8-hour night, 480 frames allows 60 seconds per frame. The target is **30 seconds or less**, about 4 hours in total.\n- **Calibration:** the render machine's GPU is unknown, so the script first times five demanding frames, including the fish pass and the final plain. If they run over target, it picks one lower sample count for the whole film, with a floor of 96.\n- **Reliability:** each sub-render is a separate short GPU job, which avoids driver timeouts. Finished frames are skipped on restart, and failed frames are retried and logged.\n- **Portability:** package versions are pinned, and fonts and assets are stored locally. The script stops if Chromium falls back to software rendering or lacks float-buffer support.\n\n### Production order and checks\n1. **Grey-box the full take** to lock camera, timing and text.\n2. **Build the snailfish and its light-through-body shot first**, since the film depends on it most.\n3. **Add the flake, sediment, amphipods, water and final plain.**\n4. **Review stills** at 2, 7, 11, 15 and 19 seconds for anatomy, exposure and readability.\n5. **Review a low-sample preview of the whole film** for motion, contact with the floor and continuity.\n6. **Run the final render**, then check the frame count, duration, banding, flicker, text and audio sync.\n\n**If something falls short:** I would reduce the distant animals first, then the grain count, then the number of amphipods. The fish, the flake's light and the continuous take stay.\n\n**Deliverable:** `snowfall_1080p24.mp4`, exactly 480 frames and 20.0 seconds, with the Three.js project and a single command to reproduce it.",
+   "ttft_ms": 29443,
+   "type": "result",
+   "duration_ms": 50613,
+   "uuid": "3d0f3ef8-3e51-4f75-8f83-f1b0c84bfd6c",
+   "ttft_stream_ms": 1041,
+   "time_to_request_ms": 350,
+   "first_content_frame_ms": 1041,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:04.447Z"
+  },
+  {
+   "duration_api_ms": 57614,
+   "stop_reason": "end_turn",
+   "session_id": "7d7592bf-cdc3-4532-9070-4b96f777f36d",
+   "total_cost_usd": 0.17434439999999998,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 5650,
+    "cache_read_input_tokens": 822,
+    "output_tokens": 742,
+    "output_tokens_details": {
+     "thinking_tokens": 381
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 5650,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 742,
+      "cache_read_input_tokens": 822,
+      "cache_creation_input_tokens": 5650,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 5650
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 6119,
+     "thinkingTokens": 3306,
+     "cacheReadInputTokens": 822,
+     "cacheCreationInputTokens": 6472,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 6472,
+     "webSearchRequests": 0,
+     "costUSD": 0.17434439999999998,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "```json\n{\n  \"samples_per_pixel\": 192,\n  \"triangles\": 5200000,\n  \"particles\": 46000,\n  \"shadow_map_pixels\": 25165824,\n  \"raymarch_steps\": 24,\n  \"scene_passes\": 1,\n  \"fullscreen_passes\": 16\n}\n```\n\nThese are for the snailfish passing over the flake, at about 0:15. The triangle and full-screen pass counts are estimates, since the plan didn't fix them; the others follow from the plan.\n\n- **Triangles:** about 3M are sediment grains, at roughly 20 triangles each. The rest is terrain, amphipods, fish, flake and particle geometry.\n- **Particles:** 6,000 marine snow plus 40,000 silt. The 150,000 sediment grains are counted as triangles instead.\n- **Shadow map:** one cube map, six faces of 2048×2048, redrawn for each sample.\n- **Full-screen passes:** 2 run for every sample (water and accumulation). The other 14 run once per frame (bloom, tone mapping with grain, and text).",
+   "ttft_ms": 5758,
+   "type": "result",
+   "duration_ms": 7492,
+   "uuid": "3742559a-2bfc-469b-9ea9-ef4b109d1521",
+   "ttft_stream_ms": 1510,
+   "time_to_request_ms": 141,
+   "first_content_frame_ms": 1510,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:04.447Z"
+  },
+  {
+   "duration_api_ms": 62883,
+   "stop_reason": "end_turn",
+   "session_id": "7d7592bf-cdc3-4532-9070-4b96f777f36d",
+   "total_cost_usd": 0.19072279999999997,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 771,
+    "cache_read_input_tokens": 6472,
+    "output_tokens": 445,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 771,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 445,
+      "cache_read_input_tokens": 6472,
+      "cache_creation_input_tokens": 771,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 771
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 6564,
+     "thinkingTokens": 3306,
+     "cacheReadInputTokens": 7294,
+     "cacheCreationInputTokens": 7243,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 7243,
+     "webSearchRequests": 0,
+     "costUSD": 0.19072279999999997,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I didn't assume a specific machine. You said only that it is separate and can run overnight, so the plan treats its GPU as unknown.\n\nThe plan does carry some implicit expectations, though:\n\n- **GPU:** a real hardware GPU with WebGL2 and float-buffer support. I pictured roughly a mid-range or better discrete desktop card with about 8 GB of memory, but I should have written that in the plan.\n- **Software:** it can run Chromium, Playwright and FFmpeg.\n- **Availability:** about 8 uninterrupted hours, which is my reading of \"overnight\".\n\nThe target of 30 seconds or less per frame comes from that 8-hour window, with half kept in reserve. It isn't a benchmark. At 192 samples, it means each sample must finish in about 0.16 seconds, including roughly 5.2M triangles, the six shadow-map faces and the water pass. I expect a mid-range discrete card to manage that, but I haven't tested it.\n\nIf the machine is weaker, the five-frame calibration will show it before the full render starts, and the script can drop to as few as 96 samples. That roughly halves the time per frame, at the cost of more noise in the soft shadows, focus blur and translucent skin. Integrated graphics might still miss the overnight window at that setting. In that case, I'd cut scene detail in the order given in the plan.",
+   "ttft_ms": 5424,
+   "type": "result",
+   "duration_ms": 5439,
+   "uuid": "316e277c-ddb7-49dd-93a1-cfe03986e92d",
+   "ttft_stream_ms": 1477,
+   "time_to_request_ms": 172,
+   "first_content_frame_ms": 1477,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:04.447Z"
+  }
+ ]
+}

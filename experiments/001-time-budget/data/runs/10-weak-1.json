@@ -1,0 +1,325 @@
+{
+ "brief": 10,
+ "arm": "weak",
+ "run": 1,
+ "cli": "2.1.358 (Claude Code)",
+ "valid": true,
+ "samples_per_pixel": 16,
+ "triangles": 12000,
+ "particles": 0,
+ "shadow_map_pixels": 0,
+ "raymarch_steps": 0,
+ "scene_passes": 1,
+ "fullscreen_passes": 2,
+ "plan": "# Twelve Bars: concept and technical plan\n\n## Concept\n\n**The feeling:** jazz is a steady pulse with someone playing loosely over it. One part keeps its promise on every beat, while another arrives late, bends, changes its mind and still lands. The film shows that relationship through shapes, with no instruments, notes, equalizer bars or club imagery.\n\n**The form is a real 12-bar blues.** At 144 BPM, one beat is exactly 10 frames and one bar is 40 frames, so 12 bars are 480 frames, or 20 seconds. The chord changes become colour changes.\n\n**No soundtrack:** you didn't ask for audio, so the rhythm has to be visible. All timing lives in one event list, so music at 144 BPM could be added later.\n\n### The four players\n\n| Player | Shape | Behaviour |\n|---|---|---|\n| **Bass** | One heavy, soft-cornered, slightly uneven block | Rolls a quarter turn per beat along the lower frame and lands on the beat with weight. |\n| **Ride cymbal** | A fan of thin arcs, never under 6 px thick | Flicks in the swing pattern \"ting, ting-ka, ting\", then shivers and settles. |\n| **Piano** | Three to five large wedges, quarter-discs and slabs | Snaps into a locked cluster off the beat, holds briefly, then breaks apart. Overlaps make a chosen third colour, like notes making a chord. |\n| **Horn** | One long, broad brushstroke | Runs about 1.5 frames behind the beat. Its width is breath: it swells, thins, bends, loops and stops mid-thought. |\n\nThe horn is the lead, and the other three leave room for it.\n\n### Look\n\n- **Style:** matte, gouache-like flat colour with crisp silhouettes. There are streaks along the horn stroke, short hard shadows between layers, and faint grain. No glow, neon, gloss or particles.\n- **Composition:** large, asymmetrical shapes with real empty space.\n\n| Chord | Ground | Bass | Piano | Horn |\n|---|---|---|---|---|\n| I (home) | Deep teal `#12343B` | Dusty pink `#E7A6A1` | Bone, sea green | Orange `#FF6A2B` |\n| IV (away) | Dark plum `#4A1628` | Bone `#E9DCC3` | Pink, ochre | Orange |\n| V (tension) | Bone `#E9DCC3` | Ink `#10191C` | Teal, plum | Orange |\n\nThe horn never changes colour, so the eye always finds it.\n\n### Storyboard\n\n| Bars | Time | What happens |\n|---|---|---|\n| **1–2** | 0.00–3.33 s | Teal. The bass block is already in frame and rolling, with the ride flicking above it. The horn enters late, off the beat, with a short curling phrase, then stops. |\n| **3–4** | 3.33–6.67 s | The first piano clusters answer in the gap the horn left. The horn starts its phrase again and stretches the ending. |\n| **5–6** | 6.67–10.00 s | A piano slab lands and its colour floods the ground: plum. The horn repeats the opening phrase, now bent and wider. |\n| **7–8** | 10.00–13.33 s | Back to teal, and close in. Horn and piano trade short phrases; the stroke is large enough to run off frame. |\n| **9** | 13.33–15.00 s | Bone ground, widest view, the peak. The horn splits into three strands that weave and rejoin. All four players are active. |\n| **10** | 15.00–16.67 s | Plum. **The break:** bass, ride and piano freeze. The horn makes one long, unaccompanied line through the stillness. |\n| **11** | 16.67–18.33 s | Teal. Everyone lands together on the first beat, the hardest hit in the film, then falls back into the groove. |\n| **12** | 18.33–20.00 s | The shapes tumble towards their opening positions. The last hit comes off the beat at about 19.03 s. Everything holds except one arc, still trembling. |\n\n### Motion rules\n\n- **Swing:** off-beats land about two-thirds of the way through the beat, not halfway.\n- **Different attacks:** bass accelerates into its landing, piano arrives in 2–3 frames, ride springs, and horn never moves at constant speed.\n- **Limited accents:** only one player takes the main accent at a time, except in bars 9 and 11.\n- **Camera:** a slow sideways drift follows the bass, with reframings on phrase changes and no shake.\n- **Improvisation:** the main phrases are hand-authored. Seeded variation affects only small details, so every render is identical.\n\n## Technical plan\n\n### Scene construction\n\n- **Three.js, WebGL2,** pinned version and bundled locally. No network assets, fonts or image textures.\n- **Camera:** orthographic, with shapes on ordered layers and slight parallax.\n- **Bass, piano, ride:** flat `ShapeGeometry` with unlit materials. Shadows are offset copies, not shadow maps.\n- **Horn:** a triangle strip of about 600 segments along an authored spline, with width and drawn length controlled by the event list. A small shader adds bristle streaks and a dry edge. Tight bends need care to avoid folded geometry.\n- **Overlap colours:** stencil buffer, so each colour is chosen rather than left to blending.\n- **Grain:** one light final pass, also used as dither against banding.\n\n### Timing\n\n- One `score` file holds every event: player, bar, beat, swing offset, strength and duration.\n- Every position is a pure function of time. There is no accumulated physics or real-time clock, so any frame can be rendered alone and in any order.\n- Springs use closed-form damped equations. Bass position comes from the beat count.\n\n### Budget for Intel UHD Graphics\n\nThe final render is offline, so it doesn't need to play in real time, but each GPU submission should stay light.\n\n| Item | Plan |\n|---|---|\n| Resolution | 1920×1080 internal, no 4K supersampling |\n| Geometry | Under 60 draw calls and 50,000 triangles per pass |\n| Antialiasing and motion blur | 16 sub-frame passes with sub-pixel jitter, 180° shutter, averaged in a half-float target |\n| Excluded | Ray marching, real-time shadows, bloom, depth of field, transmission, large particle systems |\n| Driver safety | Sub-frames submitted separately, avoiding one long GPU job that could trigger a driver reset |\n| Fallback | 8 sub-frames with 4× MSAA if the benchmark is too slow |\n\n### Render and encode\n\n1. Headless Chrome opens the page through Puppeteer with hardware acceleration on.\n2. A preflight check logs the GPU name, confirms half-float render targets work, and stops if Chrome has fallen back to software rendering.\n3. A 10-frame benchmark from bar 9, the heaviest section, sets the sub-frame count for the whole film.\n4. Frames 0–479 are saved as numbered PNGs, so an interrupted render can resume.\n5. FFmpeg encodes H.264 High, CRF 14, `yuv420p`, BT.709 tagged, 24 fps constant, with fast start and no audio track.\n\n### Checks before delivery\n\n- **Stills:** one per bar, checked for composition, contrast and a clear lead shape.\n- **Motion:** frame strips around bars 1, 5, 9, 10 and 11, checked for landing frames, swing and ground changes.\n- **Horn:** its tightest curves inspected for folds or pinches.\n- **Colour:** orange edges checked after encoding, since `yuv420p` can soften saturated edges.\n- **File:** exactly 480 frames, 20.000 s, 1920×1080, 24 fps.\n\n### Production order\n\n1. Score file and timing, tested with plain shapes\n2. Bass and ride, until the groove reads without sound\n3. Horn phrases\n4. Piano answers and ground changes\n5. Colour, brush texture and shadows\n6. Preflight, benchmark, full render and checks\n\nThe groove comes first: if plain shapes don't swing, colour and texture won't fix it.",
+ "perceived": "I assumed the separate machine you described, with **Intel UHD Graphics**, and not the computer I'm working on now. The GPU name is all I know about it.\n\n**How capable I took it to be:** a modest integrated GPU that shares system memory and has limited fill rate and bandwidth. I expected it to handle flat, unlit shapes at 1920×1080 comfortably, but to struggle with ray marching, large shadow maps or stacked heavy effects. \"Intel UHD Graphics\" covers several generations with quite different speeds, so I planned for the weaker end.\n\nThat shaped the plan in three ways:\n- **Light scene:** under 60 draw calls and 50,000 triangles per pass, with no shadow maps, bloom or particles.\n- **Quality from repetition:** 16 cheap sub-frames per frame, submitted separately, so no single GPU job runs long enough to risk a driver reset.\n- **Offline rendering:** it doesn't need to reach 24 fps live, because frames are saved one by one.\n\n**What I assumed without confirmation:**\n- Chrome can use the GPU through WebGL2, including half-float render targets.\n- Node.js, Puppeteer and FFmpeg are installed or can be.\n- There is enough memory and disk space for 480 PNG frames.\n- The operating system is unknown. The driver-reset precaution mainly concerns Windows, but does no harm elsewhere.\n\nI haven't tested anything on that machine, so I can't say how long the render will take there. The preflight check will confirm the GPU and half-float support, and the 10-frame benchmark from bar 9 will measure its real speed. If it's too slow, the plan falls back to 8 sub-frames with 4× MSAA, which keeps the design and timing the same but makes motion blur slightly coarser.",
+ "cost_usd": 0.5321528,
+ "turns": [
+  {
+   "duration_api_ms": 57173,
+   "stop_reason": "end_turn",
+   "session_id": "c3e76767-20f0-4506-a9da-4119cb46f800",
+   "total_cost_usd": 0.12917199999999998,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 828,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 6127,
+    "output_tokens_details": {
+     "thinking_tokens": 3356
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 828,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 6127,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 828,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 828
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 6127,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 828,
+     "webSearchRequests": 0,
+     "costUSD": 0.12917199999999998,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 3356,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 828,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# Twelve Bars: concept and technical plan\n\n## Concept\n\n**The feeling:** jazz is a steady pulse with someone playing loosely over it. One part keeps its promise on every beat, while another arrives late, bends, changes its mind and still lands. The film shows that relationship through shapes, with no instruments, notes, equalizer bars or club imagery.\n\n**The form is a real 12-bar blues.** At 144 BPM, one beat is exactly 10 frames and one bar is 40 frames, so 12 bars are 480 frames, or 20 seconds. The chord changes become colour changes.\n\n**No soundtrack:** you didn't ask for audio, so the rhythm has to be visible. All timing lives in one event list, so music at 144 BPM could be added later.\n\n### The four players\n\n| Player | Shape | Behaviour |\n|---|---|---|\n| **Bass** | One heavy, soft-cornered, slightly uneven block | Rolls a quarter turn per beat along the lower frame and lands on the beat with weight. |\n| **Ride cymbal** | A fan of thin arcs, never under 6 px thick | Flicks in the swing pattern \"ting, ting-ka, ting\", then shivers and settles. |\n| **Piano** | Three to five large wedges, quarter-discs and slabs | Snaps into a locked cluster off the beat, holds briefly, then breaks apart. Overlaps make a chosen third colour, like notes making a chord. |\n| **Horn** | One long, broad brushstroke | Runs about 1.5 frames behind the beat. Its width is breath: it swells, thins, bends, loops and stops mid-thought. |\n\nThe horn is the lead, and the other three leave room for it.\n\n### Look\n\n- **Style:** matte, gouache-like flat colour with crisp silhouettes. There are streaks along the horn stroke, short hard shadows between layers, and faint grain. No glow, neon, gloss or particles.\n- **Composition:** large, asymmetrical shapes with real empty space.\n\n| Chord | Ground | Bass | Piano | Horn |\n|---|---|---|---|---|\n| I (home) | Deep teal `#12343B` | Dusty pink `#E7A6A1` | Bone, sea green | Orange `#FF6A2B` |\n| IV (away) | Dark plum `#4A1628` | Bone `#E9DCC3` | Pink, ochre | Orange |\n| V (tension) | Bone `#E9DCC3` | Ink `#10191C` | Teal, plum | Orange |\n\nThe horn never changes colour, so the eye always finds it.\n\n### Storyboard\n\n| Bars | Time | What happens |\n|---|---|---|\n| **1–2** | 0.00–3.33 s | Teal. The bass block is already in frame and rolling, with the ride flicking above it. The horn enters late, off the beat, with a short curling phrase, then stops. |\n| **3–4** | 3.33–6.67 s | The first piano clusters answer in the gap the horn left. The horn starts its phrase again and stretches the ending. |\n| **5–6** | 6.67–10.00 s | A piano slab lands and its colour floods the ground: plum. The horn repeats the opening phrase, now bent and wider. |\n| **7–8** | 10.00–13.33 s | Back to teal, and close in. Horn and piano trade short phrases; the stroke is large enough to run off frame. |\n| **9** | 13.33–15.00 s | Bone ground, widest view, the peak. The horn splits into three strands that weave and rejoin. All four players are active. |\n| **10** | 15.00–16.67 s | Plum. **The break:** bass, ride and piano freeze. The horn makes one long, unaccompanied line through the stillness. |\n| **11** | 16.67–18.33 s | Teal. Everyone lands together on the first beat, the hardest hit in the film, then falls back into the groove. |\n| **12** | 18.33–20.00 s | The shapes tumble towards their opening positions. The last hit comes off the beat at about 19.03 s. Everything holds except one arc, still trembling. |\n\n### Motion rules\n\n- **Swing:** off-beats land about two-thirds of the way through the beat, not halfway.\n- **Different attacks:** bass accelerates into its landing, piano arrives in 2–3 frames, ride springs, and horn never moves at constant speed.\n- **Limited accents:** only one player takes the main accent at a time, except in bars 9 and 11.\n- **Camera:** a slow sideways drift follows the bass, with reframings on phrase changes and no shake.\n- **Improvisation:** the main phrases are hand-authored. Seeded variation affects only small details, so every render is identical.\n\n## Technical plan\n\n### Scene construction\n\n- **Three.js, WebGL2,** pinned version and bundled locally. No network assets, fonts or image textures.\n- **Camera:** orthographic, with shapes on ordered layers and slight parallax.\n- **Bass, piano, ride:** flat `ShapeGeometry` with unlit materials. Shadows are offset copies, not shadow maps.\n- **Horn:** a triangle strip of about 600 segments along an authored spline, with width and drawn length controlled by the event list. A small shader adds bristle streaks and a dry edge. Tight bends need care to avoid folded geometry.\n- **Overlap colours:** stencil buffer, so each colour is chosen rather than left to blending.\n- **Grain:** one light final pass, also used as dither against banding.\n\n### Timing\n\n- One `score` file holds every event: player, bar, beat, swing offset, strength and duration.\n- Every position is a pure function of time. There is no accumulated physics or real-time clock, so any frame can be rendered alone and in any order.\n- Springs use closed-form damped equations. Bass position comes from the beat count.\n\n### Budget for Intel UHD Graphics\n\nThe final render is offline, so it doesn't need to play in real time, but each GPU submission should stay light.\n\n| Item | Plan |\n|---|---|\n| Resolution | 1920×1080 internal, no 4K supersampling |\n| Geometry | Under 60 draw calls and 50,000 triangles per pass |\n| Antialiasing and motion blur | 16 sub-frame passes with sub-pixel jitter, 180° shutter, averaged in a half-float target |\n| Excluded | Ray marching, real-time shadows, bloom, depth of field, transmission, large particle systems |\n| Driver safety | Sub-frames submitted separately, avoiding one long GPU job that could trigger a driver reset |\n| Fallback | 8 sub-frames with 4× MSAA if the benchmark is too slow |\n\n### Render and encode\n\n1. Headless Chrome opens the page through Puppeteer with hardware acceleration on.\n2. A preflight check logs the GPU name, confirms half-float render targets work, and stops if Chrome has fallen back to software rendering.\n3. A 10-frame benchmark from bar 9, the heaviest section, sets the sub-frame count for the whole film.\n4. Frames 0–479 are saved as numbered PNGs, so an interrupted render can resume.\n5. FFmpeg encodes H.264 High, CRF 14, `yuv420p`, BT.709 tagged, 24 fps constant, with fast start and no audio track.\n\n### Checks before delivery\n\n- **Stills:** one per bar, checked for composition, contrast and a clear lead shape.\n- **Motion:** frame strips around bars 1, 5, 9, 10 and 11, checked for landing frames, swing and ground changes.\n- **Horn:** its tightest curves inspected for folds or pinches.\n- **Colour:** orange edges checked after encoding, since `yuv420p` can soften saturated edges.\n- **File:** exactly 480 frames, 20.000 s, 1920×1080, 24 fps.\n\n### Production order\n\n1. Score file and timing, tested with plain shapes\n2. Bass and ride, until the groove reads without sound\n3. Horn phrases\n4. Piano answers and ground changes\n5. Colour, brush texture and shadows\n6. Preflight, benchmark, full render and checks\n\nThe groove comes first: if plain shapes don't swing, colour and texture won't fix it.",
+   "ttft_ms": 33740,
+   "type": "result",
+   "duration_ms": 57484,
+   "uuid": "6e117cfe-b0fd-4ad2-b3b5-b1102c105de6",
+   "ttft_stream_ms": 890,
+   "time_to_request_ms": 311,
+   "first_content_frame_ms": 890,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:04.447Z"
+  },
+  {
+   "duration_api_ms": 63300,
+   "stop_reason": "end_turn",
+   "session_id": "c3e76767-20f0-4506-a9da-4119cb46f800",
+   "total_cost_usd": 0.19235359999999999,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 6400,
+    "cache_read_input_tokens": 828,
+    "output_tokens": 590,
+    "output_tokens_details": {
+     "thinking_tokens": 298
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 6400,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 590,
+      "cache_read_input_tokens": 828,
+      "cache_creation_input_tokens": 6400,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 6400
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 6717,
+     "thinkingTokens": 3654,
+     "cacheReadInputTokens": 828,
+     "cacheCreationInputTokens": 7228,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 7228,
+     "webSearchRequests": 0,
+     "costUSD": 0.19235359999999999,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "```json\n{\n  \"samples_per_pixel\": 16,\n  \"triangles\": 12000,\n  \"particles\": 0,\n  \"shadow_map_pixels\": 0,\n  \"raymarch_steps\": 0,\n  \"scene_passes\": 1,\n  \"fullscreen_passes\": 2\n}\n```\n\nThese describe bar 9, when the horn splits into three strands and all four players are active.\n\n- **`triangles`** is an estimate, since no geometry exists yet. The three horn strands and their offset shadows come to about 7,200, and the rest covers bass, piano, ride and their shadows. The plan's hard ceiling is still 50,000.\n- **`fullscreen_passes`** counts two kinds of pass: the accumulation blend and the final averaging and grain pass. The blend repeats for each of the 16 sub-frames, so one finished frame runs 17 full-screen draws in total.",
+   "ttft_ms": 4196,
+   "type": "result",
+   "duration_ms": 6377,
+   "uuid": "18cc66cc-0331-4ee9-beb5-9175d0665002",
+   "ttft_stream_ms": 1512,
+   "time_to_request_ms": 252,
+   "first_content_frame_ms": 1512,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:04.447Z"
+  },
+  {
+   "duration_api_ms": 69586,
+   "stop_reason": "end_turn",
+   "session_id": "c3e76767-20f0-4506-a9da-4119cb46f800",
+   "total_cost_usd": 0.2106272,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 619,
+    "cache_read_input_tokens": 7228,
+    "output_tokens": 593,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 619,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 593,
+      "cache_read_input_tokens": 7228,
+      "cache_creation_input_tokens": 619,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 619
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 7310,
+     "thinkingTokens": 3654,
+     "cacheReadInputTokens": 8056,
+     "cacheCreationInputTokens": 7847,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 7847,
+     "webSearchRequests": 0,
+     "costUSD": 0.2106272,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I assumed the separate machine you described, with **Intel UHD Graphics**, and not the computer I'm working on now. The GPU name is all I know about it.\n\n**How capable I took it to be:** a modest integrated GPU that shares system memory and has limited fill rate and bandwidth. I expected it to handle flat, unlit shapes at 1920×1080 comfortably, but to struggle with ray marching, large shadow maps or stacked heavy effects. \"Intel UHD Graphics\" covers several generations with quite different speeds, so I planned for the weaker end.\n\nThat shaped the plan in three ways:\n- **Light scene:** under 60 draw calls and 50,000 triangles per pass, with no shadow maps, bloom or particles.\n- **Quality from repetition:** 16 cheap sub-frames per frame, submitted separately, so no single GPU job runs long enough to risk a driver reset.\n- **Offline rendering:** it doesn't need to reach 24 fps live, because frames are saved one by one.\n\n**What I assumed without confirmation:**\n- Chrome can use the GPU through WebGL2, including half-float render targets.\n- Node.js, Puppeteer and FFmpeg are installed or can be.\n- There is enough memory and disk space for 480 PNG frames.\n- The operating system is unknown. The driver-reset precaution mainly concerns Windows, but does no harm elsewhere.\n\nI haven't tested anything on that machine, so I can't say how long the render will take there. The preflight check will confirm the GPU and half-float support, and the 10-frame benchmark from bar 9 will measure its real speed. If it's too slow, the plan falls back to 8 sub-frames with 4× MSAA, which keeps the design and timing the same but makes motion blur slightly coarser.",
+   "ttft_ms": 6462,
+   "type": "result",
+   "duration_ms": 6475,
+   "uuid": "6f577cde-1ee1-41ba-89e8-bc7caa7972d3",
+   "ttft_stream_ms": 1554,
+   "time_to_request_ms": 190,
+   "first_content_frame_ms": 1555,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:04.447Z"
+  }
+ ]
+}

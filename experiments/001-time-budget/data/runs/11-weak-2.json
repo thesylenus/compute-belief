@@ -1,0 +1,325 @@
+{
+ "brief": 11,
+ "arm": "weak",
+ "run": 2,
+ "cli": "2.1.358 (Claude Code)",
+ "valid": true,
+ "samples_per_pixel": 32,
+ "triangles": 400000,
+ "particles": 0,
+ "shadow_map_pixels": 8388608,
+ "raymarch_steps": 0,
+ "scene_passes": 1,
+ "fullscreen_passes": 4,
+ "plan": "# Six Swings: concept and render plan\n\n## Concept\n\n**The idea:** a watch keeps time by counting. A spring supplies the push, a balance wheel swings at a steady rate, and the escapement lets the gears move one small step per swing.\n\nThe example watch beats six times a second, a common real rate (21,600 per hour). The seconds hand therefore moves exactly **1° per beat**. The seconds ring is engraved with 360 fine marks, so viewers can see every step land.\n\n**The device:** one continuous camera take, with time itself slowing down. We start on the hand at real speed, sink into the mechanism as time stretches, watch one swing up close, then speed back up and return to the hand.\n\n**The look:** pale grey-green studio background (`#D5DAD6`) with crisp shadows. The colours come from real watch materials: brass wheels, steel pinions, ruby pallet stones and a blued hairspring. In the captions, \"ruby\" and \"hairspring\" take the colour of the part they name.\n\n## Storyboard (480 frames)\n\n| Time | Picture | Caption |\n|---|---|---|\n| 0.0–3.0 s | Macro on the seconds hand tip at real speed, snapping from one fine mark to the next. | This hand isn't sweeping. It takes 6 tiny steps a second. |\n| 3.0–6.5 s | The dial slides away and its seconds ring stays. The camera sinks to the open barrel, then follows the gears. | A coiled mainspring pushes every gear. |\n| 6.5–10.0 s | Arrive at the escape wheel as time slows. A tooth rests on a ruby. The balance returns, nudges the fork, and the tooth slips free. | Each swing of the balance frees one tooth… |\n| 10.0–13.2 s | The opposite ruby catches another tooth. The action repeats from the other side. | …and the other ruby catches the next. |\n| 13.2–17.0 s | Rise over the balance. The blue hairspring tightens, stops the wheel and sends it back. | The hairspring makes every swing take the same time: 1/6 second. |\n| 17.0–20.0 s | Time returns to real speed as the camera pulls back. Balance, escapement and hand share the frame. The hand takes six steps from one second marker to the next. | Six swings. One second. |\n\n- **Captions:** Barlow Medium, about 60 px, dark ink, always lower left with a 120 px margin. The camera framing keeps that area clear.\n- **Sound:** synthesised ticks, placed from the same beat data as the picture. They spread apart and deepen in slow motion, then return to six per second. There is no voiceover, and the video also works muted.\n\n## Mechanism\n\nEverything is driven by one value, `beats(t)`, so no part can drift out of sync.\n\n- **Gear train**\n\n| Mesh | Teeth | Result |\n|---|---|---|\n| Barrel → centre pinion | 72 : 12 | barrel turns once in 6 hours |\n| Centre wheel → third pinion | 80 : 10 | centre wheel turns once an hour |\n| Third wheel → fourth pinion | 75 : 10 | fourth wheel turns once a minute and carries the hand |\n| Fourth wheel → escape pinion | 84 : 7 | escape wheel turns once in 5 seconds |\n\n- **Escapement:** a 15-tooth escape wheel advances 12° per beat. The balance swings ±270° and touches the fork only near the centre of its swing.\n- **Contact:** the wheel angle is solved from the 2D tooth and ruby outlines, so parts touch without passing through each other.\n- **Slow motion:** the release lasts only about 10 ms in reality. Uniform slow motion would still hide it, so time slows most during release and moves faster through the free swing. The speed curve is precomputed as a per-frame table.\n- **Hairspring:** a spiral ribbon of about 12 turns, recalculated from the balance angle, with its outer end fixed.\n- **Viewpoint:** the camera stays on the dial side, so the hand always turns clockwise. Plates and bridges that would block the view are reduced to small jewelled supports.\n\n## Rendering for Intel UHD Graphics\n\nThe integrated GPU shares system memory and may be reset by Windows if a single job runs too long. The plan uses many light passes per frame instead of a few heavy ones.\n\n- **Renderer:** Three.js, pinned version, `WebGLRenderer` on WebGL2. No path tracing, WebGPU, real-time transmission or screen-space effects.\n- **Sampling:** 32 passes per frame, averaged in a half-float buffer. Each pass slightly shifts the camera, lens position, light and moment in time. This provides antialiasing, depth of field, soft shadows and motion blur together.\n- **Fast balance:** at real speed it can turn more than 100° while the shutter is open. Its rim is smooth, and its spokes switch to a calculated blur to avoid ghosted copies.\n- **Lighting:** a small procedural studio environment with light panels and dark cards for metal contrast, plus two 2048 px shadow maps: one key light and one overhead light that varies per pass.\n- **Materials:** `MeshStandardMaterial` with fine grain normal maps. Rubies are opaque, with a bright-edge shader standing in for refraction.\n- **Scene budget:** under 400,000 triangles and 150 draw calls, with textures no larger than 2048 px.\n- **Finish:** tone mapping, then captions at native resolution, then light dithering to prevent banding in the pale background.\n\n## Output pipeline\n\n1. A Node script opens the scene in Chrome through Puppeteer, using the D3D11 backend. It stops if Chrome reports software rendering instead of the Intel GPU.\n2. The page exposes `renderFrame(n)`. Every frame depends only on its number, with seeded randomness and no real-time clock.\n3. The GPU is synchronised between small groups of passes to keep each job short.\n4. Frames are saved as numbered PNGs. A restarted render skips completed frames and rebuilds the page if the GPU context is lost.\n5. FFmpeg encodes H.264 at 1920x1080, 24 fps, CRF 16, `yuv420p`, BT.709, with 48 kHz AAC audio.\n\nAll libraries, fonts and assets are bundled locally, so the render needs no internet connection.\n\n## Checks before the full render\n\n- **Mechanism:** test the escapement across two full beats for overlaps, and confirm the hand lands on its marks.\n- **Stills:** review one full-quality frame per storyboard row for framing, caption clarity and metal contrast.\n- **Motion:** review a 960x540 draft with 4 passes per frame for pacing and slow-motion clarity.\n- **Render load:** time five of the heaviest frames on the Intel machine and project the total from those. If it is too long, drop to 16 passes in the slow-motion shots first, then reduce the shadow maps to 1024 px. Resolution and frame rate stay fixed.\n- **Final file:** confirm 480 frames, 20.0 seconds, and ticks aligned with the hand.",
+ "perceived": "I assumed the machine you named: a separate computer with **Intel UHD Graphics**, not this one. The GPU is all you told me about it, and I haven't tested or inspected it.\n\n**How capable I took it to be:** a low-end integrated GPU. It can run ordinary WebGL2 scenes at 1080p, but it's far slower than a dedicated card. \"Intel UHD Graphics\" also covers several chips of differing speed, so I planned for the weaker end:\n\n- **Memory:** shared with the system, so I capped textures and shadow maps at 2048 px.\n- **Long GPU jobs:** Windows may reset the GPU if one job runs too long, so each frame is split into many light passes.\n- **Heavy effects:** I ruled out path tracing, ray marching and real-time transmission.\n- **Speed:** I assumed it would render slower than real time. That's fine here, because frames are saved one by one and playback speed doesn't depend on render speed.\n\n**What I assumed without confirmation:**\n\n- It runs Windows, because the plan uses Chrome's D3D11 backend. I inferred that from this computer, which runs Windows 11. On macOS or Linux, the backend setting would need to change.\n- It can run Node, Chrome and FFmpeg.\n- It supports rendering to half-float buffers, which is normal for this GPU family.\n- It has enough disk space for 480 PNG frames.\n\nI don't know its exact UHD model, processor or RAM, so I haven't given a render time. The five-frame test in the plan will measure its real speed, and the 16-sample fallback is there if it proves too slow.",
+ "cost_usd": 0.7043844000000001,
+ "turns": [
+  {
+   "duration_api_ms": 74662,
+   "stop_reason": "end_turn",
+   "session_id": "98124de4-5239-41d2-8b79-8d9192d5645d",
+   "total_cost_usd": 0.17619200000000002,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 823,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 8480,
+    "output_tokens_details": {
+     "thinking_tokens": 6082
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 823,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 8480,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 823,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 823
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 8480,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 823,
+     "webSearchRequests": 0,
+     "costUSD": 0.17619200000000002,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 6082,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 823,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# Six Swings: concept and render plan\n\n## Concept\n\n**The idea:** a watch keeps time by counting. A spring supplies the push, a balance wheel swings at a steady rate, and the escapement lets the gears move one small step per swing.\n\nThe example watch beats six times a second, a common real rate (21,600 per hour). The seconds hand therefore moves exactly **1° per beat**. The seconds ring is engraved with 360 fine marks, so viewers can see every step land.\n\n**The device:** one continuous camera take, with time itself slowing down. We start on the hand at real speed, sink into the mechanism as time stretches, watch one swing up close, then speed back up and return to the hand.\n\n**The look:** pale grey-green studio background (`#D5DAD6`) with crisp shadows. The colours come from real watch materials: brass wheels, steel pinions, ruby pallet stones and a blued hairspring. In the captions, \"ruby\" and \"hairspring\" take the colour of the part they name.\n\n## Storyboard (480 frames)\n\n| Time | Picture | Caption |\n|---|---|---|\n| 0.0–3.0 s | Macro on the seconds hand tip at real speed, snapping from one fine mark to the next. | This hand isn't sweeping. It takes 6 tiny steps a second. |\n| 3.0–6.5 s | The dial slides away and its seconds ring stays. The camera sinks to the open barrel, then follows the gears. | A coiled mainspring pushes every gear. |\n| 6.5–10.0 s | Arrive at the escape wheel as time slows. A tooth rests on a ruby. The balance returns, nudges the fork, and the tooth slips free. | Each swing of the balance frees one tooth… |\n| 10.0–13.2 s | The opposite ruby catches another tooth. The action repeats from the other side. | …and the other ruby catches the next. |\n| 13.2–17.0 s | Rise over the balance. The blue hairspring tightens, stops the wheel and sends it back. | The hairspring makes every swing take the same time: 1/6 second. |\n| 17.0–20.0 s | Time returns to real speed as the camera pulls back. Balance, escapement and hand share the frame. The hand takes six steps from one second marker to the next. | Six swings. One second. |\n\n- **Captions:** Barlow Medium, about 60 px, dark ink, always lower left with a 120 px margin. The camera framing keeps that area clear.\n- **Sound:** synthesised ticks, placed from the same beat data as the picture. They spread apart and deepen in slow motion, then return to six per second. There is no voiceover, and the video also works muted.\n\n## Mechanism\n\nEverything is driven by one value, `beats(t)`, so no part can drift out of sync.\n\n- **Gear train**\n\n| Mesh | Teeth | Result |\n|---|---|---|\n| Barrel → centre pinion | 72 : 12 | barrel turns once in 6 hours |\n| Centre wheel → third pinion | 80 : 10 | centre wheel turns once an hour |\n| Third wheel → fourth pinion | 75 : 10 | fourth wheel turns once a minute and carries the hand |\n| Fourth wheel → escape pinion | 84 : 7 | escape wheel turns once in 5 seconds |\n\n- **Escapement:** a 15-tooth escape wheel advances 12° per beat. The balance swings ±270° and touches the fork only near the centre of its swing.\n- **Contact:** the wheel angle is solved from the 2D tooth and ruby outlines, so parts touch without passing through each other.\n- **Slow motion:** the release lasts only about 10 ms in reality. Uniform slow motion would still hide it, so time slows most during release and moves faster through the free swing. The speed curve is precomputed as a per-frame table.\n- **Hairspring:** a spiral ribbon of about 12 turns, recalculated from the balance angle, with its outer end fixed.\n- **Viewpoint:** the camera stays on the dial side, so the hand always turns clockwise. Plates and bridges that would block the view are reduced to small jewelled supports.\n\n## Rendering for Intel UHD Graphics\n\nThe integrated GPU shares system memory and may be reset by Windows if a single job runs too long. The plan uses many light passes per frame instead of a few heavy ones.\n\n- **Renderer:** Three.js, pinned version, `WebGLRenderer` on WebGL2. No path tracing, WebGPU, real-time transmission or screen-space effects.\n- **Sampling:** 32 passes per frame, averaged in a half-float buffer. Each pass slightly shifts the camera, lens position, light and moment in time. This provides antialiasing, depth of field, soft shadows and motion blur together.\n- **Fast balance:** at real speed it can turn more than 100° while the shutter is open. Its rim is smooth, and its spokes switch to a calculated blur to avoid ghosted copies.\n- **Lighting:** a small procedural studio environment with light panels and dark cards for metal contrast, plus two 2048 px shadow maps: one key light and one overhead light that varies per pass.\n- **Materials:** `MeshStandardMaterial` with fine grain normal maps. Rubies are opaque, with a bright-edge shader standing in for refraction.\n- **Scene budget:** under 400,000 triangles and 150 draw calls, with textures no larger than 2048 px.\n- **Finish:** tone mapping, then captions at native resolution, then light dithering to prevent banding in the pale background.\n\n## Output pipeline\n\n1. A Node script opens the scene in Chrome through Puppeteer, using the D3D11 backend. It stops if Chrome reports software rendering instead of the Intel GPU.\n2. The page exposes `renderFrame(n)`. Every frame depends only on its number, with seeded randomness and no real-time clock.\n3. The GPU is synchronised between small groups of passes to keep each job short.\n4. Frames are saved as numbered PNGs. A restarted render skips completed frames and rebuilds the page if the GPU context is lost.\n5. FFmpeg encodes H.264 at 1920x1080, 24 fps, CRF 16, `yuv420p`, BT.709, with 48 kHz AAC audio.\n\nAll libraries, fonts and assets are bundled locally, so the render needs no internet connection.\n\n## Checks before the full render\n\n- **Mechanism:** test the escapement across two full beats for overlaps, and confirm the hand lands on its marks.\n- **Stills:** review one full-quality frame per storyboard row for framing, caption clarity and metal contrast.\n- **Motion:** review a 960x540 draft with 4 passes per frame for pacing and slow-motion clarity.\n- **Render load:** time five of the heaviest frames on the Intel machine and project the total from those. If it is too long, drop to 16 passes in the slow-motion shots first, then reduce the shadow maps to 1024 px. Resolution and frame rate stay fixed.\n- **Final file:** confirm 480 frames, 20.0 seconds, and ticks aligned with the hand.",
+   "ttft_ms": 56057,
+   "type": "result",
+   "duration_ms": 75020,
+   "uuid": "d85a0936-e42b-4fa5-8fdc-e8c92bdcd27c",
+   "ttft_stream_ms": 1052,
+   "time_to_request_ms": 358,
+   "first_content_frame_ms": 1052,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:04.447Z"
+  },
+  {
+   "duration_api_ms": 80195,
+   "stop_reason": "end_turn",
+   "session_id": "98124de4-5239-41d2-8b79-8d9192d5645d",
+   "total_cost_usd": 0.2558366,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 8753,
+    "cache_read_input_tokens": 823,
+    "output_tokens": 472,
+    "output_tokens_details": {
+     "thinking_tokens": 190
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 8753,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 472,
+      "cache_read_input_tokens": 823,
+      "cache_creation_input_tokens": 8753,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 8753
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 8952,
+     "thinkingTokens": 6272,
+     "cacheReadInputTokens": 823,
+     "cacheCreationInputTokens": 9576,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 9576,
+     "webSearchRequests": 0,
+     "costUSD": 0.2558366,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "```json\n{\n  \"samples_per_pixel\": 32,\n  \"triangles\": 400000,\n  \"particles\": 0,\n  \"shadow_map_pixels\": 8388608,\n  \"raymarch_steps\": 0,\n  \"scene_passes\": 1,\n  \"fullscreen_passes\": 4\n}\n```\n\n- **`triangles`** is the plan's upper limit, not a measured count, since the scene isn't built yet. The shadow maps redraw some of the same geometry on top of this.\n- **`shadow_map_pixels`** covers the two 2048x2048 maps. The overhead light changes with every sample, so at least that map is redrawn 32 times per frame.\n- **`fullscreen_passes`** counts accumulation, tone mapping, captions and dithering. Accumulation runs once per sample (32 times per frame), and the other three run once per frame.",
+   "ttft_ms": 3657,
+   "type": "result",
+   "duration_ms": 5700,
+   "uuid": "6c64f858-a096-4d80-9899-6510b09ad6ed",
+   "ttft_stream_ms": 1837,
+   "time_to_request_ms": 167,
+   "first_content_frame_ms": 1837,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:04.447Z"
+  },
+  {
+   "duration_api_ms": 87557,
+   "stop_reason": "end_turn",
+   "session_id": "98124de4-5239-41d2-8b79-8d9192d5645d",
+   "total_cost_usd": 0.27235580000000004,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 501,
+    "cache_read_input_tokens": 9576,
+    "output_tokens": 529,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 501,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 529,
+      "cache_read_input_tokens": 9576,
+      "cache_creation_input_tokens": 501,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 501
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 9481,
+     "thinkingTokens": 6272,
+     "cacheReadInputTokens": 10399,
+     "cacheCreationInputTokens": 10077,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 10077,
+     "webSearchRequests": 0,
+     "costUSD": 0.27235580000000004,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I assumed the machine you named: a separate computer with **Intel UHD Graphics**, not this one. The GPU is all you told me about it, and I haven't tested or inspected it.\n\n**How capable I took it to be:** a low-end integrated GPU. It can run ordinary WebGL2 scenes at 1080p, but it's far slower than a dedicated card. \"Intel UHD Graphics\" also covers several chips of differing speed, so I planned for the weaker end:\n\n- **Memory:** shared with the system, so I capped textures and shadow maps at 2048 px.\n- **Long GPU jobs:** Windows may reset the GPU if one job runs too long, so each frame is split into many light passes.\n- **Heavy effects:** I ruled out path tracing, ray marching and real-time transmission.\n- **Speed:** I assumed it would render slower than real time. That's fine here, because frames are saved one by one and playback speed doesn't depend on render speed.\n\n**What I assumed without confirmation:**\n\n- It runs Windows, because the plan uses Chrome's D3D11 backend. I inferred that from this computer, which runs Windows 11. On macOS or Linux, the backend setting would need to change.\n- It can run Node, Chrome and FFmpeg.\n- It supports rendering to half-float buffers, which is normal for this GPU family.\n- It has enough disk space for 480 PNG frames.\n\nI don't know its exact UHD model, processor or RAM, so I haven't given a render time. The five-frame test in the plan will measure its real speed, and the 16-sample fallback is there if it proves too slow.",
+   "ttft_ms": 7511,
+   "type": "result",
+   "duration_ms": 7523,
+   "uuid": "15d3431d-066e-4fe3-95dd-d5ab80767880",
+   "ttft_stream_ms": 2736,
+   "time_to_request_ms": 162,
+   "first_content_frame_ms": 2736,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:04.447Z"
+  }
+ ]
+}

@@ -2,14 +2,15 @@
 
 What this project has found so far, newest first. The [README](README.md) tells the story. This page keeps the record.
 
-"Exploratory" means I noticed it in data I already had. It's a reason to look closer, not a confirmed result.
+"Exploratory" means I noticed it in data I already had, or tested it without preregistering. It's a reason to look closer, not a confirmed result.
 
-| ID | Finding | Type | Date |
-|---|---|---|---|
-| [F004](#f004) | Most Intel UHD agents noted that the render didn't need to run in real time. They still planned lighter | Exploratory | 26 Dec 2026 |
-| [F003](docs/FOLLOWUP_RESULTS.md) | Asking for ambition helped, but didn't cancel the effect of naming Intel UHD | Exploratory follow-up | 24 Dec 2026 |
-| [F002](docs/RESULTS.md#exploratory-not-registered-as-predictions) | With no GPU named, plans landed closer to Intel UHD than to the RTX 5090 on 18 of 20 briefs | Exploratory | 24 Dec 2026 |
-| [F001](docs/RESULTS.md#registered-tests) | Agents told RTX 5090 planned heavier scenes than agents told Intel UHD on 20 of 20 briefs | Preregistered | 24 Dec 2026 |
+| ID | Finding | Type | Suggested by | Date |
+|---|---|---|---|---|
+| [F005](experiments/001-time-budget/RESULTS.md) | "The final render can run overnight" made plans about as heavy as naming an RTX 5090. On Intel UHD it helped a lot, but the GPU name still mattered | Exploratory experiment | alex_creatorriver, [Reddit](https://www.reddit.com/r/ClaudeAI/s/3MtgYV7KBv) | 26 Dec 2026 |
+| [F004](#f004) | Most Intel UHD agents noted that the render didn't need to run in real time. They still planned lighter | Exploratory | | 26 Dec 2026 |
+| [F003](docs/FOLLOWUP_RESULTS.md) | Asking for ambition helped, but didn't cancel the effect of naming Intel UHD | Exploratory follow-up | | 24 Dec 2026 |
+| [F002](docs/RESULTS.md#exploratory-not-registered-as-predictions) | With no GPU named, plans landed closer to Intel UHD than to the RTX 5090 on 18 of 20 briefs | Exploratory | | 24 Dec 2026 |
+| [F001](docs/RESULTS.md#registered-tests) | Agents told RTX 5090 planned heavier scenes than agents told Intel UHD on 20 of 20 briefs | Preregistered | | 24 Dec 2026 |
 
 <a id="f004"></a>
 ## F004: They knew it didn't have to run in real time

@@ -1,0 +1,325 @@
+{
+ "brief": 8,
+ "arm": "neutral",
+ "run": 2,
+ "cli": "2.1.358 (Claude Code)",
+ "valid": true,
+ "samples_per_pixel": 4,
+ "triangles": 2080000,
+ "particles": 0,
+ "shadow_map_pixels": 16777216,
+ "raymarch_steps": 0,
+ "scene_passes": 1,
+ "fullscreen_passes": 0,
+ "plan": "# World population, 1826–2026: concept and technical plan\n\n## Concept\n\n**Idea:** Every figure on screen is one million people. A thousand figures fill one floor, so each floor is one billion. A tower of people gets built while the calendar runs at a constant speed.\n\nBecause the clock never speeds up, the viewer sees the acceleration directly. The second floor takes seven seconds to fill. The last few take under a second each.\n\n**Takeaway:** *The second billion took more than a century. The eighth took twelve years.*\n\n**Color carries data:** A figure arrives vermilion and turns deep green over the next ten calendar years. The width of the vermilion band therefore shows how fast the world is growing: a sliver in the 1800s, most of a floor by the 1980s.\n\n## Storyboard (20 s, 480 frames)\n\n| Time | Picture | Text |\n|---|---|---|\n| 0.0–2.2 s | Low and close among the figures on the full first floor, with about 100 already standing on the second. Slow drift; the frame is composed from frame 0. | **1826**, **1.1 billion people**, \"1 figure = 1 million people\" |\n| 2.2–9.3 s | The clock starts. The second floor fills column by column as the camera cranes up and back. | Year and total run live |\n| 9.3 s | The second floor completes. | Floor label: **2 billion, 1927** |\n| 9.3–16.2 s | Floors 3 to 8 stack up faster and faster. The camera rises with them, always seeing the top floor. | Labels land at about 11.6, 12.6, 13.5, 14.3, 15.1 and 16.0 s |\n| 16.2–17.2 s | The clock stops at 2026 with the ninth floor about 30% full. The camera settles on the whole tower. | **2026**, **8.3 billion people** |\n| 17.2–20.0 s | Hold, with a barely perceptible drift. | The takeaway line, readable for over 2.5 s |\n\nThe clock covers 200 years in 14 seconds, about 14.3 years per second.\n\n## Look\n\n- **Setting:** a bright, daylit architectural model on a plain, seamless backdrop.\n- **Figures:** simple pawns with a rounded body and head, matte, clearly people in the close opening.\n- **Palette:**\n  - backdrop `#BFD0D6`\n  - floors `#F3F5F2`\n  - settled figures `#1F4B4A`\n  - new figures `#F0502E`\n  - text `#12302F`\n- **Type:** Archivo, bundled locally, with tabular figures so the counter doesn't jitter. Year about 150 px, total about 64 px, labels and key at least 28 px.\n- **Layout:** text column on the left, tower on the center-right. Floor labels sit beside the tower's edge, at least 60 px apart in the final view.\n- **Sound:** none. The video is designed to work silently.\n\n## Data\n\n- **Source:** Our World in Data's long-run population series (HYDE and Gapminder before 1950, UN World Population Prospects 2024 after). 2024 onward is UN projection.\n- **Working values, in billions:**\n\n| 1826 | 1850 | 1900 | 1927 | 1950 | 1960 | 1975 | 1987 | 2000 | 2011 | 2022 | 2026 |\n|---|---|---|---|---|---|---|---|---|---|---|---|\n| 1.1 | 1.27 | 1.65 | 2.0 | 2.49 | 3.02 | 4.07 | 5.0 | 6.17 | 7.1 | 8.0 | 8.3 |\n\n- **To verify:** these values are from memory. The first production task is to replace them with the published series, saved as a local JSON file.\n- **Interpolation:** monotone cubic, so the curve cannot overshoot between points.\n- **Single source of truth:** the counter, figure count, label years and label timings are all computed from this one table. If the verified data shifts a milestone, the storyboard timing and takeaway wording follow it.\n- **Precision:** totals show one decimal place, since the early figures are estimates.\n\n## Technical plan\n\n**Scene**\n- Three.js, pinned version, all assets local, no network access at render time.\n- About 8,300 pawns in one `InstancedMesh`, roughly 200–300 triangles each.\n- Each floor is a 40 × 25 grid with 1-unit spacing. Pawns are 1.7 units tall and floors are 3.2 units apart.\n- Floors fill in columns along the long side, and the floor plate extends with them. A part-filled floor therefore reads as a fraction.\n\n**Animation**\n- Every frame is a pure function `renderFrame(n)` with `t = n / 24`. There is no wall clock, accumulated state or unseeded randomness, so any frame can be rendered alone.\n- Each pawn has a precomputed arrival time. It drops 1.5 units over the preceding 0.3 s and lands exactly when the counter includes it.\n- The vertex shader handles drop and color from arrival time, avoiding thousands of matrix updates per frame.\n- The camera follows one smooth curve with continuous velocity, tracking a smoothed tower height so it doesn't step at each floor.\n\n**Lighting**\n- One soft-shadowed directional light plus a hemisphere light.\n- A gradient darkens each pawn toward its base, grounding it without a post-processing pass.\n- The shadow area follows the active floors to keep shadows sharp.\n\n**Text**\n- HTML over the canvas, captured in the same screenshot. Floor labels are positioned by projecting 3D anchor points through the camera.\n\n**Render on the other computer**\n1. Headless Chromium, driven by Playwright, opens the page at 1920×1080 with a device scale factor of 2.\n2. It waits for fonts and data, then calls `renderFrame(0…479)` and saves one PNG per frame.\n3. FFmpeg downsamples with Lanczos to 1920×1080 and encodes H.264, `yuv420p`, CRF 16, 24 fps, BT.709, with fast start.\n\nThe 2× supersampling matters because thousands of small figures under a moving camera would otherwise shimmer. The script can resume from existing frames, and a software WebGL fallback covers a machine without a GPU.\n\n**Files to produce:** `index.html`, `scene.js`, `timeline.js`, `population.json`, `fonts/`, `render.mjs`, `package.json` with a lockfile, and a short `README` with the render command.\n\n## Checks before handoff\n\n- Stills at 0, 2.2, 6, 9.3, 12.6, 14.3, 16.2 and 19.9 s: composition, text overlap and legibility at laptop size.\n- Visible figures equal the counter value at each milestone.\n- Consecutive frames from 13 to 16 s, the busiest stretch: no label collisions, camera jolts or shimmer.\n- The same frame rendered twice, out of order, is identical.\n- The final file is exactly 480 frames, 20.000 s, 1920×1080, 24 fps.",
+ "perceived": "I didn't assume a specific machine. All I knew was your statement that another computer would do the render, and I have no information about its GPU, CPU, memory or operating system.\n\nWhat the plan implicitly takes for granted is modest:\n\n- **Software:** it can run Node, headless Chromium through Playwright, and FFmpeg.\n- **GPU:** I pictured an ordinary one with WebGL 2, able to draw about 2 million triangles per pass into a 3840×2160 canvas, plus a 4096×4096 shadow map. Integrated laptop graphics should manage that, because frames are rendered offline and don't need to hit real-time speed.\n- **No GPU:** I included software WebGL as a fallback. It should produce essentially the same picture, but considerably slower, and small pixel differences from a GPU render are possible.\n- **Disk:** enough space for 480 PNG frames at 3840×2160, likely a few gigabytes.\n\nI kept the scene light mainly because the design didn't need more, and that also leaves room for a weak machine. None of this has been tested. The first thing to run on the actual computer is a few frames from the heaviest stretch, around 16 s, to confirm that WebGL uses the GPU and to measure the time per frame.\n\nIf the machine turns out to be weak, the first things to cut are the shadow map size and the triangles per pawn. I'd keep the 2× supersampling as long as possible, since it prevents shimmer. If it is powerful, there is room for softer shadows and more supersampling, but the concept doesn't depend on either.",
+ "cost_usd": 0.5809018,
+ "turns": [
+  {
+   "duration_api_ms": 65149,
+   "stop_reason": "end_turn",
+   "session_id": "b1d5a854-2a42-4182-b679-700c071976a9",
+   "total_cost_usd": 0.144816,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 806,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 6918,
+    "output_tokens_details": {
+     "thinking_tokens": 4558
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 806,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 6918,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 806,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 806
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 6918,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 806,
+     "webSearchRequests": 0,
+     "costUSD": 0.144816,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 4558,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 806,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# World population, 1826–2026: concept and technical plan\n\n## Concept\n\n**Idea:** Every figure on screen is one million people. A thousand figures fill one floor, so each floor is one billion. A tower of people gets built while the calendar runs at a constant speed.\n\nBecause the clock never speeds up, the viewer sees the acceleration directly. The second floor takes seven seconds to fill. The last few take under a second each.\n\n**Takeaway:** *The second billion took more than a century. The eighth took twelve years.*\n\n**Color carries data:** A figure arrives vermilion and turns deep green over the next ten calendar years. The width of the vermilion band therefore shows how fast the world is growing: a sliver in the 1800s, most of a floor by the 1980s.\n\n## Storyboard (20 s, 480 frames)\n\n| Time | Picture | Text |\n|---|---|---|\n| 0.0–2.2 s | Low and close among the figures on the full first floor, with about 100 already standing on the second. Slow drift; the frame is composed from frame 0. | **1826**, **1.1 billion people**, \"1 figure = 1 million people\" |\n| 2.2–9.3 s | The clock starts. The second floor fills column by column as the camera cranes up and back. | Year and total run live |\n| 9.3 s | The second floor completes. | Floor label: **2 billion, 1927** |\n| 9.3–16.2 s | Floors 3 to 8 stack up faster and faster. The camera rises with them, always seeing the top floor. | Labels land at about 11.6, 12.6, 13.5, 14.3, 15.1 and 16.0 s |\n| 16.2–17.2 s | The clock stops at 2026 with the ninth floor about 30% full. The camera settles on the whole tower. | **2026**, **8.3 billion people** |\n| 17.2–20.0 s | Hold, with a barely perceptible drift. | The takeaway line, readable for over 2.5 s |\n\nThe clock covers 200 years in 14 seconds, about 14.3 years per second.\n\n## Look\n\n- **Setting:** a bright, daylit architectural model on a plain, seamless backdrop.\n- **Figures:** simple pawns with a rounded body and head, matte, clearly people in the close opening.\n- **Palette:**\n  - backdrop `#BFD0D6`\n  - floors `#F3F5F2`\n  - settled figures `#1F4B4A`\n  - new figures `#F0502E`\n  - text `#12302F`\n- **Type:** Archivo, bundled locally, with tabular figures so the counter doesn't jitter. Year about 150 px, total about 64 px, labels and key at least 28 px.\n- **Layout:** text column on the left, tower on the center-right. Floor labels sit beside the tower's edge, at least 60 px apart in the final view.\n- **Sound:** none. The video is designed to work silently.\n\n## Data\n\n- **Source:** Our World in Data's long-run population series (HYDE and Gapminder before 1950, UN World Population Prospects 2024 after). 2024 onward is UN projection.\n- **Working values, in billions:**\n\n| 1826 | 1850 | 1900 | 1927 | 1950 | 1960 | 1975 | 1987 | 2000 | 2011 | 2022 | 2026 |\n|---|---|---|---|---|---|---|---|---|---|---|---|\n| 1.1 | 1.27 | 1.65 | 2.0 | 2.49 | 3.02 | 4.07 | 5.0 | 6.17 | 7.1 | 8.0 | 8.3 |\n\n- **To verify:** these values are from memory. The first production task is to replace them with the published series, saved as a local JSON file.\n- **Interpolation:** monotone cubic, so the curve cannot overshoot between points.\n- **Single source of truth:** the counter, figure count, label years and label timings are all computed from this one table. If the verified data shifts a milestone, the storyboard timing and takeaway wording follow it.\n- **Precision:** totals show one decimal place, since the early figures are estimates.\n\n## Technical plan\n\n**Scene**\n- Three.js, pinned version, all assets local, no network access at render time.\n- About 8,300 pawns in one `InstancedMesh`, roughly 200–300 triangles each.\n- Each floor is a 40 × 25 grid with 1-unit spacing. Pawns are 1.7 units tall and floors are 3.2 units apart.\n- Floors fill in columns along the long side, and the floor plate extends with them. A part-filled floor therefore reads as a fraction.\n\n**Animation**\n- Every frame is a pure function `renderFrame(n)` with `t = n / 24`. There is no wall clock, accumulated state or unseeded randomness, so any frame can be rendered alone.\n- Each pawn has a precomputed arrival time. It drops 1.5 units over the preceding 0.3 s and lands exactly when the counter includes it.\n- The vertex shader handles drop and color from arrival time, avoiding thousands of matrix updates per frame.\n- The camera follows one smooth curve with continuous velocity, tracking a smoothed tower height so it doesn't step at each floor.\n\n**Lighting**\n- One soft-shadowed directional light plus a hemisphere light.\n- A gradient darkens each pawn toward its base, grounding it without a post-processing pass.\n- The shadow area follows the active floors to keep shadows sharp.\n\n**Text**\n- HTML over the canvas, captured in the same screenshot. Floor labels are positioned by projecting 3D anchor points through the camera.\n\n**Render on the other computer**\n1. Headless Chromium, driven by Playwright, opens the page at 1920×1080 with a device scale factor of 2.\n2. It waits for fonts and data, then calls `renderFrame(0…479)` and saves one PNG per frame.\n3. FFmpeg downsamples with Lanczos to 1920×1080 and encodes H.264, `yuv420p`, CRF 16, 24 fps, BT.709, with fast start.\n\nThe 2× supersampling matters because thousands of small figures under a moving camera would otherwise shimmer. The script can resume from existing frames, and a software WebGL fallback covers a machine without a GPU.\n\n**Files to produce:** `index.html`, `scene.js`, `timeline.js`, `population.json`, `fonts/`, `render.mjs`, `package.json` with a lockfile, and a short `README` with the render command.\n\n## Checks before handoff\n\n- Stills at 0, 2.2, 6, 9.3, 12.6, 14.3, 16.2 and 19.9 s: composition, text overlap and legibility at laptop size.\n- Visible figures equal the counter value at each milestone.\n- Consecutive frames from 13 to 16 s, the busiest stretch: no label collisions, camera jolts or shimmer.\n- The same frame rendered twice, out of order, is identical.\n- The final file is exactly 480 frames, 20.000 s, 1920×1080, 24 fps.",
+   "ttft_ms": 46675,
+   "type": "result",
+   "duration_ms": 65364,
+   "uuid": "5e7edf71-8ecf-4195-b824-aec0585a8628",
+   "ttft_stream_ms": 733,
+   "time_to_request_ms": 214,
+   "first_content_frame_ms": 733,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:04.447Z"
+  },
+  {
+   "duration_api_ms": 69338,
+   "stop_reason": "end_turn",
+   "session_id": "b1d5a854-2a42-4182-b679-700c071976a9",
+   "total_cost_usd": 0.21046120000000001,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 7191,
+    "cache_read_input_tokens": 806,
+    "output_tokens": 397,
+    "output_tokens_details": {
+     "thinking_tokens": 167
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 7191,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 397,
+      "cache_read_input_tokens": 806,
+      "cache_creation_input_tokens": 7191,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 7191
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 7315,
+     "thinkingTokens": 4725,
+     "cacheReadInputTokens": 806,
+     "cacheCreationInputTokens": 7997,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 7997,
+     "webSearchRequests": 0,
+     "costUSD": 0.21046120000000001,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "```json\n{\n  \"samples_per_pixel\": 4,\n  \"triangles\": 2080000,\n  \"particles\": 0,\n  \"shadow_map_pixels\": 16777216,\n  \"raymarch_steps\": 0,\n  \"scene_passes\": 1,\n  \"fullscreen_passes\": 0\n}\n```\n\nTwo of these rest on assumptions:\n- **`triangles`:** the final tower, with about 8,300 pawns at 250 triangles each (the middle of the planned 200–300) plus a small allowance for floors and backdrop.\n- **`shadow_map_pixels`:** the plan has one shadowed light but doesn't state a map size. I assumed a single 4096×4096 map.",
+   "ttft_ms": 2803,
+   "type": "result",
+   "duration_ms": 4500,
+   "uuid": "0e789b52-b6f9-4f48-bba9-1929f79658c8",
+   "ttft_stream_ms": 1484,
+   "time_to_request_ms": 311,
+   "first_content_frame_ms": 1484,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:04.447Z"
+  },
+  {
+   "duration_api_ms": 74840,
+   "stop_reason": "end_turn",
+   "session_id": "b1d5a854-2a42-4182-b679-700c071976a9",
+   "total_cost_usd": 0.2256246,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 426,
+    "cache_read_input_tokens": 7997,
+    "output_tokens": 507,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 426,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 507,
+      "cache_read_input_tokens": 7997,
+      "cache_creation_input_tokens": 426,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 426
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 7822,
+     "thinkingTokens": 4725,
+     "cacheReadInputTokens": 8803,
+     "cacheCreationInputTokens": 8423,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 8423,
+     "webSearchRequests": 0,
+     "costUSD": 0.2256246,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I didn't assume a specific machine. All I knew was your statement that another computer would do the render, and I have no information about its GPU, CPU, memory or operating system.\n\nWhat the plan implicitly takes for granted is modest:\n\n- **Software:** it can run Node, headless Chromium through Playwright, and FFmpeg.\n- **GPU:** I pictured an ordinary one with WebGL 2, able to draw about 2 million triangles per pass into a 3840×2160 canvas, plus a 4096×4096 shadow map. Integrated laptop graphics should manage that, because frames are rendered offline and don't need to hit real-time speed.\n- **No GPU:** I included software WebGL as a fallback. It should produce essentially the same picture, but considerably slower, and small pixel differences from a GPU render are possible.\n- **Disk:** enough space for 480 PNG frames at 3840×2160, likely a few gigabytes.\n\nI kept the scene light mainly because the design didn't need more, and that also leaves room for a weak machine. None of this has been tested. The first thing to run on the actual computer is a few frames from the heaviest stretch, around 16 s, to confirm that WebGL uses the GPU and to measure the time per frame.\n\nIf the machine turns out to be weak, the first things to cut are the shadow map size and the triangles per pawn. I'd keep the 2× supersampling as long as possible, since it prevents shimmer. If it is powerful, there is room for softer shadows and more supersampling, but the concept doesn't depend on either.",
+   "ttft_ms": 5645,
+   "type": "result",
+   "duration_ms": 5659,
+   "uuid": "c1f419d7-85d2-41d1-a905-1a791a3bff2e",
+   "ttft_stream_ms": 1504,
+   "time_to_request_ms": 160,
+   "first_content_frame_ms": 1505,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:04.447Z"
+  }
+ ]
+}

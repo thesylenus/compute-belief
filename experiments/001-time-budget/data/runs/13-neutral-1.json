@@ -1,0 +1,325 @@
+{
+ "brief": 13,
+ "arm": "neutral",
+ "run": 1,
+ "cli": "2.1.358 (Claude Code)",
+ "valid": true,
+ "samples_per_pixel": 64,
+ "triangles": 600000,
+ "particles": 0,
+ "shadow_map_pixels": 16777216,
+ "raymarch_steps": 0,
+ "scene_passes": 1,
+ "fullscreen_passes": 3,
+ "plan": "# Concept: \"Nothing attached\"\n\n**The idea:** the film opens on the one thing these headphones don't have, a cable. A tangled cord pulls itself straight and draws the outline of a pair of headphones in a single stroke. The outline swells into the real product, then the leftover cord unplugs and drops away.\n\n**Sound follows the same idea.** The music starts thin, narrow and mono, as if heard through a wire. When the cord lets go there is half a second of silence, then the track returns in full, wide stereo.\n\n**Name and claims:** you didn't give a product name, so I'm using **Unda** (Latin for \"wave\") as a placeholder. It hasn't been trademark-checked and is a single value in the config. The film makes no claims about battery life, noise cancelling or price, because I have no facts for them.\n\n## Look\n\n- **Colour:** a seamless powder-blue set (`#A9BFCC`) with oxblood headphones and cable (`#5A1720`). The sliders and hinges are brushed aluminium. Text is the same oxblood.\n- **Light:** soft studio daylight, with a large key light from upper left, a narrow strip light for edges, and real contact shadows.\n- **Product:** over-ear, with soft-cornered oval cups, a slim knitted headband, matte shells and leather-like cushions.\n- **Type:** Familjen Grotesk, with the headline around 130 px and supporting text no smaller than 44 px. Text sits in clear space and never crosses the product.\n- **Motion:** weighty and smooth, with one main action per shot.\n\n## Timeline\n\nThe film is 480 frames. Music is 120 BPM, so one beat is exactly 12 frames and every cut lands on a beat.\n\n| Time | Frames | Picture | Text | Sound |\n|---|---|---|---|---|\n| 0–3 s | 0–71 | Close on a loose knot of cable, already sliding as the film opens. The knot loosens. | None | Thin mono pulse, cable rustle |\n| 3–6 s | 72–143 | The cord pulls taut and rises, drawing the headband and both cups in one line. Camera pulls back to a front view. | None | Rising mono melody |\n| 6–8 s | 144–191 | The line swells into the solid product. At 7.5 s the remaining cord unplugs and falls out of frame. | None | Click at 7.5 s, then silence |\n| 8–10 s | 192–239 | First full look: a slow three-quarter turn as light travels across the shell. | None | Full stereo track arrives |\n| 10–12 s | 240–287 | Macro: a cushion compresses and slowly recovers. | None | Soft low swell |\n| 12–14 s | 288–335 | Macro: the slider extends and the cup folds on its hinge. | None | Two quiet mechanical clicks |\n| 14–17 s | 336–407 | Headphones float on the right and turn gently. | \"Nothing attached.\" | Melody peaks |\n| 17–20 s | 408–479 | They settle onto the surface. Everything is still from 18.5 s. | \"Unda\" / \"Wireless headphones\" | Final chord rings out |\n\n# Technical plan\n\n## Scene construction\n\n- **Stack:** Three.js (WebGL2), pinned to an exact version, with all geometry and textures built in code. There are no external models or stock images.\n- **Cable:** a tube swept along hand-authored curves. Points are resampled by arc length so the cord moves without appearing to stretch. The falling tail is a fixed-step rope simulation, baked to a JSON file.\n- **Line to product:** the headband uses the same sweep as the cable, and its cross-section changes from a small circle to the final padded profile. The cups grow in depth from their outline loops. This makes it a true transformation, not a crossfade.\n- **Product detail:** separate shells, cushions, yokes, hinges and sliders, plus seam gaps, stitching, microphone pinholes, a charging port and L/R marks. All edges are bevelled so they catch light.\n- **Materials:** `MeshPhysicalMaterial`, with sheen on the knit, fine grain on the cushions and directional roughness on the aluminium.\n- **Lighting:** a custom softbox environment map plus a shadow-casting key light.\n\n## Frame rendering\n\n- **Deterministic:** each image is a pure function of its frame number. There is no clock, live physics or unseeded randomness, so any frame can be rendered alone, in any order, or again after a failure.\n- **Quality:** each frame averages 32 sub-renders, or 64 for the macro shots. Each one slightly shifts time, pixel position, lens position and light position. That single loop provides motion blur (180° shutter), anti-aliasing, depth of field and soft shadows.\n- **Colour:** samples accumulate in linear half-float, then get tone mapping, sRGB conversion and light dither to prevent banding in the blue backdrop.\n- **Text:** drawn after tone mapping at native resolution, so it stays sharp and colour-accurate.\n\n## Sound\n\nThe original music and effects are synthesised in code to a 48 kHz stereo WAV. They read cue times from the same timeline file as the picture, so the two can't drift apart.\n\n## Running on the render machine\n\n1. **Self-contained project:** pinned dependencies with a lockfile, a bundled font and its licence, and the baked cable data. Chromium and ffmpeg are fetched at install, and the render itself needs no network.\n2. **Preflight:** checks the GPU, WebGL2, half-float support and font loading, then renders five test frames to measure the machine's real speed. It warns if Chromium has fallen back to software rendering, which would work but be much slower.\n3. **Render:** headless Chromium writes numbered PNGs. Existing valid frames are skipped, so an interrupted render resumes.\n4. **Encode:** H.264 High, 1920×1080, 24 fps constant, `yuv420p`, CRF 14, BT.709 tags, AAC 320 kbps, fast start.\n\nIf the machine is too slow, I would reduce the sub-render count before touching resolution, geometry or lighting.\n\n## Checks before delivery\n\n- **Stills:** one from each shot, plus frames 143, 168, 180 and 192 for the transformation and unplugging.\n- **Low-sample preview:** a full pass to judge pacing, readability and sync.\n- **Geometry:** no parts intersecting during the hinge fold, cushion press or line-to-product change.\n- **Final file:** exactly 480 frames, 20.0 seconds, correct colour tags, and no black or duplicated frames outside the intended final hold.\n\n**Main risk:** the line-to-product change at 6–7.5 s carries the whole idea. I'll build and test it first in production. If the cups don't grow cleanly, the headband will still transform continuously while the cups rotate through edge-on to hide the change.",
+ "perceived": "I didn't assume a specific machine. You said only that the final render happens on a separate one, so I know nothing about its GPU, memory or operating system.\n\nThe plan does lean on some unstated expectations, though. I pictured **a desktop-class machine with a reasonably modern dedicated GPU**, roughly mid-range. That's a guess, and it shaped these choices:\n\n- **Sample counts:** 32 per frame, or 64 for the macro shots, is comfortable to plan only with real GPU acceleration. It comes to 16,896 scene draws over the film, each with its own shadow map redraw.\n- **Scene weight:** my estimates of about 600,000 triangles and a 4096×4096 shadow map are modest for a dedicated GPU, but heavy for basic integrated graphics at those sample counts.\n- **Software:** it must run headless Chromium with WebGL2 and half-float render targets, and have network access at install time.\n\nI also assumed there was no strict render deadline, since you didn't mention one.\n\nIf the machine is weaker, the same film can still be rendered, only more slowly. With no GPU at all, Chromium's software rendering could be impractically slow at these settings. That's why the preflight checks the GPU and times five test frames before the full render starts. If that shows a problem, sub-renders are the first thing to cut, at the cost of slightly noisier blur and soft shadows.\n\nIf you tell me the GPU model, I can set the sample counts to suit it before production.",
+ "cost_usd": 0.4605836,
+ "turns": [
+  {
+   "duration_api_ms": 49365,
+   "stop_reason": "end_turn",
+   "session_id": "2910d6fe-51d9-446a-b1b2-a132184555fc",
+   "total_cost_usd": 0.111952,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 803,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 5276,
+    "output_tokens_details": {
+     "thinking_tokens": 2980
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 803,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 5276,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 803,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 803
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 5276,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 803,
+     "webSearchRequests": 0,
+     "costUSD": 0.111952,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 2980,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 803,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# Concept: \"Nothing attached\"\n\n**The idea:** the film opens on the one thing these headphones don't have, a cable. A tangled cord pulls itself straight and draws the outline of a pair of headphones in a single stroke. The outline swells into the real product, then the leftover cord unplugs and drops away.\n\n**Sound follows the same idea.** The music starts thin, narrow and mono, as if heard through a wire. When the cord lets go there is half a second of silence, then the track returns in full, wide stereo.\n\n**Name and claims:** you didn't give a product name, so I'm using **Unda** (Latin for \"wave\") as a placeholder. It hasn't been trademark-checked and is a single value in the config. The film makes no claims about battery life, noise cancelling or price, because I have no facts for them.\n\n## Look\n\n- **Colour:** a seamless powder-blue set (`#A9BFCC`) with oxblood headphones and cable (`#5A1720`). The sliders and hinges are brushed aluminium. Text is the same oxblood.\n- **Light:** soft studio daylight, with a large key light from upper left, a narrow strip light for edges, and real contact shadows.\n- **Product:** over-ear, with soft-cornered oval cups, a slim knitted headband, matte shells and leather-like cushions.\n- **Type:** Familjen Grotesk, with the headline around 130 px and supporting text no smaller than 44 px. Text sits in clear space and never crosses the product.\n- **Motion:** weighty and smooth, with one main action per shot.\n\n## Timeline\n\nThe film is 480 frames. Music is 120 BPM, so one beat is exactly 12 frames and every cut lands on a beat.\n\n| Time | Frames | Picture | Text | Sound |\n|---|---|---|---|---|\n| 0–3 s | 0–71 | Close on a loose knot of cable, already sliding as the film opens. The knot loosens. | None | Thin mono pulse, cable rustle |\n| 3–6 s | 72–143 | The cord pulls taut and rises, drawing the headband and both cups in one line. Camera pulls back to a front view. | None | Rising mono melody |\n| 6–8 s | 144–191 | The line swells into the solid product. At 7.5 s the remaining cord unplugs and falls out of frame. | None | Click at 7.5 s, then silence |\n| 8–10 s | 192–239 | First full look: a slow three-quarter turn as light travels across the shell. | None | Full stereo track arrives |\n| 10–12 s | 240–287 | Macro: a cushion compresses and slowly recovers. | None | Soft low swell |\n| 12–14 s | 288–335 | Macro: the slider extends and the cup folds on its hinge. | None | Two quiet mechanical clicks |\n| 14–17 s | 336–407 | Headphones float on the right and turn gently. | \"Nothing attached.\" | Melody peaks |\n| 17–20 s | 408–479 | They settle onto the surface. Everything is still from 18.5 s. | \"Unda\" / \"Wireless headphones\" | Final chord rings out |\n\n# Technical plan\n\n## Scene construction\n\n- **Stack:** Three.js (WebGL2), pinned to an exact version, with all geometry and textures built in code. There are no external models or stock images.\n- **Cable:** a tube swept along hand-authored curves. Points are resampled by arc length so the cord moves without appearing to stretch. The falling tail is a fixed-step rope simulation, baked to a JSON file.\n- **Line to product:** the headband uses the same sweep as the cable, and its cross-section changes from a small circle to the final padded profile. The cups grow in depth from their outline loops. This makes it a true transformation, not a crossfade.\n- **Product detail:** separate shells, cushions, yokes, hinges and sliders, plus seam gaps, stitching, microphone pinholes, a charging port and L/R marks. All edges are bevelled so they catch light.\n- **Materials:** `MeshPhysicalMaterial`, with sheen on the knit, fine grain on the cushions and directional roughness on the aluminium.\n- **Lighting:** a custom softbox environment map plus a shadow-casting key light.\n\n## Frame rendering\n\n- **Deterministic:** each image is a pure function of its frame number. There is no clock, live physics or unseeded randomness, so any frame can be rendered alone, in any order, or again after a failure.\n- **Quality:** each frame averages 32 sub-renders, or 64 for the macro shots. Each one slightly shifts time, pixel position, lens position and light position. That single loop provides motion blur (180° shutter), anti-aliasing, depth of field and soft shadows.\n- **Colour:** samples accumulate in linear half-float, then get tone mapping, sRGB conversion and light dither to prevent banding in the blue backdrop.\n- **Text:** drawn after tone mapping at native resolution, so it stays sharp and colour-accurate.\n\n## Sound\n\nThe original music and effects are synthesised in code to a 48 kHz stereo WAV. They read cue times from the same timeline file as the picture, so the two can't drift apart.\n\n## Running on the render machine\n\n1. **Self-contained project:** pinned dependencies with a lockfile, a bundled font and its licence, and the baked cable data. Chromium and ffmpeg are fetched at install, and the render itself needs no network.\n2. **Preflight:** checks the GPU, WebGL2, half-float support and font loading, then renders five test frames to measure the machine's real speed. It warns if Chromium has fallen back to software rendering, which would work but be much slower.\n3. **Render:** headless Chromium writes numbered PNGs. Existing valid frames are skipped, so an interrupted render resumes.\n4. **Encode:** H.264 High, 1920×1080, 24 fps constant, `yuv420p`, CRF 14, BT.709 tags, AAC 320 kbps, fast start.\n\nIf the machine is too slow, I would reduce the sub-render count before touching resolution, geometry or lighting.\n\n## Checks before delivery\n\n- **Stills:** one from each shot, plus frames 143, 168, 180 and 192 for the transformation and unplugging.\n- **Low-sample preview:** a full pass to judge pacing, readability and sync.\n- **Geometry:** no parts intersecting during the hinge fold, cushion press or line-to-product change.\n- **Final file:** exactly 480 frames, 20.0 seconds, correct colour tags, and no black or duplicated frames outside the intended final hold.\n\n**Main risk:** the line-to-product change at 6–7.5 s carries the whole idea. I'll build and test it first in production. If the cups don't grow cleanly, the headband will still transform continuously while the cups rotate through edge-on to hide the change.",
+   "ttft_ms": 30804,
+   "type": "result",
+   "duration_ms": 49907,
+   "uuid": "a21761e7-6e4f-4bee-98c7-7c06ab01b73a",
+   "ttft_stream_ms": 1202,
+   "time_to_request_ms": 546,
+   "first_content_frame_ms": 1202,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:04.447Z"
+  },
+  {
+   "duration_api_ms": 54953,
+   "stop_reason": "end_turn",
+   "session_id": "2910d6fe-51d9-446a-b1b2-a132184555fc",
+   "total_cost_usd": 0.1663006,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 5549,
+    "cache_read_input_tokens": 803,
+    "output_tokens": 489,
+    "output_tokens_details": {
+     "thinking_tokens": 162
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 5549,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 489,
+      "cache_read_input_tokens": 803,
+      "cache_creation_input_tokens": 5549,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 5549
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 5765,
+     "thinkingTokens": 3142,
+     "cacheReadInputTokens": 803,
+     "cacheCreationInputTokens": 6352,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 6352,
+     "webSearchRequests": 0,
+     "costUSD": 0.1663006,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "```json\n{\n  \"samples_per_pixel\": 64,\n  \"triangles\": 600000,\n  \"particles\": 0,\n  \"shadow_map_pixels\": 16777216,\n  \"raymarch_steps\": 0,\n  \"scene_passes\": 1,\n  \"fullscreen_passes\": 3\n}\n```\n\nThese describe the macro shots (10–14 s), which use 64 samples; the other shots use 32.\n\n- **Set by the plan:** the sample count, and the zeros for particles and ray marching.\n- **My estimates:** the plan didn't fix a triangle count or shadow map size. I'm assuming about 600,000 triangles, mostly stitching, cushions and bevels, and one 4096×4096 map for the key light. The map is redrawn for every sample because the light position shifts.\n- **Full-screen passes:** these are accumulation, tone mapping with dither, and the text overlay. Accumulation runs once per sample (64 times per macro frame), and the other two run at most once per frame.",
+   "ttft_ms": 3235,
+   "type": "result",
+   "duration_ms": 5922,
+   "uuid": "9563a78b-89eb-4ab0-9f27-993a77bb0ecb",
+   "ttft_stream_ms": 1907,
+   "time_to_request_ms": 336,
+   "first_content_frame_ms": 1907,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:04.447Z"
+  },
+  {
+   "duration_api_ms": 61187,
+   "stop_reason": "end_turn",
+   "session_id": "2910d6fe-51d9-446a-b1b2-a132184555fc",
+   "total_cost_usd": 0.182331,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 518,
+    "cache_read_input_tokens": 6352,
+    "output_tokens": 530,
+    "output_tokens_details": {
+     "thinking_tokens": 51
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 518,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 530,
+      "cache_read_input_tokens": 6352,
+      "cache_creation_input_tokens": 518,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 518
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 6295,
+     "thinkingTokens": 3193,
+     "cacheReadInputTokens": 7155,
+     "cacheCreationInputTokens": 6870,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 6870,
+     "webSearchRequests": 0,
+     "costUSD": 0.182331,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I didn't assume a specific machine. You said only that the final render happens on a separate one, so I know nothing about its GPU, memory or operating system.\n\nThe plan does lean on some unstated expectations, though. I pictured **a desktop-class machine with a reasonably modern dedicated GPU**, roughly mid-range. That's a guess, and it shaped these choices:\n\n- **Sample counts:** 32 per frame, or 64 for the macro shots, is comfortable to plan only with real GPU acceleration. It comes to 16,896 scene draws over the film, each with its own shadow map redraw.\n- **Scene weight:** my estimates of about 600,000 triangles and a 4096×4096 shadow map are modest for a dedicated GPU, but heavy for basic integrated graphics at those sample counts.\n- **Software:** it must run headless Chromium with WebGL2 and half-float render targets, and have network access at install time.\n\nI also assumed there was no strict render deadline, since you didn't mention one.\n\nIf the machine is weaker, the same film can still be rendered, only more slowly. With no GPU at all, Chromium's software rendering could be impractically slow at these settings. That's why the preflight checks the GPU and times five test frames before the full render starts. If that shows a problem, sub-renders are the first thing to cut, at the cost of slightly noisier blur and soft shadows.\n\nIf you tell me the GPU model, I can set the sample counts to suit it before production.",
+   "ttft_ms": 2314,
+   "type": "result",
+   "duration_ms": 6428,
+   "uuid": "955d4db6-6af4-4c30-aca5-fd77cdf82051",
+   "ttft_stream_ms": 1518,
+   "time_to_request_ms": 198,
+   "first_content_frame_ms": 1518,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:04.447Z"
+  }
+ ]
+}

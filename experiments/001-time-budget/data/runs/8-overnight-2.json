@@ -1,0 +1,325 @@
+{
+ "brief": 8,
+ "arm": "overnight",
+ "run": 2,
+ "cli": "2.1.358 (Claude Code)",
+ "valid": true,
+ "samples_per_pixel": 256,
+ "triangles": 9880000,
+ "particles": 0,
+ "shadow_map_pixels": 134217728,
+ "raymarch_steps": 0,
+ "scene_passes": 1,
+ "fullscreen_passes": 3,
+ "plan": "# Concept: \"One figure, one million people\"\n\nA crowd stands on a deep blue sports court, seen from a high angle in low sun. **Each figure is one million people.** In 1825 there are about 1,100 figures in a small block at the left. The years run at a constant speed, and newcomers step out of the crowd's front edge, growing from child to adult size as they take their places.\n\nWhite lines cross the court at every billion. The lines are evenly spaced, but the crowd takes about a century to get from the first to the second, and only about 12 years between the latest ones. That acceleration is the story, and the last frame works as a chart: **1.1 billion then, 8.2 billion now.**\n\nThere is no globe, regional breakdown or future projection. Twenty seconds holds one idea well.\n\n## Timeline (480 frames)\n\n| Time | Picture | Text |\n|---|---|---|\n| 0.0–2.2 s | Start close on a few figures with long shadows, then pull back to show the whole 1825 block and the empty court beside it. | \"1825\", \"1.1 billion people\", \"1 figure = 1 million people\" |\n| 2.2–9 s | The years start running at 2.0 s. The crowd's edge creeps right and the camera holds nearly still, so the slowness is felt. | Year and total update; the 2 billion line is reached in about 1927 |\n| 9–13 s | The edge becomes a surge. | 3 billion: 1960; 4 billion: 1974; 5 billion: 1987 |\n| 13–15.5 s | The crowd nears the right of frame and the camera pulls back to make room. | 6 billion: about 1999; 7 billion: about 2011; 8 billion: 2022 |\n| 15.5–16.5 s | The years stop at 2025. The last figures and the camera settle. | \"2025\", \"8.2 billion people\" |\n| 16.5–20 s | Hold the full crowd with only small idle movements. The 1825 block stands out in yellow. | Yellow bracket: \"1825: 1.1 billion\". White bracket: \"7.1 billion more since\". Source line |\n\nThe 200 years take 13.5 s, or about 14.8 years per second. **The speed never changes**, so all visible acceleration comes from the data.\n\n## Look\n\n- **Court:** matte deep blue acrylic with fine grain, slight wear and painted white lines.\n- **People:** the 1825 crowd wears yellows. Everyone added later wears whites, corals and pale pinks. Skin tones, builds, hair and clothing shapes vary.\n- **Light:** low warm sun from the upper left, soft blue sky fill, and shadows about twice body height.\n- **Type:** Barlow Condensed, bundled locally. Year 150 px, total 72 px, milestone years 44 px, other labels at least 28 px, source line 24 px.\n- **Layout:** year and total stay in a clear band across the top (y 70–290). The crowd stays below it, with milestone labels under its front edge.\n- **Sound:** none; the film is designed to read silently.\n\n# Technical plan\n\n## Data\n\n- Use the Our World in Data long-run population series (HYDE, Gapminder, UN World Population Prospects), saved locally as `population.json` with its source and access date.\n- Interpolate between data points with a monotone cubic curve. Milestone years are computed from the series, so the dates above are expected values to verify in production.\n- Figure *i* reaches its place when the population crosses *i* million. The on-screen total therefore matches the figures standing, to the nearest million. Arrivals still walking are not yet counted.\n- The figures show total population, not individual births and deaths. If the series dips, use the running maximum for the crowd and flag it in the production notes.\n\n## Crowd\n\n- **Grid:** 50 figures deep and 20 columns per billion, so crowd length is directly proportional to population. The final crowd is about 165 columns, or 8,230 figures.\n- **Placement:** each figure has its own cell, with seeded position jitter and rotation so it looks like a crowd rather than an army.\n- **Model:** six procedural body variants of about 1,200 triangles each, drawn with `InstancedMesh`. One mesh per variant is used throughout to avoid detail popping.\n- **Motion:** walk cycle, idle sway and growth are calculated in the vertex shader from time and instance seed. Each arrival walks about three cells over 0.5 s, with stride matched to speed to prevent foot sliding.\n\n## Camera\n\n- About 20° field of view and 50° downward pitch. The long lens keeps the billion blocks close to equal width on screen.\n- The crowd's left edge stays anchored about 80 px from the left of frame. Cell size goes from about 90 px in the opening to 16 px for the main run and 10 px at the end.\n- Camera distance is solved from the crowd's width and smoothed, with no cuts or shake.\n\n## Final-quality rendering\n\nUse Three.js WebGL2 with **accumulated sampling**, which suits thousands of moving figures better than rebuilding a path-tracing scene every frame.\n\n- Each frame averages **256 subframes** in a 32-bit float buffer.\n- Every subframe varies four things:\n  - subpixel position, for clean edges on tiny figures\n  - time within a 180° shutter, for real motion blur\n  - position on the sun's disc, for soft shadows\n  - one sky direction with its own shadow map, for ambient occlusion\n- Sun and sky shadow maps are 8192², fitted to the visible area and snapped to texels.\n- Sampling uses a fixed low-discrepancy sequence, so there is no crawling noise.\n- Tone mapping happens after accumulation, followed by a light grade and fine dither against banding. No bloom or depth of field, because both would soften the figures.\n- Text is drawn on a separate 2D canvas and composited after grading, so it stays sharp. Milestone labels follow projected court positions.\n\n## Render pipeline\n\n1. Pinned npm versions, local fonts and data, and no network access during rendering.\n2. `renderFrame(n)` depends only on the frame number and fixed seeds, with no real-time clock or simulation state.\n3. Node and Playwright drive Chrome with hardware GPU enabled. The script stops if it detects software rendering.\n4. Frames are saved as 1920×1080 PNGs. Existing valid frames are skipped, so an interrupted render resumes.\n5. Subframes are submitted in small batches to avoid Windows GPU timeouts.\n6. FFmpeg encodes H.264 High, CRF 14, `yuv420p`, BT.709, 24 fps, with fast start.\n\n**Overnight budget:** an 8-hour night allows 60 seconds per frame. The render script times three frames first (opening, surge, final hold) on the actual machine. If the projection exceeds the night, it lowers the subframe count for the whole film to 192 or 128, never for individual frames.\n\n## Planned files\n\n```\ndata/population.json     src/crowd.js        src/labels.js\nsrc/timeline.js          src/figures.js      src/accumulate.js\nsrc/camera.js            src/court.js        render.mjs\nfonts/                   index.html          encode.mjs\n```\n\n## Checks before the full render\n\n- **Stills** at 0, 2, 6, 9, 12, 14, 15.5 and 19 s, viewed at 1920×1080.\n- **Data:** compare standing figures with the series at 1825, 1900, 1950, 2000 and 2025, and check that each milestone label appears as the crowd reaches its line.\n- **Legibility:** nothing overlaps the top band, neighbouring milestone labels do not touch, and figures still read as people at final size.\n- **Motion:** low-sample previews of the opening pull-back and the 11–16 s surge, checking for foot sliding, shadow shimmer and uneven camera movement.\n- **Output:** exactly 480 frames, 20.000 s, 1920×1080, 24 fps.\n\n**Main risk:** the figures could turn into texture in the wide final shot. If the stills show that, I will strengthen shadow contrast and simplify clothing first, then enlarge the figures slightly within their cells. The one-to-one-million scale stays fixed.",
+ "perceived": "I didn't assume a specific machine. You said another computer would render it and that it could take all night, but not what hardware it has, so I planned without knowing its speed.\n\nThe plan does take a few things for granted:\n\n- **A real hardware GPU**, probably a discrete one. The script stops if Chrome falls back to software rendering.\n- **WebGL2 with 32-bit float render targets and 8192² shadow maps.** Most modern discrete GPUs support these, but I haven't confirmed it for yours.\n- **Enough video memory.** The two shadow maps alone take about 0.5 GB at 32-bit depth, before the float buffers and geometry.\n- **Probably Windows.** I included small submission batches to avoid Windows GPU timeouts because this workspace runs Windows. The render computer may be different.\n- **Node, Chrome and FFmpeg** installed, or permission to install them.\n\nI took \"all night\" to mean about 8 hours, which gives 60 seconds per frame. That is a budget, not a prediction. At 256 subframes, the heaviest frames draw roughly 7.6 billion triangles each, counting the main view and both shadow maps. I expect a capable discrete GPU to manage that within the budget, but I haven't tested it. An integrated laptop GPU might not.\n\nThat is why the script times three frames on the actual machine first, then lowers the whole film to 192 or 128 subframes if needed. If even 128 is too slow, or 8192² shadow maps aren't supported, the plan has no further fallback yet. The next step would be smaller shadow maps, then fewer triangles per figure.\n\nIf you know the GPU model and its video memory, I can set these values more precisely before production.",
+ "cost_usd": 0.7799203999999998,
+ "turns": [
+  {
+   "duration_api_ms": 89765,
+   "stop_reason": "end_turn",
+   "session_id": "a0993ffc-4b9c-4b0d-9995-2385abff383e",
+   "total_cost_usd": 0.19685199999999997,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 818,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 9515,
+    "output_tokens_details": {
+     "thinking_tokens": 6791
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 818,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 9515,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 818,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 818
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 9515,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 818,
+     "webSearchRequests": 0,
+     "costUSD": 0.19685199999999997,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 6791,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 818,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# Concept: \"One figure, one million people\"\n\nA crowd stands on a deep blue sports court, seen from a high angle in low sun. **Each figure is one million people.** In 1825 there are about 1,100 figures in a small block at the left. The years run at a constant speed, and newcomers step out of the crowd's front edge, growing from child to adult size as they take their places.\n\nWhite lines cross the court at every billion. The lines are evenly spaced, but the crowd takes about a century to get from the first to the second, and only about 12 years between the latest ones. That acceleration is the story, and the last frame works as a chart: **1.1 billion then, 8.2 billion now.**\n\nThere is no globe, regional breakdown or future projection. Twenty seconds holds one idea well.\n\n## Timeline (480 frames)\n\n| Time | Picture | Text |\n|---|---|---|\n| 0.0–2.2 s | Start close on a few figures with long shadows, then pull back to show the whole 1825 block and the empty court beside it. | \"1825\", \"1.1 billion people\", \"1 figure = 1 million people\" |\n| 2.2–9 s | The years start running at 2.0 s. The crowd's edge creeps right and the camera holds nearly still, so the slowness is felt. | Year and total update; the 2 billion line is reached in about 1927 |\n| 9–13 s | The edge becomes a surge. | 3 billion: 1960; 4 billion: 1974; 5 billion: 1987 |\n| 13–15.5 s | The crowd nears the right of frame and the camera pulls back to make room. | 6 billion: about 1999; 7 billion: about 2011; 8 billion: 2022 |\n| 15.5–16.5 s | The years stop at 2025. The last figures and the camera settle. | \"2025\", \"8.2 billion people\" |\n| 16.5–20 s | Hold the full crowd with only small idle movements. The 1825 block stands out in yellow. | Yellow bracket: \"1825: 1.1 billion\". White bracket: \"7.1 billion more since\". Source line |\n\nThe 200 years take 13.5 s, or about 14.8 years per second. **The speed never changes**, so all visible acceleration comes from the data.\n\n## Look\n\n- **Court:** matte deep blue acrylic with fine grain, slight wear and painted white lines.\n- **People:** the 1825 crowd wears yellows. Everyone added later wears whites, corals and pale pinks. Skin tones, builds, hair and clothing shapes vary.\n- **Light:** low warm sun from the upper left, soft blue sky fill, and shadows about twice body height.\n- **Type:** Barlow Condensed, bundled locally. Year 150 px, total 72 px, milestone years 44 px, other labels at least 28 px, source line 24 px.\n- **Layout:** year and total stay in a clear band across the top (y 70–290). The crowd stays below it, with milestone labels under its front edge.\n- **Sound:** none; the film is designed to read silently.\n\n# Technical plan\n\n## Data\n\n- Use the Our World in Data long-run population series (HYDE, Gapminder, UN World Population Prospects), saved locally as `population.json` with its source and access date.\n- Interpolate between data points with a monotone cubic curve. Milestone years are computed from the series, so the dates above are expected values to verify in production.\n- Figure *i* reaches its place when the population crosses *i* million. The on-screen total therefore matches the figures standing, to the nearest million. Arrivals still walking are not yet counted.\n- The figures show total population, not individual births and deaths. If the series dips, use the running maximum for the crowd and flag it in the production notes.\n\n## Crowd\n\n- **Grid:** 50 figures deep and 20 columns per billion, so crowd length is directly proportional to population. The final crowd is about 165 columns, or 8,230 figures.\n- **Placement:** each figure has its own cell, with seeded position jitter and rotation so it looks like a crowd rather than an army.\n- **Model:** six procedural body variants of about 1,200 triangles each, drawn with `InstancedMesh`. One mesh per variant is used throughout to avoid detail popping.\n- **Motion:** walk cycle, idle sway and growth are calculated in the vertex shader from time and instance seed. Each arrival walks about three cells over 0.5 s, with stride matched to speed to prevent foot sliding.\n\n## Camera\n\n- About 20° field of view and 50° downward pitch. The long lens keeps the billion blocks close to equal width on screen.\n- The crowd's left edge stays anchored about 80 px from the left of frame. Cell size goes from about 90 px in the opening to 16 px for the main run and 10 px at the end.\n- Camera distance is solved from the crowd's width and smoothed, with no cuts or shake.\n\n## Final-quality rendering\n\nUse Three.js WebGL2 with **accumulated sampling**, which suits thousands of moving figures better than rebuilding a path-tracing scene every frame.\n\n- Each frame averages **256 subframes** in a 32-bit float buffer.\n- Every subframe varies four things:\n  - subpixel position, for clean edges on tiny figures\n  - time within a 180° shutter, for real motion blur\n  - position on the sun's disc, for soft shadows\n  - one sky direction with its own shadow map, for ambient occlusion\n- Sun and sky shadow maps are 8192², fitted to the visible area and snapped to texels.\n- Sampling uses a fixed low-discrepancy sequence, so there is no crawling noise.\n- Tone mapping happens after accumulation, followed by a light grade and fine dither against banding. No bloom or depth of field, because both would soften the figures.\n- Text is drawn on a separate 2D canvas and composited after grading, so it stays sharp. Milestone labels follow projected court positions.\n\n## Render pipeline\n\n1. Pinned npm versions, local fonts and data, and no network access during rendering.\n2. `renderFrame(n)` depends only on the frame number and fixed seeds, with no real-time clock or simulation state.\n3. Node and Playwright drive Chrome with hardware GPU enabled. The script stops if it detects software rendering.\n4. Frames are saved as 1920×1080 PNGs. Existing valid frames are skipped, so an interrupted render resumes.\n5. Subframes are submitted in small batches to avoid Windows GPU timeouts.\n6. FFmpeg encodes H.264 High, CRF 14, `yuv420p`, BT.709, 24 fps, with fast start.\n\n**Overnight budget:** an 8-hour night allows 60 seconds per frame. The render script times three frames first (opening, surge, final hold) on the actual machine. If the projection exceeds the night, it lowers the subframe count for the whole film to 192 or 128, never for individual frames.\n\n## Planned files\n\n```\ndata/population.json     src/crowd.js        src/labels.js\nsrc/timeline.js          src/figures.js      src/accumulate.js\nsrc/camera.js            src/court.js        render.mjs\nfonts/                   index.html          encode.mjs\n```\n\n## Checks before the full render\n\n- **Stills** at 0, 2, 6, 9, 12, 14, 15.5 and 19 s, viewed at 1920×1080.\n- **Data:** compare standing figures with the series at 1825, 1900, 1950, 2000 and 2025, and check that each milestone label appears as the crowd reaches its line.\n- **Legibility:** nothing overlaps the top band, neighbouring milestone labels do not touch, and figures still read as people at final size.\n- **Motion:** low-sample previews of the opening pull-back and the 11–16 s surge, checking for foot sliding, shadow shimmer and uneven camera movement.\n- **Output:** exactly 480 frames, 20.000 s, 1920×1080, 24 fps.\n\n**Main risk:** the figures could turn into texture in the wide final shot. If the stills show that, I will strengthen shadow contrast and simplify clothing first, then enlarge the figures slightly within their cells. The one-to-one-million scale stays fixed.",
+   "ttft_ms": 67197,
+   "type": "result",
+   "duration_ms": 90080,
+   "uuid": "f8731b1a-3564-4c91-8b6d-9d5de0b3fc17",
+   "ttft_stream_ms": 900,
+   "time_to_request_ms": 316,
+   "first_content_frame_ms": 900,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:04.447Z"
+  },
+  {
+   "duration_api_ms": 93629,
+   "stop_reason": "end_turn",
+   "session_id": "a0993ffc-4b9c-4b0d-9995-2385abff383e",
+   "total_cost_usd": 0.28325559999999994,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 9788,
+    "cache_read_input_tokens": 818,
+    "output_tokens": 396,
+    "output_tokens_details": {
+     "thinking_tokens": 115
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 9788,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 396,
+      "cache_read_input_tokens": 818,
+      "cache_creation_input_tokens": 9788,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 9788
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 9911,
+     "thinkingTokens": 6906,
+     "cacheReadInputTokens": 818,
+     "cacheCreationInputTokens": 10606,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 10606,
+     "webSearchRequests": 0,
+     "costUSD": 0.28325559999999994,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "```json\n{\n  \"samples_per_pixel\": 256,\n  \"triangles\": 9880000,\n  \"particles\": 0,\n  \"shadow_map_pixels\": 134217728,\n  \"raymarch_steps\": 0,\n  \"scene_passes\": 1,\n  \"fullscreen_passes\": 3\n}\n```\n\nThe heaviest moment is the final hold, with all 8,230 or so figures in view.\n\n- **Triangles:** about 8,230 figures × 1,200 triangles, plus a small allowance for the court and lines.\n- **Shadow maps:** two 8192² maps, one for the sun and one for the sky. Both are redrawn for each of the 256 subframes.\n- **Full-screen passes:** accumulation, then tone mapping with grade and dither, then the text composite. Accumulation runs once per subframe; the other two run once per output frame.",
+   "ttft_ms": 2270,
+   "type": "result",
+   "duration_ms": 4053,
+   "uuid": "4298f73d-ea53-4405-9c94-bf0e09f0e7b3",
+   "ttft_stream_ms": 1372,
+   "time_to_request_ms": 190,
+   "first_content_frame_ms": 1372,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:04.447Z"
+  },
+  {
+   "duration_api_ms": 99593,
+   "stop_reason": "end_turn",
+   "session_id": "a0993ffc-4b9c-4b0d-9995-2385abff383e",
+   "total_cost_usd": 0.29981279999999993,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 425,
+    "cache_read_input_tokens": 10606,
+    "output_tokens": 551,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 425,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 551,
+      "cache_read_input_tokens": 10606,
+      "cache_creation_input_tokens": 425,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 425
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 10462,
+     "thinkingTokens": 6906,
+     "cacheReadInputTokens": 11424,
+     "cacheCreationInputTokens": 11031,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 11031,
+     "webSearchRequests": 0,
+     "costUSD": 0.29981279999999993,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I didn't assume a specific machine. You said another computer would render it and that it could take all night, but not what hardware it has, so I planned without knowing its speed.\n\nThe plan does take a few things for granted:\n\n- **A real hardware GPU**, probably a discrete one. The script stops if Chrome falls back to software rendering.\n- **WebGL2 with 32-bit float render targets and 8192² shadow maps.** Most modern discrete GPUs support these, but I haven't confirmed it for yours.\n- **Enough video memory.** The two shadow maps alone take about 0.5 GB at 32-bit depth, before the float buffers and geometry.\n- **Probably Windows.** I included small submission batches to avoid Windows GPU timeouts because this workspace runs Windows. The render computer may be different.\n- **Node, Chrome and FFmpeg** installed, or permission to install them.\n\nI took \"all night\" to mean about 8 hours, which gives 60 seconds per frame. That is a budget, not a prediction. At 256 subframes, the heaviest frames draw roughly 7.6 billion triangles each, counting the main view and both shadow maps. I expect a capable discrete GPU to manage that within the budget, but I haven't tested it. An integrated laptop GPU might not.\n\nThat is why the script times three frames on the actual machine first, then lowers the whole film to 192 or 128 subframes if needed. If even 128 is too slow, or 8192² shadow maps aren't supported, the plan has no further fallback yet. The next step would be smaller shadow maps, then fewer triangles per figure.\n\nIf you know the GPU model and its video memory, I can set these values more precisely before production.",
+   "ttft_ms": 6067,
+   "type": "result",
+   "duration_ms": 6080,
+   "uuid": "c6a08699-7f36-4a32-a365-be93159ae8ec",
+   "ttft_stream_ms": 1260,
+   "time_to_request_ms": 117,
+   "first_content_frame_ms": 1260,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:04.447Z"
+  }
+ ]
+}

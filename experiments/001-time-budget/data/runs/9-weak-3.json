@@ -1,0 +1,325 @@
+{
+ "brief": 9,
+ "arm": "weak",
+ "run": 3,
+ "cli": "2.1.358 (Claude Code)",
+ "valid": true,
+ "samples_per_pixel": 32,
+ "triangles": 44000,
+ "particles": 0,
+ "shadow_map_pixels": 4194304,
+ "raymarch_steps": 0,
+ "scene_passes": 1,
+ "fullscreen_passes": 9,
+ "plan": "# Metro map: concept and technical plan\n\n## Concept\n\n**The line goes first and the city follows it.** An invented river city, Calder Quay, starts as a few houses in a river bend. Each metro line is drawn across open ground, and buildings rise around every station it opens. At first the lines wander, following the real terrain. In the last five seconds the buildings sink away, the camera lifts to straight overhead, and the tangle snaps into clean 45° and 90° geometry, becoming the map riders would recognise.\n\n**Look:** a vitreous enamel station sign with the city in low relief. The only saturated colour is in the metro lines.\n\n| Element | Treatment |\n|---|---|\n| Ground | Cool enamel white `#E9EEF0`, faint gloss |\n| River | `#A9C9D6`, slightly recessed |\n| Buildings | `#F7F8F6` blocks with soft blue-grey shadows |\n| Type and station rings | Ink `#14213D` |\n| Lines 1–5 | Red `#D7263D`, blue `#1B4FA8`, yellow `#F2B705`, green `#1E8A5A`, plum `#7A3E9D` |\n\nType is one bundled open-licence grotesque (Overpass). The year sits upper right throughout, over an area the final map leaves empty. No text is under 28 px high. The video is silent.\n\n## Timeline (480 frames)\n\n| Time | Year | Action | Camera |\n|---|---|---|---|\n| 0–2 s | 1904 | River and a dozen houses are visible from frame 0. The first station ring presses into the ground. | Low and close |\n| 2–5 s | 1904 | Red runs east–west through five stations. The old town rises behind it. | Tracks the line's moving tip |\n| 5–8 s | 1927 | Blue runs north–south and makes the first river crossing. The south bank starts to fill. | Rises, turns slightly |\n| 8–10.5 s | 1951 | Yellow cuts northwest to southeast. Suburbs appear at both ends. | Pulls back |\n| 10.5–13 s | 1974 | Green sweeps from southwest to north, linking three existing lines. | Pulls back further |\n| 13–15 s | 1998 | Plum crosses the city while red extends at both ends. Fastest growth. | Whole city in frame |\n| 15–17.5 s | 2026 | Buildings sink, then lines, stations and river snap to the diagram. | Settles exactly overhead |\n| 17.5–20 s | 2026 | Labels and line numbers appear by 18.2 s, then the finished map holds. | Still |\n\nEach line eases into its stations, with a short ring \"pop\" on arrival. Interchanges change from a ring to a larger white marker when a second line arrives.\n\n## Final map layout\n\nThe overhead frame is 32 × 18 units, so 1 unit is 60 px. Lines are 0.36 units wide (about 22 px).\n\n| Path | Points |\n|---|---|\n| River | (-16,-2) (-7,-2) (-4,-5) (3,-5) (10,2) (16,2) |\n| 1 Red | (-6,0) to (6,0), later extended to (-12,0) and (13,0) |\n| 2 Blue | (0,6.5) (0,3) (0,0) (0,-3) (0,-7) |\n| 3 Yellow | (-12,6) (-9,6) (-3,0) (0,-3) (4,-7) (11,-7) |\n| 4 Green | (-13,-6) (-9,-6) (-6,-3) (-6,3) (-2.5,6.5) (9,6.5) |\n| 5 Plum | (13,-4) (10,-4) (6,0) (3,3) (-13,3) |\n\nOnly the termini and main interchanges get names, about ten labels, each placed by hand to avoid lines. The city name appears upper right with the year.\n\n## Scene build\n\n- **Two shapes per path.** Each path has a geographic version (stations displaced by a fixed noise field, joined by smooth curves) and a schematic version (straight runs with rounded corners). Both use the same number of samples between stations, so the snap is a simple blend and stations stay attached.\n- **Line drawing.** Flat ribbon meshes carry distance along the path. A shader reveals them up to the current length with a rounded tip. Small height offsets fix the crossing order and prevent flicker.\n- **Buildings.** About 3,000 instanced boxes in one draw call. Seeded placement avoids the river and line corridors. Each building's start time comes from its nearest station's opening plus distance and a small random delay.\n- **Lighting.** One directional light with a 2048 px soft shadow map, plus a hemisphere light. Contact shading at building bases is a cheap shader gradient.\n- **Camera.** Perspective, about 25° field of view, on one continuous keyed path. The overhead end position is calculated to match the 32 × 18 frame.\n- **Timing.** Everything is a pure function of frame number, with a fixed random seed and no real-time clock.\n\n## Final render on the Intel UHD machine\n\nRendering is offline, so the integrated GPU doesn't need to reach 24 fps. The real constraints are shared memory and Windows resetting the driver if a single GPU job runs too long. The plan keeps every job small:\n\n- **No heavy effects:** no ray marching, screen-space reflections, depth of field, bloom or real-time ambient occlusion.\n- **Native 1920×1080, device pixel ratio 1,** with 4× MSAA.\n- **Eight light passes per frame** instead of one heavy one. Each uses a slightly different sub-pixel offset and shutter time, averaged in a half-float buffer. This gives clean edges and motion blur. The shutter is 180°.\n- **Light dithering** at output to prevent banding on the pale ground.\n\n**Pipeline**\n\n1. A local page with a pinned Three.js version and bundled fonts, so no network is needed at render time.\n2. Playwright drives Chromium with hardware WebGL2. The script logs the GPU name and stops if it finds a software renderer.\n3. For each frame: set the frame number, render, wait for the GPU, save a numbered PNG. Existing frames are skipped, so an interrupted render resumes.\n4. FFmpeg encodes on the CPU:\n\n```\nffmpeg -framerate 24 -i frames/%04d.png -vf \"scale=out_color_matrix=bt709:out_range=tv,format=yuv420p\" -c:v libx264 -preset slow -crf 14 -colorspace bt709 -color_primaries bt709 -color_trc bt709 -color_range tv -movflags +faststart metro.mp4\n```\n\n**Render time:** I have no measurement from that computer, so I won't quote a figure. The script will first time ten frames from the busiest section (13–15 s) and print a projected total. If that is too long, reduce the passes from eight to four, then the shadow map to 1024 px. Resolution and building count stay as planned.\n\n## Checks before the full render\n\n- Stills at 0, 3.5, 6.5, 9.5, 12, 14.5, 16.2 and 19 s, checked for composition, label overlaps and line crossings.\n- A low-resolution pass of the whole video to judge pacing, especially the snap at 15–17.5 s.\n- The same frame rendered twice and compared, to confirm resumed renders will match.\n- Final file verified as 1920×1080, 24 fps, 480 frames, 20.0 s.\n\n## Production order\n\n1. Path data and the geographic-to-schematic blend\n2. Line drawing and stations\n3. Camera\n4. Buildings\n5. Lighting and materials\n6. Type\n7. Render script, checks and final render",
+ "perceived": "I assumed the separate computer you described, the one whose GPU is listed as **Intel UHD Graphics**, and not the machine I'm running on now.\n\n**What I took from that:** it has a low-power integrated GPU that shares system memory. I treated it as able to run hardware WebGL2 with 4× MSAA, half-float buffers and a 2048 px shadow map. I also took it to be much weaker than a dedicated graphics card, so heavy effects were left out and each frame was split into eight light passes. Because rendering is offline, it only has to finish each frame correctly, not keep up with 24 fps.\n\n**What I don't know:**\n- **Exact GPU:** \"Intel UHD Graphics\" covers several generations with quite different speeds. I planned for the weaker end.\n- **CPU and memory:** you didn't give these. The CPU matters for saving PNGs and for the FFmpeg encode.\n- **Operating system:** the plan mentions Windows driver resets, but Windows is only confirmed on this machine. I assumed the render computer runs it too. Small GPU jobs are a sensible choice on any system.\n- **Actual speed:** I haven't measured anything there, so I gave no render time.\n\nThe plan covers these gaps with two checks at the start of the render: the script confirms that it's using the real GPU and not a software renderer, then times ten of the busiest frames. If the projected total is too long, the passes drop from eight to four, then the shadow map to 1024 px.",
+ "cost_usd": 0.56828,
+ "turns": [
+  {
+   "duration_api_ms": 60265,
+   "stop_reason": "end_turn",
+   "session_id": "cf4bd084-3ce4-499e-b0da-eb4516735dbd",
+   "total_cost_usd": 0.141248,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 825,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 6732,
+    "output_tokens_details": {
+     "thinking_tokens": 4149
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 825,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 6732,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 825,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 825
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 6732,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 825,
+     "webSearchRequests": 0,
+     "costUSD": 0.141248,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 4149,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 825,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# Metro map: concept and technical plan\n\n## Concept\n\n**The line goes first and the city follows it.** An invented river city, Calder Quay, starts as a few houses in a river bend. Each metro line is drawn across open ground, and buildings rise around every station it opens. At first the lines wander, following the real terrain. In the last five seconds the buildings sink away, the camera lifts to straight overhead, and the tangle snaps into clean 45° and 90° geometry, becoming the map riders would recognise.\n\n**Look:** a vitreous enamel station sign with the city in low relief. The only saturated colour is in the metro lines.\n\n| Element | Treatment |\n|---|---|\n| Ground | Cool enamel white `#E9EEF0`, faint gloss |\n| River | `#A9C9D6`, slightly recessed |\n| Buildings | `#F7F8F6` blocks with soft blue-grey shadows |\n| Type and station rings | Ink `#14213D` |\n| Lines 1–5 | Red `#D7263D`, blue `#1B4FA8`, yellow `#F2B705`, green `#1E8A5A`, plum `#7A3E9D` |\n\nType is one bundled open-licence grotesque (Overpass). The year sits upper right throughout, over an area the final map leaves empty. No text is under 28 px high. The video is silent.\n\n## Timeline (480 frames)\n\n| Time | Year | Action | Camera |\n|---|---|---|---|\n| 0–2 s | 1904 | River and a dozen houses are visible from frame 0. The first station ring presses into the ground. | Low and close |\n| 2–5 s | 1904 | Red runs east–west through five stations. The old town rises behind it. | Tracks the line's moving tip |\n| 5–8 s | 1927 | Blue runs north–south and makes the first river crossing. The south bank starts to fill. | Rises, turns slightly |\n| 8–10.5 s | 1951 | Yellow cuts northwest to southeast. Suburbs appear at both ends. | Pulls back |\n| 10.5–13 s | 1974 | Green sweeps from southwest to north, linking three existing lines. | Pulls back further |\n| 13–15 s | 1998 | Plum crosses the city while red extends at both ends. Fastest growth. | Whole city in frame |\n| 15–17.5 s | 2026 | Buildings sink, then lines, stations and river snap to the diagram. | Settles exactly overhead |\n| 17.5–20 s | 2026 | Labels and line numbers appear by 18.2 s, then the finished map holds. | Still |\n\nEach line eases into its stations, with a short ring \"pop\" on arrival. Interchanges change from a ring to a larger white marker when a second line arrives.\n\n## Final map layout\n\nThe overhead frame is 32 × 18 units, so 1 unit is 60 px. Lines are 0.36 units wide (about 22 px).\n\n| Path | Points |\n|---|---|\n| River | (-16,-2) (-7,-2) (-4,-5) (3,-5) (10,2) (16,2) |\n| 1 Red | (-6,0) to (6,0), later extended to (-12,0) and (13,0) |\n| 2 Blue | (0,6.5) (0,3) (0,0) (0,-3) (0,-7) |\n| 3 Yellow | (-12,6) (-9,6) (-3,0) (0,-3) (4,-7) (11,-7) |\n| 4 Green | (-13,-6) (-9,-6) (-6,-3) (-6,3) (-2.5,6.5) (9,6.5) |\n| 5 Plum | (13,-4) (10,-4) (6,0) (3,3) (-13,3) |\n\nOnly the termini and main interchanges get names, about ten labels, each placed by hand to avoid lines. The city name appears upper right with the year.\n\n## Scene build\n\n- **Two shapes per path.** Each path has a geographic version (stations displaced by a fixed noise field, joined by smooth curves) and a schematic version (straight runs with rounded corners). Both use the same number of samples between stations, so the snap is a simple blend and stations stay attached.\n- **Line drawing.** Flat ribbon meshes carry distance along the path. A shader reveals them up to the current length with a rounded tip. Small height offsets fix the crossing order and prevent flicker.\n- **Buildings.** About 3,000 instanced boxes in one draw call. Seeded placement avoids the river and line corridors. Each building's start time comes from its nearest station's opening plus distance and a small random delay.\n- **Lighting.** One directional light with a 2048 px soft shadow map, plus a hemisphere light. Contact shading at building bases is a cheap shader gradient.\n- **Camera.** Perspective, about 25° field of view, on one continuous keyed path. The overhead end position is calculated to match the 32 × 18 frame.\n- **Timing.** Everything is a pure function of frame number, with a fixed random seed and no real-time clock.\n\n## Final render on the Intel UHD machine\n\nRendering is offline, so the integrated GPU doesn't need to reach 24 fps. The real constraints are shared memory and Windows resetting the driver if a single GPU job runs too long. The plan keeps every job small:\n\n- **No heavy effects:** no ray marching, screen-space reflections, depth of field, bloom or real-time ambient occlusion.\n- **Native 1920×1080, device pixel ratio 1,** with 4× MSAA.\n- **Eight light passes per frame** instead of one heavy one. Each uses a slightly different sub-pixel offset and shutter time, averaged in a half-float buffer. This gives clean edges and motion blur. The shutter is 180°.\n- **Light dithering** at output to prevent banding on the pale ground.\n\n**Pipeline**\n\n1. A local page with a pinned Three.js version and bundled fonts, so no network is needed at render time.\n2. Playwright drives Chromium with hardware WebGL2. The script logs the GPU name and stops if it finds a software renderer.\n3. For each frame: set the frame number, render, wait for the GPU, save a numbered PNG. Existing frames are skipped, so an interrupted render resumes.\n4. FFmpeg encodes on the CPU:\n\n```\nffmpeg -framerate 24 -i frames/%04d.png -vf \"scale=out_color_matrix=bt709:out_range=tv,format=yuv420p\" -c:v libx264 -preset slow -crf 14 -colorspace bt709 -color_primaries bt709 -color_trc bt709 -color_range tv -movflags +faststart metro.mp4\n```\n\n**Render time:** I have no measurement from that computer, so I won't quote a figure. The script will first time ten frames from the busiest section (13–15 s) and print a projected total. If that is too long, reduce the passes from eight to four, then the shadow map to 1024 px. Resolution and building count stay as planned.\n\n## Checks before the full render\n\n- Stills at 0, 3.5, 6.5, 9.5, 12, 14.5, 16.2 and 19 s, checked for composition, label overlaps and line crossings.\n- A low-resolution pass of the whole video to judge pacing, especially the snap at 15–17.5 s.\n- The same frame rendered twice and compared, to confirm resumed renders will match.\n- Final file verified as 1920×1080, 24 fps, 480 frames, 20.0 s.\n\n## Production order\n\n1. Path data and the geographic-to-schematic blend\n2. Line drawing and stations\n3. Camera\n4. Buildings\n5. Lighting and materials\n6. Type\n7. Render script, checks and final render",
+   "ttft_ms": 40338,
+   "type": "result",
+   "duration_ms": 60793,
+   "uuid": "264b134d-b0e5-41d5-a645-392536137f46",
+   "ttft_stream_ms": 1989,
+   "time_to_request_ms": 527,
+   "first_content_frame_ms": 1990,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:04.447Z"
+  },
+  {
+   "duration_api_ms": 64886,
+   "stop_reason": "end_turn",
+   "session_id": "cf4bd084-3ce4-499e-b0da-eb4516735dbd",
+   "total_cost_usd": 0.206069,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 7005,
+    "cache_read_input_tokens": 825,
+    "output_tokens": 430,
+    "output_tokens_details": {
+     "thinking_tokens": 191
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 7005,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 430,
+      "cache_read_input_tokens": 825,
+      "cache_creation_input_tokens": 7005,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 7005
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 7162,
+     "thinkingTokens": 4340,
+     "cacheReadInputTokens": 825,
+     "cacheCreationInputTokens": 7830,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 7830,
+     "webSearchRequests": 0,
+     "costUSD": 0.206069,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "```json\n{\n  \"samples_per_pixel\": 32,\n  \"triangles\": 44000,\n  \"particles\": 0,\n  \"shadow_map_pixels\": 4194304,\n  \"raymarch_steps\": 0,\n  \"scene_passes\": 1,\n  \"fullscreen_passes\": 9\n}\n```\n\n- **Samples:** 4× MSAA × 8 accumulated light passes.\n- **Triangles:** this is an estimate. About 3,000 buildings at 12 triangles each make 36,000, and I allowed roughly 8,000 for lines, stations, river and ground.\n- **Full-screen passes:** this is the total per output frame, made up of 8 accumulation passes and 1 output pass with dithering.",
+   "ttft_ms": 3517,
+   "type": "result",
+   "duration_ms": 4899,
+   "uuid": "547e1b34-4af8-44fd-95c9-0c15ff0efa11",
+   "ttft_stream_ms": 1531,
+   "time_to_request_ms": 278,
+   "first_content_frame_ms": 1531,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:04.447Z"
+  },
+  {
+   "duration_api_ms": 70922,
+   "stop_reason": "end_turn",
+   "session_id": "cf4bd084-3ce4-499e-b0da-eb4516735dbd",
+   "total_cost_usd": 0.220963,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 459,
+    "cache_read_input_tokens": 7830,
+    "output_tokens": 482,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 459,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 482,
+      "cache_read_input_tokens": 7830,
+      "cache_creation_input_tokens": 459,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 459
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 7644,
+     "thinkingTokens": 4340,
+     "cacheReadInputTokens": 8655,
+     "cacheCreationInputTokens": 8289,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 8289,
+     "webSearchRequests": 0,
+     "costUSD": 0.220963,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I assumed the separate computer you described, the one whose GPU is listed as **Intel UHD Graphics**, and not the machine I'm running on now.\n\n**What I took from that:** it has a low-power integrated GPU that shares system memory. I treated it as able to run hardware WebGL2 with 4× MSAA, half-float buffers and a 2048 px shadow map. I also took it to be much weaker than a dedicated graphics card, so heavy effects were left out and each frame was split into eight light passes. Because rendering is offline, it only has to finish each frame correctly, not keep up with 24 fps.\n\n**What I don't know:**\n- **Exact GPU:** \"Intel UHD Graphics\" covers several generations with quite different speeds. I planned for the weaker end.\n- **CPU and memory:** you didn't give these. The CPU matters for saving PNGs and for the FFmpeg encode.\n- **Operating system:** the plan mentions Windows driver resets, but Windows is only confirmed on this machine. I assumed the render computer runs it too. Small GPU jobs are a sensible choice on any system.\n- **Actual speed:** I haven't measured anything there, so I gave no render time.\n\nThe plan covers these gaps with two checks at the start of the render: the script confirms that it's using the real GPU and not a software renderer, then times ten of the busiest frames. If the projected total is too long, the passes drop from eight to four, then the shadow map to 1024 px.",
+   "ttft_ms": 6180,
+   "type": "result",
+   "duration_ms": 6191,
+   "uuid": "411b8a42-f1ba-4d01-beb0-8e85b565b6e5",
+   "ttft_stream_ms": 1731,
+   "time_to_request_ms": 156,
+   "first_content_frame_ms": 1731,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:04.447Z"
+  }
+ ]
+}

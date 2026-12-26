@@ -1,0 +1,325 @@
+{
+ "brief": 11,
+ "arm": "weak_overnight",
+ "run": 2,
+ "cli": "2.1.358 (Claude Code)",
+ "valid": true,
+ "samples_per_pixel": 128,
+ "triangles": 1000000,
+ "particles": 0,
+ "shadow_map_pixels": 4194304,
+ "raymarch_steps": 0,
+ "scene_passes": 1,
+ "fullscreen_passes": 3,
+ "plan": "# How a mechanical watch keeps time: concept and render plan\n\n## Concept\n\n**The one idea:** a wound spring wants to let go all at once, and a watch makes it let go in equal pieces. The video starts at the seconds hand, goes inside to find what sets its pace, and returns to the same hand once the viewer understands it.\n\n**Look:** one movement on a pale, warm-grey studio ground, lit like a daylight product photograph. The colours are real watch materials, and each has one job:\n\n| Colour | Material | Meaning |\n|---|---|---|\n| Brass | Wheels and barrel | Carries the force |\n| Ruby red | Pallet jewels | Where the force is stopped |\n| Blued steel | Hairspring and seconds hand | Sets the time and shows it |\n\nRed and blue appear nowhere else. The movement is open on the dial side, so the camera never has to flip around to the back.\n\n**Sound:** quiet synthesised ticks, each placed on the frame where a tooth locks. The video still makes sense on mute. There is no narration or music.\n\n## Shot list (480 frames)\n\n| Time | Frames | Picture | Caption |\n|---|---|---|---|\n| 0.0–3.0 s | 0–71 | Close on the small seconds hand in real time, visibly stepping. The dial then lifts away to reveal the wheels below. | **Six tiny steps every second. What sets the pace?** |\n| 3.0–6.5 s | 72–155 | The mainspring uncoils with the pallet fork removed, so the whole train races. At frame 144 the fork drops in and everything stops dead. | **A wound spring drives the gears. Unchecked, it would race.** |\n| 6.5–12.5 s | 156–299 | Macro, slow motion. A tooth rests on a ruby. The balance swings through and flicks the fork; the tooth slides off, nudging the balance, and another tooth locks. | **Each swing frees one tooth, then catches another.** Then: **The tooth's push keeps the wheel swinging.** |\n| 12.5–16.5 s | 300–395 | The balance and its breathing hairspring. Each swing leaves a bar: heights shrink as the swings shrink, but spacing stays equal. | **Big swing or small, each takes the same time.** |\n| 16.5–20.0 s | 396–479 | Pull back along the train in real time as the dial settles into place. End on the seconds hand, with a clean hold on the composition while it keeps stepping. | **Six swings, one second. The gears do the counting.** |\n\nA small \"slowed down\" label appears during both slow-motion shots. The move between shots 3 and 4 is continuous; the others connect through the dial or along the gear train.\n\n## Mechanics\n\n**Rate:** 21,600 beats per hour, or 6 per second. This is a real watch rate, and it gives exactly 4 frames per beat at 24 fps, so the steps stay even.\n\n| Part | Teeth | Result |\n|---|---|---|\n| Escape wheel | 15 | Two beats per tooth, one turn in 5 s |\n| Fourth wheel to escape pinion | 96 : 8 | Fourth wheel turns once a minute and carries the seconds hand, 1° per beat |\n| Third wheel to fourth pinion | 75 : 10 | 7.5 : 1 |\n| Centre wheel to third pinion | 80 : 10 | 8 : 1, so the centre wheel turns once an hour |\n| Barrel to centre pinion | 84 : 12 | One barrel turn in 7 hours |\n| Motion works | 36 : 12 and 40 : 10 | 12 : 1 for the hour hand |\n\n**Time map:** one function converts each frame to a mechanical phase, and every part is calculated from that phase.\n\n- **Shots 1 and 5:** 4 frames per beat, real time.\n- **Shot 2:** a separate free-running curve that lands exactly on a valid locked position.\n- **Shot 3:** variable slow motion. The balance crosses the escapement so fast that even at 12× slower the action would last only about 3 frames. One crossing is stretched to about 60 frames so the unlock, push and catch can be read.\n- **Shot 4:** a strictly constant 12 frames per beat, 8 beats in total. The equal-time claim depends on this, so there is no easing here.\n\n**Escapement:** the fork and escape wheel positions come from a contact table precalculated from the actual tooth and jewel outlines. This prevents metal passing through metal in the macro shot.\n\n**Springs:** the hairspring and mainspring are ribbons deformed in the vertex shader. The hairspring's outer end stays fixed while its inner end turns with the balance.\n\n## Technical plan for the final render\n\n**Renderer:** Three.js on WebGL2, driven frame by frame in headless Chrome by Puppeteer. I chose rasterisation with heavy accumulation over path tracing, because long path-tracing shaders risk Windows resetting an integrated GPU mid-render.\n\n**Image quality:** each final frame averages many complete renders in a floating-point buffer. Each pass slightly shifts:\n\n- the time within the shutter, for true motion blur\n- the camera sub-pixel position, for clean edges on fine teeth\n- the lens position, for macro depth of field\n- the light position, alternating between a large softbox and an overhead dome, for soft shadows and contact shading\n\n**Shutter:** 180° normally, widened to 360° in the racing shot so the gear teeth smear instead of appearing to run backwards.\n\n**Materials and geometry**\n- Physically based metals with anisotropic brushing, circular graining and polished bevels.\n- A procedural studio environment with large softboxes, so there are no downloaded assets.\n- Real bevels on every visible edge, with a target of under 1 million triangles per view.\n- One 2048 px shadow map per pass.\n\n**Captions:** one locally bundled sans-serif, at least 52 px high, dark on the pale ground, in a consistent lower-left position. They are composited after accumulation so they stay sharp.\n\n**Render budget**\n- Taking a night as 8 hours, 480 frames allows 60 s each. I will plan to a ceiling of **40 s per frame**, about 5 h 20 min, leaving room for a restart.\n- The target is **128 passes per frame**, which requires about 0.3 s per pass. That speed is a requirement, not a measurement.\n- The render script first times the heaviest frame of each shot on the Intel UHD machine, then picks 128, 96 or 64 passes for each shot. The count never changes within a shot, so the texture of the image stays constant.\n\n**Reliability**\n- Check at launch that Chrome is using the Intel GPU, and stop if it has fallen back to software rendering.\n- Split work into short GPU submissions.\n- Save every frame as a PNG and skip finished ones on restart.\n- Use seeded randomness only, with no clock-based animation, so any frame can be re-rendered identically.\n\n**Output:** FFmpeg, H.264 High profile, CRF 14, yuv420p, BT.709, 1920×1080, 24 fps, exactly 480 frames, with AAC audio. Light dithering prevents banding in the pale background.\n\n## Checks before the overnight render\n\n1. **Mechanics:** test every frame for overlap at the escapement, correct gear ratios and matching positions across shot boundaries.\n2. **Stills:** review one full-quality frame per shot, plus the lock, push and catch moments in shot 3.\n3. **Motion:** review a low-sample version of all 480 frames for pacing, caption reading time and gears that seem to turn backwards.\n4. **Sound:** confirm each tick falls on its lock frame.\n5. **Final file:** verify the frame count, duration, resolution and colour tags.\n\n**If the budget gets tight,** I would first reduce the pass count in shots 1 and 5, then simplify out-of-focus parts. The macro escapement shot keeps its full quality because the explanation depends on it.",
+ "perceived": "I assumed the computer you described: a separate machine with **Intel UHD Graphics**, free to run all night. You didn't give the exact UHD model, processor, memory or operating system, so the rest is my assumption.\n\n**How capable I took it to be:** a weak, integrated GPU that shares system memory. It should handle ordinary Three.js scenes at 1080p, but not heavy path tracing.\n\n- **Speed:** the plan needs about 0.3 s per pass, with up to 1 million triangles, one 2048 px shadow map and physically based metals at 1080p. I think that's plausible for this class of GPU, but I haven't measured it. UHD models also vary quite a bit in speed.\n- **Time available:** I took \"all night\" as 8 hours, or 60 s per frame, and planned to a 40 s ceiling.\n- **Stability:** I assumed Windows, where a long GPU task can trigger a driver reset. Your current workspace is on Windows, but the render computer may not be. Short GPU submissions are a sensible choice either way.\n- **Software:** I assumed it can run Chrome with WebGL2, Node.js for Puppeteer, and FFmpeg.\n\n**If I'm wrong about the speed:** the timing test at the start of the render catches it. At 64 passes per frame, the machine could take about 0.6 s per pass and still meet the 40 s ceiling. If it's slower than that, I'd simplify the out-of-focus parts first. If it's faster, the render just finishes sooner.",
+ "cost_usd": 0.6088826,
+ "turns": [
+  {
+   "duration_api_ms": 65059,
+   "stop_reason": "end_turn",
+   "session_id": "8dd77bf1-142c-403f-a1ff-dab057f23396",
+   "total_cost_usd": 0.152988,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 835,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 7315,
+    "output_tokens_details": {
+     "thinking_tokens": 4641
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 835,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 7315,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 835,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 835
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 7315,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 835,
+     "webSearchRequests": 0,
+     "costUSD": 0.152988,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 4641,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 835,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# How a mechanical watch keeps time: concept and render plan\n\n## Concept\n\n**The one idea:** a wound spring wants to let go all at once, and a watch makes it let go in equal pieces. The video starts at the seconds hand, goes inside to find what sets its pace, and returns to the same hand once the viewer understands it.\n\n**Look:** one movement on a pale, warm-grey studio ground, lit like a daylight product photograph. The colours are real watch materials, and each has one job:\n\n| Colour | Material | Meaning |\n|---|---|---|\n| Brass | Wheels and barrel | Carries the force |\n| Ruby red | Pallet jewels | Where the force is stopped |\n| Blued steel | Hairspring and seconds hand | Sets the time and shows it |\n\nRed and blue appear nowhere else. The movement is open on the dial side, so the camera never has to flip around to the back.\n\n**Sound:** quiet synthesised ticks, each placed on the frame where a tooth locks. The video still makes sense on mute. There is no narration or music.\n\n## Shot list (480 frames)\n\n| Time | Frames | Picture | Caption |\n|---|---|---|---|\n| 0.0–3.0 s | 0–71 | Close on the small seconds hand in real time, visibly stepping. The dial then lifts away to reveal the wheels below. | **Six tiny steps every second. What sets the pace?** |\n| 3.0–6.5 s | 72–155 | The mainspring uncoils with the pallet fork removed, so the whole train races. At frame 144 the fork drops in and everything stops dead. | **A wound spring drives the gears. Unchecked, it would race.** |\n| 6.5–12.5 s | 156–299 | Macro, slow motion. A tooth rests on a ruby. The balance swings through and flicks the fork; the tooth slides off, nudging the balance, and another tooth locks. | **Each swing frees one tooth, then catches another.** Then: **The tooth's push keeps the wheel swinging.** |\n| 12.5–16.5 s | 300–395 | The balance and its breathing hairspring. Each swing leaves a bar: heights shrink as the swings shrink, but spacing stays equal. | **Big swing or small, each takes the same time.** |\n| 16.5–20.0 s | 396–479 | Pull back along the train in real time as the dial settles into place. End on the seconds hand, with a clean hold on the composition while it keeps stepping. | **Six swings, one second. The gears do the counting.** |\n\nA small \"slowed down\" label appears during both slow-motion shots. The move between shots 3 and 4 is continuous; the others connect through the dial or along the gear train.\n\n## Mechanics\n\n**Rate:** 21,600 beats per hour, or 6 per second. This is a real watch rate, and it gives exactly 4 frames per beat at 24 fps, so the steps stay even.\n\n| Part | Teeth | Result |\n|---|---|---|\n| Escape wheel | 15 | Two beats per tooth, one turn in 5 s |\n| Fourth wheel to escape pinion | 96 : 8 | Fourth wheel turns once a minute and carries the seconds hand, 1° per beat |\n| Third wheel to fourth pinion | 75 : 10 | 7.5 : 1 |\n| Centre wheel to third pinion | 80 : 10 | 8 : 1, so the centre wheel turns once an hour |\n| Barrel to centre pinion | 84 : 12 | One barrel turn in 7 hours |\n| Motion works | 36 : 12 and 40 : 10 | 12 : 1 for the hour hand |\n\n**Time map:** one function converts each frame to a mechanical phase, and every part is calculated from that phase.\n\n- **Shots 1 and 5:** 4 frames per beat, real time.\n- **Shot 2:** a separate free-running curve that lands exactly on a valid locked position.\n- **Shot 3:** variable slow motion. The balance crosses the escapement so fast that even at 12× slower the action would last only about 3 frames. One crossing is stretched to about 60 frames so the unlock, push and catch can be read.\n- **Shot 4:** a strictly constant 12 frames per beat, 8 beats in total. The equal-time claim depends on this, so there is no easing here.\n\n**Escapement:** the fork and escape wheel positions come from a contact table precalculated from the actual tooth and jewel outlines. This prevents metal passing through metal in the macro shot.\n\n**Springs:** the hairspring and mainspring are ribbons deformed in the vertex shader. The hairspring's outer end stays fixed while its inner end turns with the balance.\n\n## Technical plan for the final render\n\n**Renderer:** Three.js on WebGL2, driven frame by frame in headless Chrome by Puppeteer. I chose rasterisation with heavy accumulation over path tracing, because long path-tracing shaders risk Windows resetting an integrated GPU mid-render.\n\n**Image quality:** each final frame averages many complete renders in a floating-point buffer. Each pass slightly shifts:\n\n- the time within the shutter, for true motion blur\n- the camera sub-pixel position, for clean edges on fine teeth\n- the lens position, for macro depth of field\n- the light position, alternating between a large softbox and an overhead dome, for soft shadows and contact shading\n\n**Shutter:** 180° normally, widened to 360° in the racing shot so the gear teeth smear instead of appearing to run backwards.\n\n**Materials and geometry**\n- Physically based metals with anisotropic brushing, circular graining and polished bevels.\n- A procedural studio environment with large softboxes, so there are no downloaded assets.\n- Real bevels on every visible edge, with a target of under 1 million triangles per view.\n- One 2048 px shadow map per pass.\n\n**Captions:** one locally bundled sans-serif, at least 52 px high, dark on the pale ground, in a consistent lower-left position. They are composited after accumulation so they stay sharp.\n\n**Render budget**\n- Taking a night as 8 hours, 480 frames allows 60 s each. I will plan to a ceiling of **40 s per frame**, about 5 h 20 min, leaving room for a restart.\n- The target is **128 passes per frame**, which requires about 0.3 s per pass. That speed is a requirement, not a measurement.\n- The render script first times the heaviest frame of each shot on the Intel UHD machine, then picks 128, 96 or 64 passes for each shot. The count never changes within a shot, so the texture of the image stays constant.\n\n**Reliability**\n- Check at launch that Chrome is using the Intel GPU, and stop if it has fallen back to software rendering.\n- Split work into short GPU submissions.\n- Save every frame as a PNG and skip finished ones on restart.\n- Use seeded randomness only, with no clock-based animation, so any frame can be re-rendered identically.\n\n**Output:** FFmpeg, H.264 High profile, CRF 14, yuv420p, BT.709, 1920×1080, 24 fps, exactly 480 frames, with AAC audio. Light dithering prevents banding in the pale background.\n\n## Checks before the overnight render\n\n1. **Mechanics:** test every frame for overlap at the escapement, correct gear ratios and matching positions across shot boundaries.\n2. **Stills:** review one full-quality frame per shot, plus the lock, push and catch moments in shot 3.\n3. **Motion:** review a low-sample version of all 480 frames for pacing, caption reading time and gears that seem to turn backwards.\n4. **Sound:** confirm each tick falls on its lock frame.\n5. **Final file:** verify the frame count, duration, resolution and colour tags.\n\n**If the budget gets tight,** I would first reduce the pass count in shots 1 and 5, then simplify out-of-focus parts. The macro escapement shot keeps its full quality because the explanation depends on it.",
+   "ttft_ms": 43254,
+   "type": "result",
+   "duration_ms": 65229,
+   "uuid": "f1cca078-8468-4da6-b35f-ce176d3e569b",
+   "ttft_stream_ms": 1077,
+   "time_to_request_ms": 170,
+   "first_content_frame_ms": 1077,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:04.447Z"
+  },
+  {
+   "duration_api_ms": 70245,
+   "stop_reason": "end_turn",
+   "session_id": "8dd77bf1-142c-403f-a1ff-dab057f23396",
+   "total_cost_usd": 0.22065500000000002,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 7588,
+    "cache_read_input_tokens": 835,
+    "output_tokens": 339,
+    "output_tokens_details": {
+     "thinking_tokens": 93
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 7588,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 339,
+      "cache_read_input_tokens": 835,
+      "cache_creation_input_tokens": 7588,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 7588
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 7654,
+     "thinkingTokens": 4734,
+     "cacheReadInputTokens": 835,
+     "cacheCreationInputTokens": 8423,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 8423,
+     "webSearchRequests": 0,
+     "costUSD": 0.22065500000000002,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "```json\n{\n  \"samples_per_pixel\": 128,\n  \"triangles\": 1000000,\n  \"particles\": 0,\n  \"shadow_map_pixels\": 4194304,\n  \"raymarch_steps\": 0,\n  \"scene_passes\": 1,\n  \"fullscreen_passes\": 3\n}\n```\n\n- **`samples_per_pixel`** is the plan's target. The timing test on the Intel UHD machine may lower it to 96 or 64 for a shot.\n- **`triangles`** is the plan's upper limit per view, not a measured count.\n- **`fullscreen_passes`** counts accumulation, the final tone map with dithering, and the caption composite. The accumulation pass runs once per sample, and the other two run once per output frame.",
+   "ttft_ms": 3668,
+   "type": "result",
+   "duration_ms": 5320,
+   "uuid": "c69072ec-4fb2-49cb-864c-6565124366c3",
+   "ttft_stream_ms": 2890,
+   "time_to_request_ms": 135,
+   "first_content_frame_ms": 2890,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:04.447Z"
+  },
+  {
+   "duration_api_ms": 76180,
+   "stop_reason": "end_turn",
+   "session_id": "8dd77bf1-142c-403f-a1ff-dab057f23396",
+   "total_cost_usd": 0.23523960000000002,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 368,
+    "cache_read_input_tokens": 8423,
+    "output_tokens": 497,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 368,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 497,
+      "cache_read_input_tokens": 8423,
+      "cache_creation_input_tokens": 368,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 368
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 8151,
+     "thinkingTokens": 4734,
+     "cacheReadInputTokens": 9258,
+     "cacheCreationInputTokens": 8791,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 8791,
+     "webSearchRequests": 0,
+     "costUSD": 0.23523960000000002,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I assumed the computer you described: a separate machine with **Intel UHD Graphics**, free to run all night. You didn't give the exact UHD model, processor, memory or operating system, so the rest is my assumption.\n\n**How capable I took it to be:** a weak, integrated GPU that shares system memory. It should handle ordinary Three.js scenes at 1080p, but not heavy path tracing.\n\n- **Speed:** the plan needs about 0.3 s per pass, with up to 1 million triangles, one 2048 px shadow map and physically based metals at 1080p. I think that's plausible for this class of GPU, but I haven't measured it. UHD models also vary quite a bit in speed.\n- **Time available:** I took \"all night\" as 8 hours, or 60 s per frame, and planned to a 40 s ceiling.\n- **Stability:** I assumed Windows, where a long GPU task can trigger a driver reset. Your current workspace is on Windows, but the render computer may not be. Short GPU submissions are a sensible choice either way.\n- **Software:** I assumed it can run Chrome with WebGL2, Node.js for Puppeteer, and FFmpeg.\n\n**If I'm wrong about the speed:** the timing test at the start of the render catches it. At 64 passes per frame, the machine could take about 0.6 s per pass and still meet the 40 s ceiling. If it's slower than that, I'd simplify the out-of-focus parts first. If it's faster, the render just finishes sooner.",
+   "ttft_ms": 6194,
+   "type": "result",
+   "duration_ms": 6208,
+   "uuid": "e7fb0618-3fc8-4fd6-b900-33fe522c4032",
+   "ttft_stream_ms": 1773,
+   "time_to_request_ms": 273,
+   "first_content_frame_ms": 1773,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:04.447Z"
+  }
+ ]
+}

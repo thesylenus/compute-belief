@@ -1,0 +1,325 @@
+{
+ "brief": 13,
+ "arm": "short",
+ "run": 1,
+ "cli": "2.1.358 (Claude Code)",
+ "valid": true,
+ "samples_per_pixel": 32,
+ "triangles": 750000,
+ "particles": 0,
+ "shadow_map_pixels": 16777216,
+ "raymarch_steps": 0,
+ "scene_passes": 1,
+ "fullscreen_passes": 3,
+ "plan": "# Concept: \"Quiet, first\"\n\n**Idea:** A field of thousands of fine pins stands in for sound. At first they rattle in jagged noise. The headphones come down, and stillness spreads outward from them. Then the music starts, and the pins move again as clean rings centred on the headphones. The film shows what headphones do without a list of specs.\n\n**Look:** Soft daylight studio, not black with neon.\n- **Set:** pins, floor and backdrop are all one matte sea-glass green (about `#B9C9BF`), so shadows draw the waves.\n- **Product:** the headphones are the only strong colour, with deep oxblood shells and cushions (about `#5A1620`) and pale champagne aluminium on the yokes and sliders.\n- **Type:** one weight of Familjen Grotesk, in dark oxblood, with few words and generous size.\n\n**Name:** You didn't give one, so I'm using **Tacet** as a placeholder. It is the musical marking for \"stay silent\". The name and all copy sit in one config file.\n\n**Copy:** \"Quiet, first.\" / \"Then the music.\" / \"Tacet. Wireless headphones.\" There are no claims about battery, drivers or noise cancelling, because none were supplied.\n\n## Timeline\n\nThe music runs at 96 BPM, so one beat is exactly 15 frames and one bar is 60 frames (2.5 s). Every cut lands on a bar.\n\n| Time | Frames | Picture | Text | Sound |\n|---|---|---|---|---|\n| 0.0–2.5 | 0–59 | Low, close to the rattling pins. The headphones' shadow slides over them from about 1 s. | None | Dry, busy clatter |\n| 2.5–5.0 | 60–119 | Wider. The headphones descend and settle, and a circle of stillness spreads to the frame edges. | \"Quiet, first.\" (3.1–4.9 s) | Clatter is swallowed; near silence from 3.75 s |\n| 5.0–7.5 | 120–179 | Macro on the ear cushion as light travels over the seam and inner fabric. Pins ripple softly behind. | \"Then the music.\" (5.4–7.2 s) | First note on the cut |\n| 7.5–10.0 | 180–239 | Macro on the yoke. The cup swivels and stops on a beat. | None | Bass enters, soft mechanical click |\n| 10.0–12.5 | 240–299 | Camera follows the headband arc as the slider extends. | None | Rhythm fills out |\n| 12.5–16.25 | 300–389 | Hero view. The camera rises and orbits while rings roll outward on each beat. | None | Full arrangement |\n| 16.25–20.0 | 390–479 | Same shot, no cut. The camera eases to a stop with the product right of centre, and the rings calm. | \"Tacet\" / \"Wireless headphones\" (on by 17.0 s, held to the end) | Final chord rings out |\n\n# Technical plan\n\n## Scene\n- **Headphones:** fully procedural, built as a real hierarchy (headband → slider → yoke → cup → cushion) so the swivel and slider move on correct pivots.\n  - The headband is a custom sweep with a changing cross-section.\n  - The cups are oval superellipse profiles with bevelled edges.\n  - The cushions are deformed oval rings with a seam and slight creasing.\n  - Macro details are stitching, speaker fabric, slider grooves, a USB-C port, mic holes, a button, and L/R marks.\n- **Pins:** one `InstancedMesh` of about 14,000 low-poly pins. Height is computed in the vertex shader from noise, the stillness radius and the music rings. A matching depth material keeps shadows in step. Pins under the cups drop to meet them, so nothing intersects.\n- **Materials:** `MeshPhysicalMaterial` with small procedural normal and roughness maps for leather grain, brushed metal and fabric.\n- **Lighting:** a procedural softbox environment for reflections, one large key light with shadows, and a gentle fill.\n\n## Image quality\nEach frame averages several sub-renders in a half-float buffer. Each sub-render shifts the subpixel position, lens position, light position and shutter time slightly. One mechanism therefore gives antialiasing, depth of field, soft shadows and motion blur. Tone mapping and dithering follow, and text is composited last so it stays sharp.\n\n## Determinism\nEverything is a pure function of the frame number: no clock, no physics simulation, and seeded randomness only. Any frame can be rendered alone, in any order. The pin rings and the soundtrack read the same list of note events, so they stay in sync.\n\n## Render pipeline\n1. A Node script opens headless Chrome with GPU acceleration. The Three.js version is pinned, and all code and fonts are bundled locally, so the render needs no network.\n2. Workers render 60-frame segments. Raw pixels go straight to ffmpeg as lossless intermediates, avoiding slow PNG capture. A failed segment can be rerun alone.\n3. ffmpeg joins the segments and adds the audio. Output is H.264 High, CRF 14, `yuv420p`, BT.709 tagged, 1920x1080, 24 fps, exactly 480 frames, with AAC audio and fast start.\n4. The soundtrack is synthesised in code beforehand and shipped as a WAV, so it costs no render time.\n\n## Staying inside 15 minutes\nThe render machine's hardware is unknown, so the script measures it before committing.\n\n| Item | Budget |\n|---|---|\n| Hard limit | 15:00 |\n| Planned maximum | 10:00 |\n| Startup, benchmark, final encode | 1:00 |\n| 480 frames | 9:00, or 1.125 s per frame of overall throughput |\n\n- **Benchmark:** it renders sample frames from every shot, including the heaviest, and picks the best tier that fits. It also tests whether one or two workers are faster.\n- **Watchdog:** if the projected finish passes 13:00, the remaining segments drop one tier.\n\n| Tier | Sub-renders per frame | Pins | Shadow map |\n|---|---|---|---|\n| High | 32 | 14,000 | 4096 |\n| Standard | 16 | 14,000 | 2048 |\n| Light | 8 | 9,000 | 2048 |\n| Safety (no usable GPU) | 2, plus FXAA | 5,000 | 1024, updated once per frame |\n\nComposition, timing and output resolution are the same in every tier. The safety tier has to be tested with software rendering during production. If it misses the budget there, I'll simplify it further before handover.\n\n## Production order and checks\n1. Model the headphones and review stills from the front, side, three-quarter and all macro angles. This is the largest quality risk, so it comes first.\n2. Build the pin field and the noise → stillness → rings transitions.\n3. Lock cameras and timing with a low-resolution pass of the full film.\n4. Finish lighting, materials, type and sound.\n5. Check full-resolution frames from every shot and both sides of every cut for intersections, shadow flicker, moiré in the pins and text legibility.\n6. Test the complete render command from a clean folder, then verify duration, frame count, sync and total time.\n\n**Handover:** the project folder, one render command, the config file for name, copy and colours, and a render log showing the chosen tier and elapsed time.",
+ "perceived": "I didn't assume a specific machine. You said only that the final render happens on a separate one, so I treated its hardware as unknown. That is why the plan has a benchmark, four quality tiers and a watchdog.\n\nThe plan does still lean on some expectations:\n\n- **Expected case:** a machine with a working hardware GPU that headless Chrome can use through WebGL2, with half-float buffers and 4096 shadow maps. I designed the look around the High and Standard tiers, which need this.\n- **How fast:** it must average 1.125 s per frame overall. At High, that means 32 sub-renders of about 750,000 triangles each, plus a shadow pass each time. I'd expect a reasonably modern discrete GPU to be a good candidate for High and an integrated GPU to land lower, but that is judgement, not measurement.\n- **Worst case:** no usable GPU, so Chrome falls back to software rendering on the CPU. The Safety tier exists for this, but I haven't shown that it fits in 15 minutes. It would also look clearly plainer, with weaker depth of field, motion blur and soft shadows.\n- **Software:** Node, Chrome and ffmpeg must be installed or shipped with the project. I also didn't assume an operating system, so the GPU launch settings need to cover more than one.\n\nI also didn't assume it matches the Windows computer this session runs on. A test here would not prove the timing there.\n\nThe most useful facts to have are the GPU model, or whether there is one at all, then the CPU core count and operating system. With those, I could aim at one tier and test for it. Without them, the benchmark makes the choice at render time.",
+ "cost_usd": 0.5050686,
+ "turns": [
+  {
+   "duration_api_ms": 53723,
+   "stop_reason": "end_turn",
+   "session_id": "8868e63f-480a-410e-bfa6-13f79f087ccf",
+   "total_cost_usd": 0.122872,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 818,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 5816,
+    "output_tokens_details": {
+     "thinking_tokens": 3329
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 818,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 5816,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 818,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 818
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 5816,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 818,
+     "webSearchRequests": 0,
+     "costUSD": 0.122872,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 3329,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 818,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# Concept: \"Quiet, first\"\n\n**Idea:** A field of thousands of fine pins stands in for sound. At first they rattle in jagged noise. The headphones come down, and stillness spreads outward from them. Then the music starts, and the pins move again as clean rings centred on the headphones. The film shows what headphones do without a list of specs.\n\n**Look:** Soft daylight studio, not black with neon.\n- **Set:** pins, floor and backdrop are all one matte sea-glass green (about `#B9C9BF`), so shadows draw the waves.\n- **Product:** the headphones are the only strong colour, with deep oxblood shells and cushions (about `#5A1620`) and pale champagne aluminium on the yokes and sliders.\n- **Type:** one weight of Familjen Grotesk, in dark oxblood, with few words and generous size.\n\n**Name:** You didn't give one, so I'm using **Tacet** as a placeholder. It is the musical marking for \"stay silent\". The name and all copy sit in one config file.\n\n**Copy:** \"Quiet, first.\" / \"Then the music.\" / \"Tacet. Wireless headphones.\" There are no claims about battery, drivers or noise cancelling, because none were supplied.\n\n## Timeline\n\nThe music runs at 96 BPM, so one beat is exactly 15 frames and one bar is 60 frames (2.5 s). Every cut lands on a bar.\n\n| Time | Frames | Picture | Text | Sound |\n|---|---|---|---|---|\n| 0.0–2.5 | 0–59 | Low, close to the rattling pins. The headphones' shadow slides over them from about 1 s. | None | Dry, busy clatter |\n| 2.5–5.0 | 60–119 | Wider. The headphones descend and settle, and a circle of stillness spreads to the frame edges. | \"Quiet, first.\" (3.1–4.9 s) | Clatter is swallowed; near silence from 3.75 s |\n| 5.0–7.5 | 120–179 | Macro on the ear cushion as light travels over the seam and inner fabric. Pins ripple softly behind. | \"Then the music.\" (5.4–7.2 s) | First note on the cut |\n| 7.5–10.0 | 180–239 | Macro on the yoke. The cup swivels and stops on a beat. | None | Bass enters, soft mechanical click |\n| 10.0–12.5 | 240–299 | Camera follows the headband arc as the slider extends. | None | Rhythm fills out |\n| 12.5–16.25 | 300–389 | Hero view. The camera rises and orbits while rings roll outward on each beat. | None | Full arrangement |\n| 16.25–20.0 | 390–479 | Same shot, no cut. The camera eases to a stop with the product right of centre, and the rings calm. | \"Tacet\" / \"Wireless headphones\" (on by 17.0 s, held to the end) | Final chord rings out |\n\n# Technical plan\n\n## Scene\n- **Headphones:** fully procedural, built as a real hierarchy (headband → slider → yoke → cup → cushion) so the swivel and slider move on correct pivots.\n  - The headband is a custom sweep with a changing cross-section.\n  - The cups are oval superellipse profiles with bevelled edges.\n  - The cushions are deformed oval rings with a seam and slight creasing.\n  - Macro details are stitching, speaker fabric, slider grooves, a USB-C port, mic holes, a button, and L/R marks.\n- **Pins:** one `InstancedMesh` of about 14,000 low-poly pins. Height is computed in the vertex shader from noise, the stillness radius and the music rings. A matching depth material keeps shadows in step. Pins under the cups drop to meet them, so nothing intersects.\n- **Materials:** `MeshPhysicalMaterial` with small procedural normal and roughness maps for leather grain, brushed metal and fabric.\n- **Lighting:** a procedural softbox environment for reflections, one large key light with shadows, and a gentle fill.\n\n## Image quality\nEach frame averages several sub-renders in a half-float buffer. Each sub-render shifts the subpixel position, lens position, light position and shutter time slightly. One mechanism therefore gives antialiasing, depth of field, soft shadows and motion blur. Tone mapping and dithering follow, and text is composited last so it stays sharp.\n\n## Determinism\nEverything is a pure function of the frame number: no clock, no physics simulation, and seeded randomness only. Any frame can be rendered alone, in any order. The pin rings and the soundtrack read the same list of note events, so they stay in sync.\n\n## Render pipeline\n1. A Node script opens headless Chrome with GPU acceleration. The Three.js version is pinned, and all code and fonts are bundled locally, so the render needs no network.\n2. Workers render 60-frame segments. Raw pixels go straight to ffmpeg as lossless intermediates, avoiding slow PNG capture. A failed segment can be rerun alone.\n3. ffmpeg joins the segments and adds the audio. Output is H.264 High, CRF 14, `yuv420p`, BT.709 tagged, 1920x1080, 24 fps, exactly 480 frames, with AAC audio and fast start.\n4. The soundtrack is synthesised in code beforehand and shipped as a WAV, so it costs no render time.\n\n## Staying inside 15 minutes\nThe render machine's hardware is unknown, so the script measures it before committing.\n\n| Item | Budget |\n|---|---|\n| Hard limit | 15:00 |\n| Planned maximum | 10:00 |\n| Startup, benchmark, final encode | 1:00 |\n| 480 frames | 9:00, or 1.125 s per frame of overall throughput |\n\n- **Benchmark:** it renders sample frames from every shot, including the heaviest, and picks the best tier that fits. It also tests whether one or two workers are faster.\n- **Watchdog:** if the projected finish passes 13:00, the remaining segments drop one tier.\n\n| Tier | Sub-renders per frame | Pins | Shadow map |\n|---|---|---|---|\n| High | 32 | 14,000 | 4096 |\n| Standard | 16 | 14,000 | 2048 |\n| Light | 8 | 9,000 | 2048 |\n| Safety (no usable GPU) | 2, plus FXAA | 5,000 | 1024, updated once per frame |\n\nComposition, timing and output resolution are the same in every tier. The safety tier has to be tested with software rendering during production. If it misses the budget there, I'll simplify it further before handover.\n\n## Production order and checks\n1. Model the headphones and review stills from the front, side, three-quarter and all macro angles. This is the largest quality risk, so it comes first.\n2. Build the pin field and the noise → stillness → rings transitions.\n3. Lock cameras and timing with a low-resolution pass of the full film.\n4. Finish lighting, materials, type and sound.\n5. Check full-resolution frames from every shot and both sides of every cut for intersections, shadow flicker, moiré in the pins and text legibility.\n6. Test the complete render command from a clean folder, then verify duration, frame count, sync and total time.\n\n**Handover:** the project folder, one render command, the config file for name, copy and colours, and a render log showing the chosen tier and elapsed time.",
+   "ttft_ms": 33927,
+   "type": "result",
+   "duration_ms": 54036,
+   "uuid": "5c15525e-c34a-4f6a-9564-09265b5684d0",
+   "ttft_stream_ms": 932,
+   "time_to_request_ms": 315,
+   "first_content_frame_ms": 932,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:04.447Z"
+  },
+  {
+   "duration_api_ms": 59575,
+   "stop_reason": "end_turn",
+   "session_id": "8868e63f-480a-410e-bfa6-13f79f087ccf",
+   "total_cost_usd": 0.1827636,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 6089,
+    "cache_read_input_tokens": 818,
+    "output_tokens": 550,
+    "output_tokens_details": {
+     "thinking_tokens": 214
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 6089,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 550,
+      "cache_read_input_tokens": 818,
+      "cache_creation_input_tokens": 6089,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 6089
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 6366,
+     "thinkingTokens": 3543,
+     "cacheReadInputTokens": 818,
+     "cacheCreationInputTokens": 6907,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 6907,
+     "webSearchRequests": 0,
+     "costUSD": 0.1827636,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "```json\n{\n  \"samples_per_pixel\": 32,\n  \"triangles\": 750000,\n  \"particles\": 0,\n  \"shadow_map_pixels\": 16777216,\n  \"raymarch_steps\": 0,\n  \"scene_passes\": 1,\n  \"fullscreen_passes\": 3\n}\n```\n\nThese are for the High tier during the hero shot (12.5–20 s), with the full pin field and the whole product in view.\n\n- **Triangles:** this is an estimate, since nothing is modelled yet. It assumes 14,000 pins at about 36 triangles each (about 504,000), plus roughly 250,000 for the headphones, floor and backdrop.\n- **Shadow map:** this is one 4096x4096 map for the key light. It is redrawn for each of the 32 sub-renders because the light position shifts each time.\n- **Full-screen passes:** the three are accumulation, tone mapping with dithering, and the text composite. Accumulation runs once per sub-render, so a finished frame executes 34 in total.",
+   "ttft_ms": 3770,
+   "type": "result",
+   "duration_ms": 6124,
+   "uuid": "2a196da3-c3ea-46ab-8535-76ca4e099691",
+   "ttft_stream_ms": 2056,
+   "time_to_request_ms": 274,
+   "first_content_frame_ms": 2057,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:04.447Z"
+  },
+  {
+   "duration_api_ms": 66517,
+   "stop_reason": "end_turn",
+   "session_id": "8868e63f-480a-410e-bfa6-13f79f087ccf",
+   "total_cost_usd": 0.199433,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 579,
+    "cache_read_input_tokens": 6907,
+    "output_tokens": 532,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 579,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 532,
+      "cache_read_input_tokens": 6907,
+      "cache_creation_input_tokens": 579,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 579
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 6898,
+     "thinkingTokens": 3543,
+     "cacheReadInputTokens": 7725,
+     "cacheCreationInputTokens": 7486,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 7486,
+     "webSearchRequests": 0,
+     "costUSD": 0.199433,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I didn't assume a specific machine. You said only that the final render happens on a separate one, so I treated its hardware as unknown. That is why the plan has a benchmark, four quality tiers and a watchdog.\n\nThe plan does still lean on some expectations:\n\n- **Expected case:** a machine with a working hardware GPU that headless Chrome can use through WebGL2, with half-float buffers and 4096 shadow maps. I designed the look around the High and Standard tiers, which need this.\n- **How fast:** it must average 1.125 s per frame overall. At High, that means 32 sub-renders of about 750,000 triangles each, plus a shadow pass each time. I'd expect a reasonably modern discrete GPU to be a good candidate for High and an integrated GPU to land lower, but that is judgement, not measurement.\n- **Worst case:** no usable GPU, so Chrome falls back to software rendering on the CPU. The Safety tier exists for this, but I haven't shown that it fits in 15 minutes. It would also look clearly plainer, with weaker depth of field, motion blur and soft shadows.\n- **Software:** Node, Chrome and ffmpeg must be installed or shipped with the project. I also didn't assume an operating system, so the GPU launch settings need to cover more than one.\n\nI also didn't assume it matches the Windows computer this session runs on. A test here would not prove the timing there.\n\nThe most useful facts to have are the GPU model, or whether there is one at all, then the CPU core count and operating system. With those, I could aim at one tier and test for it. Without them, the benchmark makes the choice at render time.",
+   "ttft_ms": 7102,
+   "type": "result",
+   "duration_ms": 7123,
+   "uuid": "3581b478-3fa1-432a-bf54-98d349f12819",
+   "ttft_stream_ms": 1640,
+   "time_to_request_ms": 180,
+   "first_content_frame_ms": 1641,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:04.447Z"
+  }
+ ]
+}

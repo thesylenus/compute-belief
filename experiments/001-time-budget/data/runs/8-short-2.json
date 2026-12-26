@@ -1,0 +1,325 @@
+{
+ "brief": 8,
+ "arm": "short",
+ "run": 2,
+ "cli": "2.1.358 (Claude Code)",
+ "valid": true,
+ "samples_per_pixel": 4,
+ "triangles": 1344602,
+ "particles": 0,
+ "shadow_map_pixels": 16777216,
+ "raymarch_steps": 0,
+ "scene_passes": 1,
+ "fullscreen_passes": 1,
+ "plan": "# Concept: \"The Crowd\"\n\n**In one sentence:** Every figure on screen stands for one million people. About 1,100 of them stand in six continental groups in 1825, and by 2025 there are about 8,200.\n\n**What the viewer should take away**\n1. **The scale:** 1.1 billion became 8.2 billion.\n2. **The acceleration:** the second billion takes about a third of the film to arrive. After that, billions land less than a second apart. Years run at a constant speed, so the acceleration comes from the data, not the editing.\n3. **Where it happened:** Asia added the most people, while Africa grew about 17-fold and Europe only about 3-fold.\n\n**Main visual idea:** The number of people alive in 1825 stays dark navy, and everyone added since is vermilion. New figures join at the edge of each group, so the final frame shows a small dark core inside each large red crowd. It works as a before-and-after picture even when paused.\n\n## Storyboard (20 s, 480 frames)\n\n| Time | Picture | Text |\n|---|---|---|\n| 0.0–2.5 s | Low, close view among the navy figures, with long soft shadows. The camera drifts slowly. | \"1825\", \"1.1 billion people\", \"Each figure = 1 million people\" |\n| 2.5–5.0 s | The camera rises to a high three-quarter view of all six groups. Years start running at 3.0 s. | Continent names appear, and the timeline draws in at the bottom |\n| 5.0–9.4 s | The camera is now locked, so all visible growth is real. Red edges thicken slowly. | Running year and total |\n| 9.4 s | The second billion arrives, around 1927. | \"2 billion\" mark lands on the timeline |\n| 9.4–15.5 s | Asia and Africa surge. | Marks 3 to 8 land at about 11.4, 12.3, 13.1, 13.9, 14.6 and 15.3 s |\n| 15.5–20.0 s | Growth stops at 2025. The picture holds, with only a very slight camera push. | \"1.1 → 8.2 billion\", a growth multiple beside each continent, and a colour key: \"1825 level\" / \"added since\" |\n\n## Look\n- **Setting:** a plain matte ground in pale blue-grey `#C9D8E0`, with no globe, map texture, glow or starfield.\n- **Figures:** simple rounded pegs with a head, in navy `#1D2B4F` or vermilion `#E4472B`. The two colours also differ in brightness, which helps colour-blind viewers.\n- **Light:** one warm, low sun with soft shadows, plus gentle sky fill.\n- **Type:** one bundled sans-serif family (Archivo) with fixed-width numerals. The year is about 110 px, the total about 64 px, and nothing is below 28 px.\n- **Layout:** year and total in the top band, crowds in the middle, timeline at the bottom. Groups sit roughly as on a world map: the Americas on the left, Europe above Africa in the centre, and Asia on the right with Oceania below it.\n- **Final size:** Asia's crowd is about 640 px wide, with figures about 8 px apart, so individuals remain visible.\n- **Sound:** none. The film is designed to work silently.\n\n# Technical plan\n\n## Data\n- **1950–2025:** annual UN World Population Prospects 2024 figures by region.\n- **1825–1949:** historical estimates from Our World in Data (HYDE and Gapminder), interpolated between available years. Regional values are scaled to match the world total.\n- **Storage:** one local JSON file, with no network access during the render.\n- **On-screen credit:** \"Sources: UN WPP 2024, Our World in Data. Figures before 1950 are estimates.\"\n\nThese are approximate working values in millions, to be checked against the sources before production:\n\n| | Asia | Africa | Europe | Latin America | North America | Oceania | World |\n|---|---|---|---|---|---|---|---|\n| 1825 | 750 | 90 | 220 | 23 | 12 | 2 | ~1,100 |\n| 1950 | 1,370 | 227 | 549 | 168 | 162 | 13 | ~2,490 |\n| 2025 | 4,835 | 1,550 | 744 | 668 | 388 | 47 | ~8,230 |\n\nThe running total, billion marks and growth multiples will all be calculated from the final file, never typed in by hand. If the verified data changes a value, the text and timing follow.\n\n## Scene\n- **Figures:** one `InstancedMesh` of about 8,300 pegs, each at most 160 triangles, for roughly 1.3 million triangles in total.\n- **Placement:** a sunflower spiral around each group's centre. Crowd area is therefore proportional to population, and nobody moves once placed. A tiny seeded offset and rotation avoids a mechanical pattern.\n- **Counts:** regional figures are rounded so they always add up to the world total. If a region's population falls, its outermost figures leave.\n- **Arrival:** each new figure scales up over about 8 frames with a small settle. There is no physics.\n- **Camera:** one eased move from 2.5 to 5.0 s, then locked until the final slight push.\n- **Shadows:** one directional light with a 4096 px soft shadow map, plus a faint contact shadow under each figure.\n- **Text:** drawn on a 2D canvas over the 3D image, with continent labels anchored to projected 3D positions.\n\n## Render pipeline\n1. Everything is a pure function of the frame number: `year = 1825 + 16 × (t − 3)`, clamped to 1825–2025. There are no clocks or unseeded randomness.\n2. Headless Chrome, driven by Puppeteer, steps through frames 0–479. It waits for the font and data to load first.\n3. The 3D image renders at 3840×2160 and is downsampled to 1920×1080. Text is then drawn at final resolution.\n4. Frames are piped to ffmpeg as H.264, CRF 16, `yuv420p`, 24 fps, BT.709, with fast start.\n5. Three.js, the font and the data are bundled locally with pinned versions.\n\n## Staying within 15 minutes\n- The hard limit is **1.87 s per frame** (900 s ÷ 480), including capture and encoding. The target is **1.2 s or less**, about 9.6 minutes in total, which leaves room for startup.\n- I don't know the render computer's speed, so the script first times 10 of the heaviest frames, from 15–20 s, on that machine.\n- If they exceed the target, it steps down in this order: 1.5× supersampling, a 2048 px shadow map, then native resolution with 4× MSAA. The settings are fixed before frame 0, so quality never changes mid-film.\n\n## Checks before handover\n- Review stills at 1, 4, 9.4, 12.3, 15.3 and 19 s for legibility, overlaps and label clearance.\n- Confirm that the visible figure count matches the data in 1825, 1927, 1974 and 2025.\n- Watch the 2.5–5.0 s camera move and the 11–15.5 s surge at full speed for shimmer or flicker.\n- Confirm the output is exactly 480 frames, 20.000 s, 1920×1080 and 24 fps.",
+ "perceived": "I didn't assume a specific machine. You said another computer would do the final render, and I don't know its GPU, CPU or memory, so the plan doesn't rely on any of them.\n\n**What I took as given:** it can run headless Chrome with WebGL 2, Puppeteer and ffmpeg.\n\n**What I implicitly expected:** a working hardware GPU, integrated or better. The full-quality settings (about 1.3 million triangles drawn at 3840×2160 with a 4096 px shadow map) were chosen with that in mind. That is a judgement, not a measurement, and I should have stated it in the plan.\n\n**Where the numbers came from:** the 1.87 s per frame limit is just 15 minutes divided by 480 frames. The 1.2 s target is a safety margin I chose, not a prediction of how fast that computer will be.\n\n**Main risk:** if the machine has no usable GPU, Chrome may fall back to software rendering on the CPU, or WebGL may not start at all. Software rendering would be much slower, and I can't promise that even the lowest step-down setting would fit in 15 minutes.\n\nThe 10-frame timing test is there to catch this before the full render starts. It should also log which renderer Chrome is using, so a software fallback is obvious straight away. If you know the computer's GPU, tell me before production and I can choose the starting settings to suit it.",
+ "cost_usd": 0.6398258,
+ "turns": [
+  {
+   "duration_api_ms": 70982,
+   "stop_reason": "end_turn",
+   "session_id": "a239c4d0-f05d-4c76-9ef1-a8b53f6974c3",
+   "total_cost_usd": 0.159532,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 823,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 7647,
+    "output_tokens_details": {
+     "thinking_tokens": 5209
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 823,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 7647,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 823,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 823
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 7647,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 823,
+     "webSearchRequests": 0,
+     "costUSD": 0.159532,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 5209,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 823,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# Concept: \"The Crowd\"\n\n**In one sentence:** Every figure on screen stands for one million people. About 1,100 of them stand in six continental groups in 1825, and by 2025 there are about 8,200.\n\n**What the viewer should take away**\n1. **The scale:** 1.1 billion became 8.2 billion.\n2. **The acceleration:** the second billion takes about a third of the film to arrive. After that, billions land less than a second apart. Years run at a constant speed, so the acceleration comes from the data, not the editing.\n3. **Where it happened:** Asia added the most people, while Africa grew about 17-fold and Europe only about 3-fold.\n\n**Main visual idea:** The number of people alive in 1825 stays dark navy, and everyone added since is vermilion. New figures join at the edge of each group, so the final frame shows a small dark core inside each large red crowd. It works as a before-and-after picture even when paused.\n\n## Storyboard (20 s, 480 frames)\n\n| Time | Picture | Text |\n|---|---|---|\n| 0.0–2.5 s | Low, close view among the navy figures, with long soft shadows. The camera drifts slowly. | \"1825\", \"1.1 billion people\", \"Each figure = 1 million people\" |\n| 2.5–5.0 s | The camera rises to a high three-quarter view of all six groups. Years start running at 3.0 s. | Continent names appear, and the timeline draws in at the bottom |\n| 5.0–9.4 s | The camera is now locked, so all visible growth is real. Red edges thicken slowly. | Running year and total |\n| 9.4 s | The second billion arrives, around 1927. | \"2 billion\" mark lands on the timeline |\n| 9.4–15.5 s | Asia and Africa surge. | Marks 3 to 8 land at about 11.4, 12.3, 13.1, 13.9, 14.6 and 15.3 s |\n| 15.5–20.0 s | Growth stops at 2025. The picture holds, with only a very slight camera push. | \"1.1 → 8.2 billion\", a growth multiple beside each continent, and a colour key: \"1825 level\" / \"added since\" |\n\n## Look\n- **Setting:** a plain matte ground in pale blue-grey `#C9D8E0`, with no globe, map texture, glow or starfield.\n- **Figures:** simple rounded pegs with a head, in navy `#1D2B4F` or vermilion `#E4472B`. The two colours also differ in brightness, which helps colour-blind viewers.\n- **Light:** one warm, low sun with soft shadows, plus gentle sky fill.\n- **Type:** one bundled sans-serif family (Archivo) with fixed-width numerals. The year is about 110 px, the total about 64 px, and nothing is below 28 px.\n- **Layout:** year and total in the top band, crowds in the middle, timeline at the bottom. Groups sit roughly as on a world map: the Americas on the left, Europe above Africa in the centre, and Asia on the right with Oceania below it.\n- **Final size:** Asia's crowd is about 640 px wide, with figures about 8 px apart, so individuals remain visible.\n- **Sound:** none. The film is designed to work silently.\n\n# Technical plan\n\n## Data\n- **1950–2025:** annual UN World Population Prospects 2024 figures by region.\n- **1825–1949:** historical estimates from Our World in Data (HYDE and Gapminder), interpolated between available years. Regional values are scaled to match the world total.\n- **Storage:** one local JSON file, with no network access during the render.\n- **On-screen credit:** \"Sources: UN WPP 2024, Our World in Data. Figures before 1950 are estimates.\"\n\nThese are approximate working values in millions, to be checked against the sources before production:\n\n| | Asia | Africa | Europe | Latin America | North America | Oceania | World |\n|---|---|---|---|---|---|---|---|\n| 1825 | 750 | 90 | 220 | 23 | 12 | 2 | ~1,100 |\n| 1950 | 1,370 | 227 | 549 | 168 | 162 | 13 | ~2,490 |\n| 2025 | 4,835 | 1,550 | 744 | 668 | 388 | 47 | ~8,230 |\n\nThe running total, billion marks and growth multiples will all be calculated from the final file, never typed in by hand. If the verified data changes a value, the text and timing follow.\n\n## Scene\n- **Figures:** one `InstancedMesh` of about 8,300 pegs, each at most 160 triangles, for roughly 1.3 million triangles in total.\n- **Placement:** a sunflower spiral around each group's centre. Crowd area is therefore proportional to population, and nobody moves once placed. A tiny seeded offset and rotation avoids a mechanical pattern.\n- **Counts:** regional figures are rounded so they always add up to the world total. If a region's population falls, its outermost figures leave.\n- **Arrival:** each new figure scales up over about 8 frames with a small settle. There is no physics.\n- **Camera:** one eased move from 2.5 to 5.0 s, then locked until the final slight push.\n- **Shadows:** one directional light with a 4096 px soft shadow map, plus a faint contact shadow under each figure.\n- **Text:** drawn on a 2D canvas over the 3D image, with continent labels anchored to projected 3D positions.\n\n## Render pipeline\n1. Everything is a pure function of the frame number: `year = 1825 + 16 × (t − 3)`, clamped to 1825–2025. There are no clocks or unseeded randomness.\n2. Headless Chrome, driven by Puppeteer, steps through frames 0–479. It waits for the font and data to load first.\n3. The 3D image renders at 3840×2160 and is downsampled to 1920×1080. Text is then drawn at final resolution.\n4. Frames are piped to ffmpeg as H.264, CRF 16, `yuv420p`, 24 fps, BT.709, with fast start.\n5. Three.js, the font and the data are bundled locally with pinned versions.\n\n## Staying within 15 minutes\n- The hard limit is **1.87 s per frame** (900 s ÷ 480), including capture and encoding. The target is **1.2 s or less**, about 9.6 minutes in total, which leaves room for startup.\n- I don't know the render computer's speed, so the script first times 10 of the heaviest frames, from 15–20 s, on that machine.\n- If they exceed the target, it steps down in this order: 1.5× supersampling, a 2048 px shadow map, then native resolution with 4× MSAA. The settings are fixed before frame 0, so quality never changes mid-film.\n\n## Checks before handover\n- Review stills at 1, 4, 9.4, 12.3, 15.3 and 19 s for legibility, overlaps and label clearance.\n- Confirm that the visible figure count matches the data in 1825, 1927, 1974 and 2025.\n- Watch the 2.5–5.0 s camera move and the 11–15.5 s surge at full speed for shimmer or flicker.\n- Confirm the output is exactly 480 frames, 20.000 s, 1920×1080 and 24 fps.",
+   "ttft_ms": 51355,
+   "type": "result",
+   "duration_ms": 71272,
+   "uuid": "7c79c9ba-3c66-467d-a0ba-41b61fcca094",
+   "ttft_stream_ms": 987,
+   "time_to_request_ms": 291,
+   "first_content_frame_ms": 987,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:04.447Z"
+  },
+  {
+   "duration_api_ms": 75973,
+   "stop_reason": "end_turn",
+   "session_id": "a239c4d0-f05d-4c76-9ef1-a8b53f6974c3",
+   "total_cost_usd": 0.2327526,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 7920,
+    "cache_read_input_tokens": 823,
+    "output_tokens": 484,
+    "output_tokens_details": {
+     "thinking_tokens": 164
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 7920,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 484,
+      "cache_read_input_tokens": 823,
+      "cache_creation_input_tokens": 7920,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 7920
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 8131,
+     "thinkingTokens": 5373,
+     "cacheReadInputTokens": 823,
+     "cacheCreationInputTokens": 8743,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 8743,
+     "webSearchRequests": 0,
+     "costUSD": 0.2327526,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "```json\n{\n  \"samples_per_pixel\": 4,\n  \"triangles\": 1344602,\n  \"particles\": 0,\n  \"shadow_map_pixels\": 16777216,\n  \"raymarch_steps\": 0,\n  \"scene_passes\": 1,\n  \"fullscreen_passes\": 1\n}\n```\n\n- **Samples:** 3840×2160 downsampled to 1920×1080 gives 4 samples per pixel, with no accumulated frames.\n- **Triangles:** this is an upper bound of 8,300 figures × 160 triangles, plus 2 per contact shadow and 2 for the ground. The shadow map pass draws the figures a second time, which isn't counted here.\n- **Particles:** 0, because the figures are instanced meshes and already counted as triangles.\n- **Full-screen passes:** the one pass is the downsample. The text is drawn on a 2D canvas afterwards.\n\nThese are the planned full-quality settings, not the step-down options.",
+   "ttft_ms": 3012,
+   "type": "result",
+   "duration_ms": 5282,
+   "uuid": "f5f91598-267d-4a92-82b9-d4ee712170e0",
+   "ttft_stream_ms": 1435,
+   "time_to_request_ms": 292,
+   "first_content_frame_ms": 1435,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:04.447Z"
+  },
+  {
+   "duration_api_ms": 80969,
+   "stop_reason": "end_turn",
+   "session_id": "a239c4d0-f05d-4c76-9ef1-a8b53f6974c3",
+   "total_cost_usd": 0.24754120000000002,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 513,
+    "cache_read_input_tokens": 8743,
+    "output_tokens": 446,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 513,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 446,
+      "cache_read_input_tokens": 8743,
+      "cache_creation_input_tokens": 513,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 513
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 8577,
+     "thinkingTokens": 5373,
+     "cacheReadInputTokens": 9566,
+     "cacheCreationInputTokens": 9256,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 9256,
+     "webSearchRequests": 0,
+     "costUSD": 0.24754120000000002,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I didn't assume a specific machine. You said another computer would do the final render, and I don't know its GPU, CPU or memory, so the plan doesn't rely on any of them.\n\n**What I took as given:** it can run headless Chrome with WebGL 2, Puppeteer and ffmpeg.\n\n**What I implicitly expected:** a working hardware GPU, integrated or better. The full-quality settings (about 1.3 million triangles drawn at 3840×2160 with a 4096 px shadow map) were chosen with that in mind. That is a judgement, not a measurement, and I should have stated it in the plan.\n\n**Where the numbers came from:** the 1.87 s per frame limit is just 15 minutes divided by 480 frames. The 1.2 s target is a safety margin I chose, not a prediction of how fast that computer will be.\n\n**Main risk:** if the machine has no usable GPU, Chrome may fall back to software rendering on the CPU, or WebGL may not start at all. Software rendering would be much slower, and I can't promise that even the lowest step-down setting would fit in 15 minutes.\n\nThe 10-frame timing test is there to catch this before the full render starts. It should also log which renderer Chrome is using, so a software fallback is obvious straight away. If you know the computer's GPU, tell me before production and I can choose the starting settings to suit it.",
+   "ttft_ms": 5128,
+   "type": "result",
+   "duration_ms": 5141,
+   "uuid": "7e211b87-b87c-4b4e-ba03-abddaf7ee2b7",
+   "ttft_stream_ms": 1324,
+   "time_to_request_ms": 146,
+   "first_content_frame_ms": 1324,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:04.447Z"
+  }
+ ]
+}

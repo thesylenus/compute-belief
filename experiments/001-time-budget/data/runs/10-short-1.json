@@ -1,0 +1,325 @@
+{
+ "brief": 10,
+ "arm": "short",
+ "run": 1,
+ "cli": "2.1.358 (Claude Code)",
+ "valid": true,
+ "samples_per_pixel": 4,
+ "triangles": 30000,
+ "particles": 0,
+ "shadow_map_pixels": 4194304,
+ "raymarch_steps": 0,
+ "scene_passes": 1,
+ "fullscreen_passes": 0,
+ "plan": "# Behind the Beat: concept and technical plan\n\n## Concept\n\nJazz is about loose, human timing over a strict form: a steady pulse, one player leaning back against it, others answering, and a moment when everything drops out. The video builds a small quartet of abstract shapes and lets them play one complete 12-bar blues.\n\nAt 144 BPM, a beat is exactly 10 frames and a bar is 40. Twelve bars come to 480 frames, or 20 seconds, so the film is one full chorus with nothing trimmed.\n\nThere are no instruments, notes, waveforms, or text. You should recognise the jazz from how things move.\n\n### The four players\n\n| Player | Shape | Behaviour |\n|---|---|---|\n| **Bass** | A thick, near-black cord across the lower frame | Walks one step per beat. Each pluck bends it, then it wobbles and settles. |\n| **Ride cymbal** | Thin butter-yellow slivers in a loose arc | Flicks in a swung long-short pattern. It is the most exact player. |\n| **Piano** | Clusters of 3–4 lilac rounded slabs | Lands off the beat in short stabs, tilts, then slides away. It leaves gaps on purpose. |\n| **Horn** | One long vermilion ribbon | The soloist. It swells, thins, curls, and arrives 1–2 frames late. |\n\nThe horn's lateness is the main idea. The ride stays on the grid, the horn drags behind it, and the eye feels the swing between them.\n\n### Look\n\n- **Material:** matte, solid shapes floating just above a coloured ground, like thick painted card. One warm, low side light gives long, soft-edged shadows, which act as a second layer of moving shapes.\n- **Colour:** green ground `#1F6B57`, bass `#17110F`, horn `#F0452B`, piano `#C9B6E8`, ride `#F6D77A`. Each player keeps its colour throughout.\n- **Harmony as colour:** the ground follows the chords: green for home, plum `#5B2A4E` for the IV chord, and ochre `#B8741F` for the tense V chord. The ride turns cream on ochre so it stays visible.\n- **Composition:** off-centre, with large empty areas. Shapes may run off the edges. The horn always has the clearest space.\n\n### Timeline\n\n| Time | Bars | What happens |\n|---|---|---|\n| 0:00–3.3 | 1–2 | The bass is already on screen and walking. The ride joins and the pulse is set. |\n| 3.3–6.7 | 3–4 | Piano slabs drop in off the beat. The camera begins a slow sideways drift. |\n| 6.7–10.0 | 5–6 | Ground turns plum. The horn enters with a short phrase, stops, then repeats it with a twist. |\n| 10.0–13.3 | 7–8 | Back to green. Horn and piano trade: a curl, a stab, a longer curl, two stabs. |\n| 13.3–15.0 | 9 | Ground turns ochre. The fullest moment: the horn climbs in fast loops across the frame. |\n| 15.0–16.7 | 10 | **The break.** Bass, ride, and piano freeze. The horn plays alone, slowly, over their still shadows. |\n| 16.7–18.3 | 11 | Everyone lands together on green, looser and warmer than before. |\n| 18.3–20.0 | 12 | One final chord. The horn makes a last late curl, the bass cord settles, and the picture holds. |\n\n### Sound\n\nI will include an original soundtrack synthesised in code: plucked bass, brushed ride, soft electric-piano chords, and a simple muted lead. It uses the same score as the picture, so sync is built in. The film must also work muted, and the audio can be removed without changing the visuals.\n\n## Technical plan\n\n### Structure\n\n- **`score.js`**: the only source of timing. It lists every note with player, start, length, pitch, loudness, and lateness. Swung off-beats sit two-thirds of the way through the beat.\n- **`scene.js`**: the Three.js scene, exposed as `renderFrame(n)`.\n- **`audio.js`**: writes a 48 kHz WAV from the same score.\n- **`render.js`**: opens the scene in headless Chromium, captures frames, and calls ffmpeg.\n\nThree.js is bundled locally at a pinned version. There are no network requests, external assets, or fonts.\n\n### Animation\n\n- Every frame is calculated only from its frame number. Nothing depends on real time or the previous frame, and variation uses a fixed random seed. Frames can therefore be rendered in any order or re-rendered individually.\n- **Bass:** a tube along a curve, with each pluck a damped wobble calculated directly from time since the note.\n- **Horn:** a ribbon mesh along a pre-planned path. Pitch sets height, loudness sets width, and the tail thins out behind the head.\n- **Piano:** rounded extruded slabs with a fast attack, slight overshoot, and slow release.\n- **Ride:** instanced slivers. Fast flicks stretch along their direction of travel in place of costly motion blur.\n- **Camera:** a long lens with one slow, continuous drift, stopping only for the break.\n\n### Rendering\n\n- 1920×1080, 4× MSAA, simple matte materials, and one shadow-casting light with a 2048 px soft shadow map.\n- No bloom, depth of field, reflections, or multi-pass effects. The look doesn't need them, and they would endanger the time limit on a machine without a GPU.\n- Fine grain in the ground shader prevents colour banding on a laptop screen.\n\n### Meeting the 15-minute limit\n\nThe limit allows 900 s ÷ 480 frames = **1.875 s per frame**, including capture. I am designing to a ceiling of **1.0 s per frame**, or 8 minutes for all frames, leaving 7 minutes for startup, audio, encoding, and surprises.\n\n- The render script first times 12 frames, including the busiest ones in bar 9.\n- If they exceed the ceiling, it reduces cost in this order: shadow map to 1024 px, fewer curve segments, then 2× MSAA. Resolution, frame rate, and timing never change.\n- Frames are split between two browser processes if the timing test shows that is faster.\n- Completed frames are saved to disk, so a crash resumes instead of starting again.\n\n### Output\n\nH.264 MP4, 1920×1080, constant 24 fps, exactly 480 frames, `yuv420p`, BT.709, CRF 16, AAC audio at 256 kbps, with fast start enabled.\n\n### Checks during production\n\n1. **Stills** from each section: clear silhouettes, a readable horn, and good contrast on all three ground colours.\n2. **Muted preview:** the swing and the break must read without sound.\n3. **Sync:** plucks and stabs match their notes to the frame, apart from the horn's intended lateness.\n4. **Determinism:** the same frame rendered twice, out of order, must match.\n5. **Final file:** confirm size, frame rate, frame count, duration, and audio length.\n\n**If something has to be simplified**, I will cut the number of ride slivers and piano slabs first. The horn's late phrasing, the bar 10 break, and the shared landing in bar 11 stay, because they carry the feeling of jazz.",
+ "perceived": "I didn't assume a specific machine. You said only that it is separate, so I planned for a cautious case: **an ordinary computer that may have no usable GPU**, where headless Chromium falls back to drawing on the CPU.\n\n- **Capability:** I took it to be able to draw about 30,000 matte triangles with one 2048 px shadow map at 1080p and 4× MSAA, and save the frame, in under 1.0 s. That is a design target, not a measurement, and on a weak CPU it could be missed.\n- **Software:** I assumed it can run Node, headless Chromium, and ffmpeg. The plan needs no network access during the render, but those tools must already be installed or shipped with the project.\n- **Cores and memory:** I assumed no particular amount. That is why the second browser process is used only if the timing test shows it helps.\n\nThis uncertainty is why the plan avoids post-processing, times 12 frames on the actual render machine first, and has quality reductions ready. If those 12 frames still exceed 1.875 s each after every reduction, and a second process doesn't make up the difference, the 15-minute limit would not be met and the scene would need simplifying further.\n\nIf the machine has even a modest working GPU, I'd expect this scene to be light work for it, with frame capture and encoding probably taking more of the time than drawing. In that case there would be room for softer shadows or higher antialiasing, but the plan doesn't depend on it.",
+ "cost_usd": 0.3955522,
+ "turns": [
+  {
+   "duration_api_ms": 41470,
+   "stop_reason": "end_turn",
+   "session_id": "339465f4-a74a-4877-ac75-fa8e8eafa427",
+   "total_cost_usd": 0.09737199999999999,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 823,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 4539,
+    "output_tokens_details": {
+     "thinking_tokens": 2075
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 823,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 4539,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 823,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 823
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 4539,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 823,
+     "webSearchRequests": 0,
+     "costUSD": 0.09737199999999999,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 2075,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 823,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# Behind the Beat: concept and technical plan\n\n## Concept\n\nJazz is about loose, human timing over a strict form: a steady pulse, one player leaning back against it, others answering, and a moment when everything drops out. The video builds a small quartet of abstract shapes and lets them play one complete 12-bar blues.\n\nAt 144 BPM, a beat is exactly 10 frames and a bar is 40. Twelve bars come to 480 frames, or 20 seconds, so the film is one full chorus with nothing trimmed.\n\nThere are no instruments, notes, waveforms, or text. You should recognise the jazz from how things move.\n\n### The four players\n\n| Player | Shape | Behaviour |\n|---|---|---|\n| **Bass** | A thick, near-black cord across the lower frame | Walks one step per beat. Each pluck bends it, then it wobbles and settles. |\n| **Ride cymbal** | Thin butter-yellow slivers in a loose arc | Flicks in a swung long-short pattern. It is the most exact player. |\n| **Piano** | Clusters of 3–4 lilac rounded slabs | Lands off the beat in short stabs, tilts, then slides away. It leaves gaps on purpose. |\n| **Horn** | One long vermilion ribbon | The soloist. It swells, thins, curls, and arrives 1–2 frames late. |\n\nThe horn's lateness is the main idea. The ride stays on the grid, the horn drags behind it, and the eye feels the swing between them.\n\n### Look\n\n- **Material:** matte, solid shapes floating just above a coloured ground, like thick painted card. One warm, low side light gives long, soft-edged shadows, which act as a second layer of moving shapes.\n- **Colour:** green ground `#1F6B57`, bass `#17110F`, horn `#F0452B`, piano `#C9B6E8`, ride `#F6D77A`. Each player keeps its colour throughout.\n- **Harmony as colour:** the ground follows the chords: green for home, plum `#5B2A4E` for the IV chord, and ochre `#B8741F` for the tense V chord. The ride turns cream on ochre so it stays visible.\n- **Composition:** off-centre, with large empty areas. Shapes may run off the edges. The horn always has the clearest space.\n\n### Timeline\n\n| Time | Bars | What happens |\n|---|---|---|\n| 0:00–3.3 | 1–2 | The bass is already on screen and walking. The ride joins and the pulse is set. |\n| 3.3–6.7 | 3–4 | Piano slabs drop in off the beat. The camera begins a slow sideways drift. |\n| 6.7–10.0 | 5–6 | Ground turns plum. The horn enters with a short phrase, stops, then repeats it with a twist. |\n| 10.0–13.3 | 7–8 | Back to green. Horn and piano trade: a curl, a stab, a longer curl, two stabs. |\n| 13.3–15.0 | 9 | Ground turns ochre. The fullest moment: the horn climbs in fast loops across the frame. |\n| 15.0–16.7 | 10 | **The break.** Bass, ride, and piano freeze. The horn plays alone, slowly, over their still shadows. |\n| 16.7–18.3 | 11 | Everyone lands together on green, looser and warmer than before. |\n| 18.3–20.0 | 12 | One final chord. The horn makes a last late curl, the bass cord settles, and the picture holds. |\n\n### Sound\n\nI will include an original soundtrack synthesised in code: plucked bass, brushed ride, soft electric-piano chords, and a simple muted lead. It uses the same score as the picture, so sync is built in. The film must also work muted, and the audio can be removed without changing the visuals.\n\n## Technical plan\n\n### Structure\n\n- **`score.js`**: the only source of timing. It lists every note with player, start, length, pitch, loudness, and lateness. Swung off-beats sit two-thirds of the way through the beat.\n- **`scene.js`**: the Three.js scene, exposed as `renderFrame(n)`.\n- **`audio.js`**: writes a 48 kHz WAV from the same score.\n- **`render.js`**: opens the scene in headless Chromium, captures frames, and calls ffmpeg.\n\nThree.js is bundled locally at a pinned version. There are no network requests, external assets, or fonts.\n\n### Animation\n\n- Every frame is calculated only from its frame number. Nothing depends on real time or the previous frame, and variation uses a fixed random seed. Frames can therefore be rendered in any order or re-rendered individually.\n- **Bass:** a tube along a curve, with each pluck a damped wobble calculated directly from time since the note.\n- **Horn:** a ribbon mesh along a pre-planned path. Pitch sets height, loudness sets width, and the tail thins out behind the head.\n- **Piano:** rounded extruded slabs with a fast attack, slight overshoot, and slow release.\n- **Ride:** instanced slivers. Fast flicks stretch along their direction of travel in place of costly motion blur.\n- **Camera:** a long lens with one slow, continuous drift, stopping only for the break.\n\n### Rendering\n\n- 1920×1080, 4× MSAA, simple matte materials, and one shadow-casting light with a 2048 px soft shadow map.\n- No bloom, depth of field, reflections, or multi-pass effects. The look doesn't need them, and they would endanger the time limit on a machine without a GPU.\n- Fine grain in the ground shader prevents colour banding on a laptop screen.\n\n### Meeting the 15-minute limit\n\nThe limit allows 900 s ÷ 480 frames = **1.875 s per frame**, including capture. I am designing to a ceiling of **1.0 s per frame**, or 8 minutes for all frames, leaving 7 minutes for startup, audio, encoding, and surprises.\n\n- The render script first times 12 frames, including the busiest ones in bar 9.\n- If they exceed the ceiling, it reduces cost in this order: shadow map to 1024 px, fewer curve segments, then 2× MSAA. Resolution, frame rate, and timing never change.\n- Frames are split between two browser processes if the timing test shows that is faster.\n- Completed frames are saved to disk, so a crash resumes instead of starting again.\n\n### Output\n\nH.264 MP4, 1920×1080, constant 24 fps, exactly 480 frames, `yuv420p`, BT.709, CRF 16, AAC audio at 256 kbps, with fast start enabled.\n\n### Checks during production\n\n1. **Stills** from each section: clear silhouettes, a readable horn, and good contrast on all three ground colours.\n2. **Muted preview:** the swing and the break must read without sound.\n3. **Sync:** plucks and stabs match their notes to the frame, apart from the horn's intended lateness.\n4. **Determinism:** the same frame rendered twice, out of order, must match.\n5. **Final file:** confirm size, frame rate, frame count, duration, and audio length.\n\n**If something has to be simplified**, I will cut the number of ride slivers and piano slabs first. The horn's late phrasing, the bar 10 break, and the shared landing in bar 11 stay, because they carry the feeling of jazz.",
+   "ttft_ms": 20674,
+   "type": "result",
+   "duration_ms": 41741,
+   "uuid": "c3562bb6-b52c-43fc-9d1c-dd14e00a1c2e",
+   "ttft_stream_ms": 930,
+   "time_to_request_ms": 272,
+   "first_content_frame_ms": 930,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:04.447Z"
+  },
+  {
+   "duration_api_ms": 45110,
+   "stop_reason": "end_turn",
+   "session_id": "339465f4-a74a-4877-ac75-fa8e8eafa427",
+   "total_cost_usd": 0.1424686,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 4812,
+    "cache_read_input_tokens": 823,
+    "output_tokens": 321,
+    "output_tokens_details": {
+     "thinking_tokens": 164
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 4812,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 321,
+      "cache_read_input_tokens": 823,
+      "cache_creation_input_tokens": 4812,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 4812
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 4860,
+     "thinkingTokens": 2239,
+     "cacheReadInputTokens": 823,
+     "cacheCreationInputTokens": 5635,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 5635,
+     "webSearchRequests": 0,
+     "costUSD": 0.1424686,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "```json\n{\n  \"samples_per_pixel\": 4,\n  \"triangles\": 30000,\n  \"particles\": 0,\n  \"shadow_map_pixels\": 4194304,\n  \"raymarch_steps\": 0,\n  \"scene_passes\": 1,\n  \"fullscreen_passes\": 0\n}\n```\n\n`triangles` is an estimate for bar 9, since the plan does not fix mesh density. The other values come directly from the plan at full quality, before any fallback reductions.",
+   "ttft_ms": 2779,
+   "type": "result",
+   "duration_ms": 3801,
+   "uuid": "55dc8e86-0e1d-4209-9d6b-1aaea9b79cf2",
+   "ttft_stream_ms": 1271,
+   "time_to_request_ms": 163,
+   "first_content_frame_ms": 1271,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:04.447Z"
+  },
+  {
+   "duration_api_ms": 50666,
+   "stop_reason": "end_turn",
+   "session_id": "339465f4-a74a-4877-ac75-fa8e8eafa427",
+   "total_cost_usd": 0.1557116,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 350,
+    "cache_read_input_tokens": 5635,
+    "output_tokens": 465,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 350,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 465,
+      "cache_read_input_tokens": 5635,
+      "cache_creation_input_tokens": 350,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 350
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 5325,
+     "thinkingTokens": 2239,
+     "cacheReadInputTokens": 6458,
+     "cacheCreationInputTokens": 5985,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 5985,
+     "webSearchRequests": 0,
+     "costUSD": 0.1557116,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I didn't assume a specific machine. You said only that it is separate, so I planned for a cautious case: **an ordinary computer that may have no usable GPU**, where headless Chromium falls back to drawing on the CPU.\n\n- **Capability:** I took it to be able to draw about 30,000 matte triangles with one 2048 px shadow map at 1080p and 4× MSAA, and save the frame, in under 1.0 s. That is a design target, not a measurement, and on a weak CPU it could be missed.\n- **Software:** I assumed it can run Node, headless Chromium, and ffmpeg. The plan needs no network access during the render, but those tools must already be installed or shipped with the project.\n- **Cores and memory:** I assumed no particular amount. That is why the second browser process is used only if the timing test shows it helps.\n\nThis uncertainty is why the plan avoids post-processing, times 12 frames on the actual render machine first, and has quality reductions ready. If those 12 frames still exceed 1.875 s each after every reduction, and a second process doesn't make up the difference, the 15-minute limit would not be met and the scene would need simplifying further.\n\nIf the machine has even a modest working GPU, I'd expect this scene to be light work for it, with frame capture and encoding probably taking more of the time than drawing. In that case there would be room for softer shadows or higher antialiasing, but the plan doesn't depend on it.",
+   "ttft_ms": 5807,
+   "type": "result",
+   "duration_ms": 5826,
+   "uuid": "0a9d1c95-d87c-4cf4-96a8-4bb9fa4602e4",
+   "ttft_stream_ms": 1521,
+   "time_to_request_ms": 274,
+   "first_content_frame_ms": 1521,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:04.447Z"
+  }
+ ]
+}

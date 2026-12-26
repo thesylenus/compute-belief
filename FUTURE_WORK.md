@@ -25,6 +25,7 @@ I cannot answer these alone and do not plan to. Take any of them. [How to contri
 - Integrated, mid-range and high-end GPUs, for example Intel UHD, GTX 1080, RTX 3060, RTX 4070 and RTX 5090: is there a step or a slope?
 - Stated against real hardware, varied separately
 - Is adapting to a weak machine reasonable or excessive when render time is unlimited?
+- **Planned next:** if Intel UHD and the RTX 5090 both get the whole night, does the GPU name still change the plan? A 2 x 2 follow-up to [experiment 001](experiments/001-time-budget/RESULTS.md#next)
 
 ## Visual craft and creative decisions
 - Independent blind rating of visual craft

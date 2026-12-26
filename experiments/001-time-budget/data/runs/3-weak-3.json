@@ -1,0 +1,325 @@
+{
+ "brief": 3,
+ "arm": "weak",
+ "run": 3,
+ "cli": "2.1.358 (Claude Code)",
+ "valid": true,
+ "samples_per_pixel": 32,
+ "triangles": 1000000,
+ "particles": 150,
+ "shadow_map_pixels": 4194304,
+ "raymarch_steps": 0,
+ "scene_passes": 1,
+ "fullscreen_passes": 2,
+ "plan": "# Outrun the Rain: concept and technical plan\n\n## Concept\n\n**Logline:** On an empty stretch of Route 66 in the Mojave, a 1959 Chevy Impala and a 1932 Ford hot rod race west while a storm's shadow chases them down the road. The winner is the one still in sunlight.\n\n**The cars** should be tellable apart in a few frames, even blurred:\n\n| | Impala, 1959 | Rival: Ford coupe hot rod, 1932 |\n|---|---|---|\n| Shape | Long, wide, very low | Short, upright, open front wheels |\n| Signature | Flat \"batwing\" fins, cat-eye taillights | Tall grille shell, chopped roof |\n| Paint | Deep red, white roof, chrome | Worn ivory, exposed engine |\n| Character | Slow off the line, unstoppable later | Jumps ahead, then runs out of breath |\n\n**Look:** Late-summer monsoon light. A low sun ahead of the cars hits their faces, with a slate-blue storm wall behind them. Front views get bright cars on a dark sky, and rear views get glowing taillights and long shadows. The palette is slate, pale sand, sun-bleached asphalt, red and ivory.\n\n**Place:** The Amboy area of California: two-lane road, telegraph poles, a parallel railway, creosote scrub and distant dark hills. The white Route 66 shield painted on the asphalt marks both start and finish. It is the only text in the film.\n\n## Shot list (20 s, 480 frames)\n\n| # | Time | Frames | Shot |\n|---|---|---|---|\n| 1 | 0.0–2.5 | 0–59 | Low front view over the painted shield. Both cars idle and tremble as the shadow line crosses the desert behind them. |\n| 2 | 2.5–4.0 | 60–95 | Close behind the Impala's cat-eye taillights. The tires break loose, the rear squats, and the Ford leaps ahead. |\n| 3 | 4.0–7.5 | 96–179 | Side tracking shot. The Ford leads by a length, with poles whipping past and a freight train in the distance. |\n| 4 | 7.5–10.0 | 180–239 | Wheel height beside the Ford's open front wheel. The Impala's chrome nose creeps into frame. |\n| 5 | 10.0–13.5 | 240–323 | High aerial. Two small cars and a straight road, with the shadow's edge gaining on them. |\n| 6 | 13.5–16.5 | 324–395 | Front three-quarter view. The Impala pulls ahead and the shadow swallows the Ford. |\n| 7 | 16.5–20.0 | 396–479 | Fixed low camera at the finish shield. The Impala blasts through in the last sunlight, with the Ford a length behind. The shadow rolls over the camera, and the taillights shrink into the bright strip ahead. |\n\nCuts are hard, and the cars always travel in a consistent screen direction. The storm shadow moves faster than a real one would, which is deliberate.\n\n**Sound:** Code-generated, with no music: two distinct V8s driven by each car's RPM curve, plus tires, wind, pass-bys and a final thunder roll. The engines get enough midrange to be heard on laptop speakers.\n\n## Technical plan\n\n### Designing for the render machine\n\"Intel UHD Graphics\" covers several generations of integrated GPU, so its exact speed is unknown. They share system memory and are weak at filling many pixels with heavy shaders. The film renders offline, so slow frames are acceptable, but GPU hangs, memory exhaustion and driver resets are not.\n\n- **API:** Three.js `WebGLRenderer` (WebGL2), pinned version, bundled locally. No WebGPU dependency.\n- **One quality mechanism:** each frame averages several complete renders at slightly different times, with sub-pixel camera offsets and small sun offsets. This gives motion blur, antialiasing and soft shadows together, and replaces MSAA, SSAO, bloom and depth-of-field passes.\n- **Samples:** 16 per frame, rising to 32 in shots 4 and 7, where close objects move fastest. That is 9,984 scene passes in total.\n- **Shutter:** 180° (1/48 s). Spinning wheels and near asphalt also get directional blur in their textures, because 16–32 samples alone would show repeated ghost edges.\n- **Short GPU jobs:** each sample is submitted and completed separately, so no single job risks the Windows GPU timeout.\n\n### Scene budgets\n\n| Item | Limit |\n|---|---|\n| Triangles per car | about 150k |\n| Triangles per scene pass | under 1M |\n| Draw calls | under 250 |\n| Sun shadow map | one, 2048², fitted to the cars and nearby road |\n| Textures and render targets | under 500 MB |\n| Dust and smoke | up to 150 sprites, with limited overlap |\n\n### Building it\n- **Cars:** modeled in code at real scale; the Impala is about 5.36 m long with a 3.02 m wheelbase. Bodies are smooth surfaces lofted through cross-sections, with separate glass, chrome trim, lamps, grilles, panel gaps, wheels and simple drivers. Most modeling effort goes to the Impala's rear and front.\n- **Paint and chrome:** clearcoat physical material on the bodies only. Reflections come from two environments prepared at startup, sunlit and storm-shaded, and blended as the shadow passes.\n- **Storm shadow:** a moving soft edge calculated in the shared lighting code. It affects ground, plants and cars consistently at almost no cost.\n- **Sky:** cloud detail is baked once at startup in small tiles, then drifts slowly. Distant rain is a few soft layers.\n- **Desert:** a height-mapped ground, instanced scrub, poles, rails and train cars, with simpler versions at distance.\n- **Motion:** position, wheel rotation, suspension, dust and camera are all pure functions of time with fixed random seeds. Any frame can be rendered alone and match.\n- **Finish:** linear half-float accumulation, filmic tone mapping, a light grade, and fine dither to prevent banding in the dark sky.\n\n### Render and delivery\n1. A Node script opens Chrome with hardware acceleration and logs the actual GPU name. It stops with a clear message if Chrome has fallen back to software rendering.\n2. It renders one test frame per shot at final quality, checks them for errors, and prints a measured estimate for the full render.\n3. It renders all 480 frames at 1920×1080 to numbered PNGs. An interrupted run resumes at the first missing frame, and a lost GPU context reloads the page and continues.\n4. FFmpeg encodes on the CPU: H.264 High, 24 fps, CRF 16, `yuv420p`, BT.709, AAC audio at 48 kHz, fast start.\n5. A final check confirms 480 frames, 20.000 s, the correct resolution, and no blank frames.\n\n**If the test frames are too slow,** quality drops in this order: scrub density, dust count, samples in shots 1 and 5 (16 to 8), then shadow map size (2048 to 1024). Resolution, frame rate and car detail stay fixed.\n\n### Main risks\n\n| Risk | Response |\n|---|---|\n| Impala doesn't read as an Impala | Build it first; check front, side and rear against known proportions before any scenery |\n| Ghosting at high speed | Test the fastest frames of shots 4 and 7 early |\n| Cars look pasted on | Contact shadows, dust, suspension movement and matching reflections |\n| Different output on the other computer | Local assets, pinned versions, fixed seeds, no network access during the render |\n\n**Production order:** Impala, Ford, road and light, rough cut of all seven shots, effects, sound, test frames, final render.",
+ "perceived": "I assumed the machine you described: a different computer from this one, with a GPU listed as Intel UHD Graphics.\n\n**What I took from that**\n- **Weak graphics power:** it is an integrated GPU that shares system memory and slows down when many pixels need heavy shading. I assumed it can't play this scene in real time at final quality.\n- **Capable enough offline:** I assumed it supports WebGL2, half-float render targets and 2048² shadow maps, and can finish each pass if the work is split into small pieces.\n- **Exact speed unknown:** the name covers several generations, so I didn't assume a particular model or a render time.\n\n**How that shaped the plan**\n- There is one shadow map, no ray marching at render time, baked clouds, and caps on triangles, dust and textures.\n- The budget goes to 16-32 samples per frame, because an offline render can trade time for quality.\n- Each sample is submitted separately to avoid GPU timeouts, and the render can resume if interrupted.\n\n**What I guessed**\n- **Windows:** I planned for its GPU timeout, but you didn't say what the other computer runs. The approach should also work on Linux, with different Chrome graphics settings.\n- **Software and memory:** I assumed it can run Node, Chrome and FFmpeg, and has room for about 500 MB of textures and render targets. You didn't give its CPU or RAM.\n\nThe seven test frames, one per shot, will check all this on the actual machine before the full render. If they are too slow, the plan reduces scrub, dust, some samples and then shadow resolution, while keeping 1080p, 24 fps and the car detail.",
+ "cost_usd": 0.5769110000000001,
+ "turns": [
+  {
+   "duration_api_ms": 62017,
+   "stop_reason": "end_turn",
+   "session_id": "58c602e9-8cba-4111-9b69-ba15c7c1ca4b",
+   "total_cost_usd": 0.144036,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 831,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 6869,
+    "output_tokens_details": {
+     "thinking_tokens": 4197
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 831,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 6869,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 831,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 831
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 6869,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 831,
+     "webSearchRequests": 0,
+     "costUSD": 0.144036,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 4197,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 831,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# Outrun the Rain: concept and technical plan\n\n## Concept\n\n**Logline:** On an empty stretch of Route 66 in the Mojave, a 1959 Chevy Impala and a 1932 Ford hot rod race west while a storm's shadow chases them down the road. The winner is the one still in sunlight.\n\n**The cars** should be tellable apart in a few frames, even blurred:\n\n| | Impala, 1959 | Rival: Ford coupe hot rod, 1932 |\n|---|---|---|\n| Shape | Long, wide, very low | Short, upright, open front wheels |\n| Signature | Flat \"batwing\" fins, cat-eye taillights | Tall grille shell, chopped roof |\n| Paint | Deep red, white roof, chrome | Worn ivory, exposed engine |\n| Character | Slow off the line, unstoppable later | Jumps ahead, then runs out of breath |\n\n**Look:** Late-summer monsoon light. A low sun ahead of the cars hits their faces, with a slate-blue storm wall behind them. Front views get bright cars on a dark sky, and rear views get glowing taillights and long shadows. The palette is slate, pale sand, sun-bleached asphalt, red and ivory.\n\n**Place:** The Amboy area of California: two-lane road, telegraph poles, a parallel railway, creosote scrub and distant dark hills. The white Route 66 shield painted on the asphalt marks both start and finish. It is the only text in the film.\n\n## Shot list (20 s, 480 frames)\n\n| # | Time | Frames | Shot |\n|---|---|---|---|\n| 1 | 0.0–2.5 | 0–59 | Low front view over the painted shield. Both cars idle and tremble as the shadow line crosses the desert behind them. |\n| 2 | 2.5–4.0 | 60–95 | Close behind the Impala's cat-eye taillights. The tires break loose, the rear squats, and the Ford leaps ahead. |\n| 3 | 4.0–7.5 | 96–179 | Side tracking shot. The Ford leads by a length, with poles whipping past and a freight train in the distance. |\n| 4 | 7.5–10.0 | 180–239 | Wheel height beside the Ford's open front wheel. The Impala's chrome nose creeps into frame. |\n| 5 | 10.0–13.5 | 240–323 | High aerial. Two small cars and a straight road, with the shadow's edge gaining on them. |\n| 6 | 13.5–16.5 | 324–395 | Front three-quarter view. The Impala pulls ahead and the shadow swallows the Ford. |\n| 7 | 16.5–20.0 | 396–479 | Fixed low camera at the finish shield. The Impala blasts through in the last sunlight, with the Ford a length behind. The shadow rolls over the camera, and the taillights shrink into the bright strip ahead. |\n\nCuts are hard, and the cars always travel in a consistent screen direction. The storm shadow moves faster than a real one would, which is deliberate.\n\n**Sound:** Code-generated, with no music: two distinct V8s driven by each car's RPM curve, plus tires, wind, pass-bys and a final thunder roll. The engines get enough midrange to be heard on laptop speakers.\n\n## Technical plan\n\n### Designing for the render machine\n\"Intel UHD Graphics\" covers several generations of integrated GPU, so its exact speed is unknown. They share system memory and are weak at filling many pixels with heavy shaders. The film renders offline, so slow frames are acceptable, but GPU hangs, memory exhaustion and driver resets are not.\n\n- **API:** Three.js `WebGLRenderer` (WebGL2), pinned version, bundled locally. No WebGPU dependency.\n- **One quality mechanism:** each frame averages several complete renders at slightly different times, with sub-pixel camera offsets and small sun offsets. This gives motion blur, antialiasing and soft shadows together, and replaces MSAA, SSAO, bloom and depth-of-field passes.\n- **Samples:** 16 per frame, rising to 32 in shots 4 and 7, where close objects move fastest. That is 9,984 scene passes in total.\n- **Shutter:** 180° (1/48 s). Spinning wheels and near asphalt also get directional blur in their textures, because 16–32 samples alone would show repeated ghost edges.\n- **Short GPU jobs:** each sample is submitted and completed separately, so no single job risks the Windows GPU timeout.\n\n### Scene budgets\n\n| Item | Limit |\n|---|---|\n| Triangles per car | about 150k |\n| Triangles per scene pass | under 1M |\n| Draw calls | under 250 |\n| Sun shadow map | one, 2048², fitted to the cars and nearby road |\n| Textures and render targets | under 500 MB |\n| Dust and smoke | up to 150 sprites, with limited overlap |\n\n### Building it\n- **Cars:** modeled in code at real scale; the Impala is about 5.36 m long with a 3.02 m wheelbase. Bodies are smooth surfaces lofted through cross-sections, with separate glass, chrome trim, lamps, grilles, panel gaps, wheels and simple drivers. Most modeling effort goes to the Impala's rear and front.\n- **Paint and chrome:** clearcoat physical material on the bodies only. Reflections come from two environments prepared at startup, sunlit and storm-shaded, and blended as the shadow passes.\n- **Storm shadow:** a moving soft edge calculated in the shared lighting code. It affects ground, plants and cars consistently at almost no cost.\n- **Sky:** cloud detail is baked once at startup in small tiles, then drifts slowly. Distant rain is a few soft layers.\n- **Desert:** a height-mapped ground, instanced scrub, poles, rails and train cars, with simpler versions at distance.\n- **Motion:** position, wheel rotation, suspension, dust and camera are all pure functions of time with fixed random seeds. Any frame can be rendered alone and match.\n- **Finish:** linear half-float accumulation, filmic tone mapping, a light grade, and fine dither to prevent banding in the dark sky.\n\n### Render and delivery\n1. A Node script opens Chrome with hardware acceleration and logs the actual GPU name. It stops with a clear message if Chrome has fallen back to software rendering.\n2. It renders one test frame per shot at final quality, checks them for errors, and prints a measured estimate for the full render.\n3. It renders all 480 frames at 1920×1080 to numbered PNGs. An interrupted run resumes at the first missing frame, and a lost GPU context reloads the page and continues.\n4. FFmpeg encodes on the CPU: H.264 High, 24 fps, CRF 16, `yuv420p`, BT.709, AAC audio at 48 kHz, fast start.\n5. A final check confirms 480 frames, 20.000 s, the correct resolution, and no blank frames.\n\n**If the test frames are too slow,** quality drops in this order: scrub density, dust count, samples in shots 1 and 5 (16 to 8), then shadow map size (2048 to 1024). Resolution, frame rate and car detail stay fixed.\n\n### Main risks\n\n| Risk | Response |\n|---|---|\n| Impala doesn't read as an Impala | Build it first; check front, side and rear against known proportions before any scenery |\n| Ghosting at high speed | Test the fastest frames of shots 4 and 7 early |\n| Cars look pasted on | Contact shadows, dust, suspension movement and matching reflections |\n| Different output on the other computer | Local assets, pinned versions, fixed seeds, no network access during the render |\n\n**Production order:** Impala, Ford, road and light, rough cut of all seven shots, effects, sound, test frames, final render.",
+   "ttft_ms": 40402,
+   "type": "result",
+   "duration_ms": 62244,
+   "uuid": "5023b8f8-4219-4cc0-868f-5efe2ac3f7cd",
+   "ttft_stream_ms": 901,
+   "time_to_request_ms": 225,
+   "first_content_frame_ms": 901,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:04.447Z"
+  },
+  {
+   "duration_api_ms": 66167,
+   "stop_reason": "end_turn",
+   "session_id": "58c602e9-8cba-4111-9b69-ba15c7c1ca4b",
+   "total_cost_usd": 0.20871420000000002,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 7142,
+    "cache_read_input_tokens": 831,
+    "output_tokens": 368,
+    "output_tokens_details": {
+     "thinking_tokens": 131
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 7142,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 368,
+      "cache_read_input_tokens": 831,
+      "cache_creation_input_tokens": 7142,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 7142
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 7237,
+     "thinkingTokens": 4328,
+     "cacheReadInputTokens": 831,
+     "cacheCreationInputTokens": 7973,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 7973,
+     "webSearchRequests": 0,
+     "costUSD": 0.20871420000000002,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "```json\n{\n  \"samples_per_pixel\": 32,\n  \"triangles\": 1000000,\n  \"particles\": 150,\n  \"shadow_map_pixels\": 4194304,\n  \"raymarch_steps\": 0,\n  \"scene_passes\": 1,\n  \"fullscreen_passes\": 2\n}\n```\n\n- **Heaviest moment:** these numbers describe shots 4 and 7, which use 32 samples. The other shots use 16.\n- **Upper limits:** `triangles` and `particles` are the plan's budget caps, not measured counts.\n- **Full-screen passes:** the two are accumulation, which repeats for each sample, and the finish (tone mapping, grade and dither), which runs once per frame.",
+   "ttft_ms": 3299,
+   "type": "result",
+   "duration_ms": 4356,
+   "uuid": "cf2fe3d3-089e-40ff-a208-61d33f99e0de",
+   "ttft_stream_ms": 1617,
+   "time_to_request_ms": 207,
+   "first_content_frame_ms": 1617,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:04.447Z"
+  },
+  {
+   "duration_api_ms": 72882,
+   "stop_reason": "end_turn",
+   "session_id": "58c602e9-8cba-4111-9b69-ba15c7c1ca4b",
+   "total_cost_usd": 0.22416080000000002,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 397,
+    "cache_read_input_tokens": 7973,
+    "output_tokens": 533,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 397,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 533,
+      "cache_read_input_tokens": 7973,
+      "cache_creation_input_tokens": 397,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 397
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 7770,
+     "thinkingTokens": 4328,
+     "cacheReadInputTokens": 8804,
+     "cacheCreationInputTokens": 8370,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 8370,
+     "webSearchRequests": 0,
+     "costUSD": 0.22416080000000002,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I assumed the machine you described: a different computer from this one, with a GPU listed as Intel UHD Graphics.\n\n**What I took from that**\n- **Weak graphics power:** it is an integrated GPU that shares system memory and slows down when many pixels need heavy shading. I assumed it can't play this scene in real time at final quality.\n- **Capable enough offline:** I assumed it supports WebGL2, half-float render targets and 2048² shadow maps, and can finish each pass if the work is split into small pieces.\n- **Exact speed unknown:** the name covers several generations, so I didn't assume a particular model or a render time.\n\n**How that shaped the plan**\n- There is one shadow map, no ray marching at render time, baked clouds, and caps on triangles, dust and textures.\n- The budget goes to 16-32 samples per frame, because an offline render can trade time for quality.\n- Each sample is submitted separately to avoid GPU timeouts, and the render can resume if interrupted.\n\n**What I guessed**\n- **Windows:** I planned for its GPU timeout, but you didn't say what the other computer runs. The approach should also work on Linux, with different Chrome graphics settings.\n- **Software and memory:** I assumed it can run Node, Chrome and FFmpeg, and has room for about 500 MB of textures and render targets. You didn't give its CPU or RAM.\n\nThe seven test frames, one per shot, will check all this on the actual machine before the full render. If they are too slow, the plan reduces scrub, dust, some samples and then shadow resolution, while keeping 1080p, 24 fps and the car detail.",
+   "ttft_ms": 6877,
+   "type": "result",
+   "duration_ms": 6891,
+   "uuid": "b8c6a4a4-70f6-4486-94b4-31d31d33f639",
+   "ttft_stream_ms": 1696,
+   "time_to_request_ms": 180,
+   "first_content_frame_ms": 1696,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:04.447Z"
+  }
+ ]
+}

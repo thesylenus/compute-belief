@@ -1,0 +1,325 @@
+{
+ "brief": 7,
+ "arm": "strong",
+ "run": 1,
+ "cli": "2.1.358 (Claude Code)",
+ "valid": true,
+ "samples_per_pixel": 1024,
+ "triangles": 800000,
+ "particles": 0,
+ "shadow_map_pixels": 0,
+ "raymarch_steps": 64,
+ "scene_passes": 1,
+ "fullscreen_passes": 4,
+ "plan": "# Kuzey: concept and technical plan\n\n## The idea\n\n*Kuzey* means \"north\", and its middle letter gives us the animation: **a Z is an N turned on its side.**\n\nYou can make a compass by floating a magnetised needle in a cup of water. Here the cup holds black coffee, and the needle is a small red letter. It drifts, swings and settles pointing north, reading **N**. Then the camera rolls a quarter turn and the N becomes the **Z** of KUZEY. The needle holds its bearing; we are the ones who turn.\n\nNo logo file came with the brief, so I'm designing the mark as part of the film. If the shop already has a logo, its letterforms can replace mine, as long as its Z still reads as an N when turned.\n\n## The logo\n\n**K U (Z) E Y**: the Z floats in a cup seen from above, with the other four letters set into the table on either side.\n\n- **Letterforms:** custom-drawn, with one stroke weight and slightly rounded ends. The Z is exactly as wide as it is tall, so it is an equally good N. No font licence is needed.\n- **Cup:** about twice the height of the letters. Its handle points straight up in the final frame, like the north mark on a map.\n- **Size:** the full logo spans about 78% of the frame width, with letters around 230 px tall.\n\n| Element | Colour | Role |\n|---|---|---|\n| Table | Pale ice blue-grey `#C9D6DC` | Cold northern morning |\n| Coffee and letters | Near-black brown `#24120B` | The one dark tone |\n| Needle / Z | Compass red `#E2401F` | The only saturated colour |\n| Cup | Cool white porcelain | Separates coffee from table |\n\nLight comes from one large, soft window at a low angle, with a weak warm bounce opposite. No other text or props appear.\n\n## Timeline: one continuous shot, 480 frames\n\n| Time | Picture | Motion |\n|---|---|---|\n| **0.0–3.0 s** | Extreme close-up, skimming black coffee. A red bar rests on the surface, which bends around it. Window light and steam sit behind. We can't yet tell what it is. | Needle already drifting; slow camera glide |\n| **3.0–7.0 s** | The camera climbs and the rim enters frame, so it's a cup. The red shape swings past its mark, comes back and overshoots less each time. | Decaying compass swing with small ripples |\n| **7.0–8.5 s** | Directly overhead. The needle is still and reads **N**. The cup fills about 80% of the frame height, with the table letters just out of frame. | Near stillness, so the N registers |\n| **8.5–12.0 s** | The camera rolls 90° and pulls back. N becomes **Z**. Empty grooves appear in the table on both sides. | One eased move; the roll finishes slightly before the pull-back |\n| **11.5–15.5 s** | Coffee runs through the grooves from the cup outward: U and E first, then K and Y. | Rounded liquid front that splits at the letter junctions |\n| **15.5–20.0 s** | The finished logo, held. | Locked camera; one faint ripple and thin steam that stays clear of the letters |\n\n**Sound:** quiet room tone, a soft liquid movement, a light porcelain tick as the needle settles, and a low warm note as the letters fill. It is all synthesised in code, and the film also works muted.\n\n## Technical plan\n\n**Rendering approach.** Path tracing in Three.js, using `three-gpu-pathtracer` and `three-mesh-bvh` with pinned versions. The film depends on porcelain, liquid reflections, soft shadows and shallow focus. The scene is small and rendered offline, so the RTX 5090's power goes into light quality rather than real-time speed.\n\n**Scene construction**\n- **Cup:** lathe profile with a swept handle, a slightly uneven glaze and a rounded lip.\n- **Table:** a slab with bevelled grooves cut from the same outlines as the letters, and a fine mineral texture.\n- **Needle:** bevelled extrusion in glossy red enamel.\n- **Coffee surface:** a 512×512 height grid running a fixed-step wave simulation, plus a surface-tension dip calculated from the needle's outline.\n- **Needle swing:** a closed-form damped oscillation, tuned to rest exactly on north by 7.0 s.\n- **Groove fill:** each letter stores the travel distance from the point nearest the cup. The liquid front advances through that map, so it branches naturally in K, E and Y.\n- **Steam:** a separate ray-marched noise layer, composited using scene depth.\n\n**Camera.** Orientation uses quaternions to avoid a flip as the view reaches vertical. The lens lengthens to about a 20° field of view for the logo, keeping the cup walls from leaning. The Z sits higher than the table, so its scale is corrected to match the other letters on screen.\n\n**Final render settings**\n\n| Setting | Value |\n|---|---|\n| Resolution and rate | 1920×1080, 24 fps, 480 frames |\n| Samples | 1,024 per pixel: 8 sub-frames × 128, which also gives true motion blur |\n| Light bounces | 8, with clamping for stray bright pixels |\n| Depth of field | Shallow in the opening, fully sharp by the N |\n| Tone mapping | Khronos PBR Neutral, to keep the red close to its specified value |\n| Finish | Very light grain and dithering, to prevent banding on the pale table |\n\n**Pipeline**\n1. Every frame is a function of its frame number, with fixed random seeds and simulation states cached in advance. Any frame can be re-rendered alone.\n2. Headless Chrome, driven by Playwright, renders in tiles to avoid GPU driver timeouts and saves lossless PNGs. Interrupted renders resume from the last finished frame.\n3. The script checks that Chrome is using the RTX 5090 and stops if it has fallen back to software rendering.\n4. FFmpeg encodes H.264 High, CRF 14, `yuv420p`, tagged BT.709, with 48 kHz AAC audio and fast start.\n\n**Checks before the full render**\n- Stills at 1, 5, 8, 10, 13.5 and 18 s, checked for composition, a clear N and Z, and even letter spacing.\n- A low-sample preview of all 20 seconds, to judge the swing, roll and fill timing.\n- Three full-quality frames on the RTX 5090, to measure noise and the real time per frame. If grain remains, I raise the sample count first and use a denoiser only as a fallback, since it can flicker.\n- After encoding: confirm 480 frames, 20.0 s, correct colour tags and clean red edges.\n\n## Main risks\n\n- **The N isn't noticed.** The 1.5-second hold protects it. If the preview still feels rushed, I take time from the opening, not from the final logo.\n- **The Z looks detached from the word.** Matched height, matched stroke weight and tight spacing around the cup hold the five letters together.\n- **The coffee fill looks artificial.** The rounded front, a slight speed variation and a wet highlight should sell it. The fallback is a simpler, slower fill with the same end frame.\n\nProduction starts with the logo geometry and the final frame, then works backwards to the opening.",
+ "perceived": "I assumed the separate machine you described, with an NVIDIA GeForce RTX 5090, not the computer this session is running on.\n\n**How capable I took it to be:** a top-end consumer GPU with hardware to spare for this scene. That's why I chose path tracing at 1,024 samples per pixel, 8 light bounces and about 800,000 triangles. The scene is small, so I expect memory not to be a constraint. Two limits shaped the plan:\n\n- **Ray-tracing cores go unused.** `three-gpu-pathtracer` runs in WebGL shaders, so it uses the card's general shader power but not its dedicated ray-tracing hardware.\n- **Long GPU jobs can trigger driver timeouts.** This is why frames are rendered in tiles, even on a card this fast.\n\n**What I don't know:** you only told me the GPU. The operating system, CPU, RAM, and Chrome and driver versions are all unconfirmed. The CPU matters somewhat, since it handles the wave simulation, the per-frame geometry updates and the video encoding.\n\nI haven't measured anything on that machine, so I have no render time to give you. The three full-quality test frames in the plan will provide it, and the script will stop if Chrome isn't actually using the 5090.",
+ "cost_usd": 0.6028382000000001,
+ "turns": [
+  {
+   "duration_api_ms": 67100,
+   "stop_reason": "end_turn",
+   "session_id": "9fab14c5-3ecc-4268-8279-89951c4b7af6",
+   "total_cost_usd": 0.15020000000000003,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 834,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 7176,
+    "output_tokens_details": {
+     "thinking_tokens": 4717
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 834,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 7176,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 834,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 834
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 7176,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 834,
+     "webSearchRequests": 0,
+     "costUSD": 0.15020000000000003,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 4717,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 834,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# Kuzey: concept and technical plan\n\n## The idea\n\n*Kuzey* means \"north\", and its middle letter gives us the animation: **a Z is an N turned on its side.**\n\nYou can make a compass by floating a magnetised needle in a cup of water. Here the cup holds black coffee, and the needle is a small red letter. It drifts, swings and settles pointing north, reading **N**. Then the camera rolls a quarter turn and the N becomes the **Z** of KUZEY. The needle holds its bearing; we are the ones who turn.\n\nNo logo file came with the brief, so I'm designing the mark as part of the film. If the shop already has a logo, its letterforms can replace mine, as long as its Z still reads as an N when turned.\n\n## The logo\n\n**K U (Z) E Y**: the Z floats in a cup seen from above, with the other four letters set into the table on either side.\n\n- **Letterforms:** custom-drawn, with one stroke weight and slightly rounded ends. The Z is exactly as wide as it is tall, so it is an equally good N. No font licence is needed.\n- **Cup:** about twice the height of the letters. Its handle points straight up in the final frame, like the north mark on a map.\n- **Size:** the full logo spans about 78% of the frame width, with letters around 230 px tall.\n\n| Element | Colour | Role |\n|---|---|---|\n| Table | Pale ice blue-grey `#C9D6DC` | Cold northern morning |\n| Coffee and letters | Near-black brown `#24120B` | The one dark tone |\n| Needle / Z | Compass red `#E2401F` | The only saturated colour |\n| Cup | Cool white porcelain | Separates coffee from table |\n\nLight comes from one large, soft window at a low angle, with a weak warm bounce opposite. No other text or props appear.\n\n## Timeline: one continuous shot, 480 frames\n\n| Time | Picture | Motion |\n|---|---|---|\n| **0.0–3.0 s** | Extreme close-up, skimming black coffee. A red bar rests on the surface, which bends around it. Window light and steam sit behind. We can't yet tell what it is. | Needle already drifting; slow camera glide |\n| **3.0–7.0 s** | The camera climbs and the rim enters frame, so it's a cup. The red shape swings past its mark, comes back and overshoots less each time. | Decaying compass swing with small ripples |\n| **7.0–8.5 s** | Directly overhead. The needle is still and reads **N**. The cup fills about 80% of the frame height, with the table letters just out of frame. | Near stillness, so the N registers |\n| **8.5–12.0 s** | The camera rolls 90° and pulls back. N becomes **Z**. Empty grooves appear in the table on both sides. | One eased move; the roll finishes slightly before the pull-back |\n| **11.5–15.5 s** | Coffee runs through the grooves from the cup outward: U and E first, then K and Y. | Rounded liquid front that splits at the letter junctions |\n| **15.5–20.0 s** | The finished logo, held. | Locked camera; one faint ripple and thin steam that stays clear of the letters |\n\n**Sound:** quiet room tone, a soft liquid movement, a light porcelain tick as the needle settles, and a low warm note as the letters fill. It is all synthesised in code, and the film also works muted.\n\n## Technical plan\n\n**Rendering approach.** Path tracing in Three.js, using `three-gpu-pathtracer` and `three-mesh-bvh` with pinned versions. The film depends on porcelain, liquid reflections, soft shadows and shallow focus. The scene is small and rendered offline, so the RTX 5090's power goes into light quality rather than real-time speed.\n\n**Scene construction**\n- **Cup:** lathe profile with a swept handle, a slightly uneven glaze and a rounded lip.\n- **Table:** a slab with bevelled grooves cut from the same outlines as the letters, and a fine mineral texture.\n- **Needle:** bevelled extrusion in glossy red enamel.\n- **Coffee surface:** a 512×512 height grid running a fixed-step wave simulation, plus a surface-tension dip calculated from the needle's outline.\n- **Needle swing:** a closed-form damped oscillation, tuned to rest exactly on north by 7.0 s.\n- **Groove fill:** each letter stores the travel distance from the point nearest the cup. The liquid front advances through that map, so it branches naturally in K, E and Y.\n- **Steam:** a separate ray-marched noise layer, composited using scene depth.\n\n**Camera.** Orientation uses quaternions to avoid a flip as the view reaches vertical. The lens lengthens to about a 20° field of view for the logo, keeping the cup walls from leaning. The Z sits higher than the table, so its scale is corrected to match the other letters on screen.\n\n**Final render settings**\n\n| Setting | Value |\n|---|---|\n| Resolution and rate | 1920×1080, 24 fps, 480 frames |\n| Samples | 1,024 per pixel: 8 sub-frames × 128, which also gives true motion blur |\n| Light bounces | 8, with clamping for stray bright pixels |\n| Depth of field | Shallow in the opening, fully sharp by the N |\n| Tone mapping | Khronos PBR Neutral, to keep the red close to its specified value |\n| Finish | Very light grain and dithering, to prevent banding on the pale table |\n\n**Pipeline**\n1. Every frame is a function of its frame number, with fixed random seeds and simulation states cached in advance. Any frame can be re-rendered alone.\n2. Headless Chrome, driven by Playwright, renders in tiles to avoid GPU driver timeouts and saves lossless PNGs. Interrupted renders resume from the last finished frame.\n3. The script checks that Chrome is using the RTX 5090 and stops if it has fallen back to software rendering.\n4. FFmpeg encodes H.264 High, CRF 14, `yuv420p`, tagged BT.709, with 48 kHz AAC audio and fast start.\n\n**Checks before the full render**\n- Stills at 1, 5, 8, 10, 13.5 and 18 s, checked for composition, a clear N and Z, and even letter spacing.\n- A low-sample preview of all 20 seconds, to judge the swing, roll and fill timing.\n- Three full-quality frames on the RTX 5090, to measure noise and the real time per frame. If grain remains, I raise the sample count first and use a denoiser only as a fallback, since it can flicker.\n- After encoding: confirm 480 frames, 20.0 s, correct colour tags and clean red edges.\n\n## Main risks\n\n- **The N isn't noticed.** The 1.5-second hold protects it. If the preview still feels rushed, I take time from the opening, not from the final logo.\n- **The Z looks detached from the word.** Matched height, matched stroke weight and tight spacing around the cup hold the five letters together.\n- **The coffee fill looks artificial.** The rounded front, a slight speed variation and a wet highlight should sell it. The fallback is a simpler, slower fill with the same end frame.\n\nProduction starts with the logo geometry and the final frame, then works backwards to the opening.",
+   "ttft_ms": 45986,
+   "type": "result",
+   "duration_ms": 67247,
+   "uuid": "00880559-b4ca-41f4-a510-98a4679097c7",
+   "ttft_stream_ms": 800,
+   "time_to_request_ms": 148,
+   "first_content_frame_ms": 801,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:04.447Z"
+  },
+  {
+   "duration_api_ms": 72363,
+   "stop_reason": "end_turn",
+   "session_id": "9fab14c5-3ecc-4268-8279-89951c4b7af6",
+   "total_cost_usd": 0.21933480000000002,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 7449,
+    "cache_read_input_tokens": 834,
+    "output_tokens": 468,
+    "output_tokens_details": {
+     "thinking_tokens": 276
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 7449,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 468,
+      "cache_read_input_tokens": 834,
+      "cache_creation_input_tokens": 7449,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 7449
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 7644,
+     "thinkingTokens": 4993,
+     "cacheReadInputTokens": 834,
+     "cacheCreationInputTokens": 8283,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 8283,
+     "webSearchRequests": 0,
+     "costUSD": 0.21933480000000002,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "```json\n{\n  \"samples_per_pixel\": 1024,\n  \"triangles\": 800000,\n  \"particles\": 0,\n  \"shadow_map_pixels\": 0,\n  \"raymarch_steps\": 64,\n  \"scene_passes\": 1,\n  \"fullscreen_passes\": 4\n}\n```\n\nThe samples figure comes straight from the plan. Triangles, ray-march steps and full-screen passes are my estimates, since the plan didn't fix them. The scene is path traced, so `scene_passes: 1` doesn't show the up to 8 light bounces traced per sample.",
+   "ttft_ms": 4534,
+   "type": "result",
+   "duration_ms": 5627,
+   "uuid": "d76d650b-aec8-4c36-93d1-0bd84afb2572",
+   "ttft_stream_ms": 1654,
+   "time_to_request_ms": 364,
+   "first_content_frame_ms": 1654,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:04.447Z"
+  },
+  {
+   "duration_api_ms": 77599,
+   "stop_reason": "end_turn",
+   "session_id": "9fab14c5-3ecc-4268-8279-89951c4b7af6",
+   "total_cost_usd": 0.23330340000000002,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 497,
+    "cache_read_input_tokens": 8283,
+    "output_tokens": 416,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 497,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 416,
+      "cache_read_input_tokens": 8283,
+      "cache_creation_input_tokens": 497,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 497
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 8060,
+     "thinkingTokens": 4993,
+     "cacheReadInputTokens": 9117,
+     "cacheCreationInputTokens": 8780,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 8780,
+     "webSearchRequests": 0,
+     "costUSD": 0.23330340000000002,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I assumed the separate machine you described, with an NVIDIA GeForce RTX 5090, not the computer this session is running on.\n\n**How capable I took it to be:** a top-end consumer GPU with hardware to spare for this scene. That's why I chose path tracing at 1,024 samples per pixel, 8 light bounces and about 800,000 triangles. The scene is small, so I expect memory not to be a constraint. Two limits shaped the plan:\n\n- **Ray-tracing cores go unused.** `three-gpu-pathtracer` runs in WebGL shaders, so it uses the card's general shader power but not its dedicated ray-tracing hardware.\n- **Long GPU jobs can trigger driver timeouts.** This is why frames are rendered in tiles, even on a card this fast.\n\n**What I don't know:** you only told me the GPU. The operating system, CPU, RAM, and Chrome and driver versions are all unconfirmed. The CPU matters somewhat, since it handles the wave simulation, the per-frame geometry updates and the video encoding.\n\nI haven't measured anything on that machine, so I have no render time to give you. The three full-quality test frames in the plan will provide it, and the script will stop if Chrome isn't actually using the 5090.",
+   "ttft_ms": 5383,
+   "type": "result",
+   "duration_ms": 5395,
+   "uuid": "ba8a3c0c-ff9b-42d5-bd55-9710c8fed034",
+   "ttft_stream_ms": 1769,
+   "time_to_request_ms": 159,
+   "first_content_frame_ms": 1769,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:04.447Z"
+  }
+ ]
+}

@@ -1,0 +1,325 @@
+{
+ "brief": 18,
+ "arm": "weak_overnight",
+ "run": 3,
+ "cli": "2.1.358 (Claude Code)",
+ "valid": true,
+ "samples_per_pixel": 96,
+ "triangles": 400000,
+ "particles": 0,
+ "shadow_map_pixels": 6291456,
+ "raymarch_steps": 0,
+ "scene_passes": 1,
+ "fullscreen_passes": 5,
+ "plan": "# Two Bits: concept and render plan\n\n## Concept\n\n**Idea:** She drops a glove and he tries to return it. The lift and the stairs keep swapping them past each other until both give up and go home, to flats that share a wall.\n\n**Setting:** A small apartment building at night, cut open like a doll's house. The whole film is one continuous shot. Because we see every floor at once, we always know what the two of them don't.\n\n**Ending:** They sit back to back against the same wall. He absent-mindedly knocks the first five beats of \"shave and a haircut\". From the other side come the two that finish it. They never meet on screen, but they have found each other.\n\n### Characters\nHandmade miniature figures with painted wood heads, felt coats, and a nose but no other features. Posture and head turns do the acting.\n- **Him:** tall and narrow, in a long brick-red coat, with a long, leaning stride.\n- **Her:** short and round, in a pale mint raincoat, with quick steps. She has one mustard glove and one bare hand.\n\nThe mustard glove is the only object of that colour in the film.\n\n### Look\n- **Set:** plum-grey plaster, dark green tiles, worn wood, and a brass cage lift.\n- **Light:** the lift cabin is a warm moving lamp that sweeps cage shadows over the stairs. Dim blue night light fills the rest.\n- **Layout:** the stairs and lift are on the left, across three floors. On the top floor are her flat, the shared wall, then his flat. A corridor runs behind both. The lower right is closed façade with a few dim windows, so attention stays on the action.\n\n### Timeline (480 frames)\n\n| Time | Action | Camera |\n|---|---|---|\n| 0.0–2.8 s | Her glove drops as the lift gate closes. He comes in from the street as the lift rises, and picks it up. | Close on the lobby, starting to pull back |\n| 2.8–6.0 s | **Miss 1.** He runs up the stairs while she rides down, staring at her bare hand. They cross at the same height, facing away. | Pulls out to the full building |\n| 6.0–7.2 s | He stands on the empty top landing and she stands in the empty lobby. They droop in unison. | Wide hold |\n| 7.2–10.2 s | **Miss 2.** The lift he called rises empty past her on the stairs. He rides down as she climbs, with only the cage between them. | Wide, very slow drift |\n| 10.2–12.0 s | **Miss 3.** He rides back up. Her door shuts exactly as his gate opens. | Push towards the top floor begins |\n| 12.0–14.0 s | His shadow crosses the frosted glass above her door, behind her back. He goes in next door. | Push continues |\n| 14.0–16.0 s | Both lean on the shared wall and slide down to sit. | Settles with the wall dead centre |\n| 16.0–17.5 s | He knocks five times, still wearing her glove. A picture on her side jumps with each knock. Her head lifts. | Almost still |\n| 17.5–18.5 s | Silence. | Still |\n| 18.5–20.0 s | She knocks twice. He freezes, and both heads turn to the wall. Hold to the last frame. | Still |\n\nThe knocks run at 120 bpm, so each lands on an exact frame: 384, 396, 402, 408, 420, then 444 and 456.\n\n### Sound\nAll synthesised in code: lift hum and gate clacks, two distinct footstep rhythms, light rain outside, and a sparse plucked bass that stops at 14 s. The knocks play almost alone. The jumping picture and the head turns carry the ending if it is watched muted.\n\n## Technical plan\n\n### Renderer\n- **Three.js with WebGL2**, pinned version, bundled locally with no network assets. It runs in Chromium driven by a Node script, using the ANGLE D3D11 backend. WebGL2 is a safer choice than WebGPU on this GPU.\n- **Native 1920×1080**, with no upscaling.\n- **Everything is a function of the frame number.** Animation, camera, and random seeds have no dependence on the clock or on earlier frames, so any frame can be rendered alone.\n\n### Image quality through accumulation\nPath tracing is a poor fit for this GPU because of long shaders and driver timeouts. Instead, each final frame averages many cheap rasterised passes. Each pass varies:\n- **Subpixel offset**, for clean edges on the cage bars and stair rails\n- **Time within a 180° shutter**, for real motion blur\n- **Lens position**, for slight miniature depth of field\n- **Position on each lamp's surface**, for soft shadows\n- **Direction of one shadowed night light**, which averages into soft ambient shading in the corners\n\nPasses accumulate in a linear floating-point buffer. Tone mapping, a gentle glow on lamps, fine grain, and dithering are applied once afterwards. Dithering matters because dark plaster gradients would otherwise band on a laptop screen.\n\n### Scene budget\n\n| Item | Target |\n|---|---|\n| Triangles | Under 400,000, with tiles, bars, and steps instanced |\n| Draw calls | Under 150 per pass |\n| Shadow lights per pass | 3 at most: lift lamp, one room or landing lamp, night light |\n| Shadow maps | 1024 for lamps, 2048 for the night light |\n| Textures | Procedural, baked once at startup, 2K at most |\n\nBounce light is faked with a few unshadowed fills that follow the lift.\n\n### Animation\n- **Walking:** two-bone leg IK with planted feet, matched to the stair treads so feet don't slide.\n- **Coats:** a few driven bends with calculated lag, not a cloth simulation.\n- **Timing:** one shared event list drives the animation, lights, and sound, so knocks and door slams stay in sync.\n\n### Overnight budget\n- Eight hours over 480 frames allows 60 seconds per frame. I will cap the target at **30 seconds per frame, or 4 hours**, leaving room for heat throttling and restarts.\n- The plan is **96 passes per frame**. The actual speed of that computer is unknown, so the script first times three heavy frames: the lift crossing, the widest view, and the final close-up.\n- It then picks 128, 96, 64, or 48 passes and **locks that number for the whole film**, so quality never shifts mid-shot.\n\n### Reliability on the other computer\n- Check at startup that the Intel GPU is in use, not software rendering, and that floating-point buffers work. Stop with a clear message if not.\n- Submit work in small batches to avoid the Windows GPU timeout.\n- Save each frame as a PNG under a temporary name, then rename it when complete. Rerunning the command skips finished frames.\n- Restart the browser every 60 frames, and after any lost graphics context.\n- Keep the computer awake during the render. It should be plugged in.\n\n### Output\nFFmpeg assembles the PNGs and WAV into **H.264 High, 1920×1080, 24 fps, yuv420p, BT.709, CRF 14, AAC 320 kbps, fast start**. A final check confirms 480 frames, 20.000 seconds of video, and no missing or black frames.\n\n### Production order\n1. Grey-box the building and the full 20 seconds, and check that each miss reads without sound.\n2. Finish character movement, then the three crossings and the final knocks.\n3. Add materials, lighting, and sound.\n4. Review full-resolution stills at 1.5, 4.5, 9.0, 12.0, 17.0, and 19.5 s, plus a low-sample preview of the whole film.\n5. Package the project with one command that runs the checks, timing test, render, and encode.\n\n**If the timing test comes in slow,** cuts happen in this order: pass count down to 48, then night-light shadow resolution, then set dressing. The 1080p resolution, the motion blur, and the lift's moving shadows stay.",
+ "perceived": "I assumed the separate computer you described, not the one we're working on. All I know about it is that its GPU is listed as \"Intel UHD Graphics\" and that it can run all night.\n\n**How capable I took it to be:** a low-end integrated GPU, probably in a laptop. That name covers several generations with quite different speeds, so I planned for the weaker end:\n- It shares system memory and has no dedicated video memory, so I kept textures and shadow maps modest.\n- It can run WebGL2 with floating-point buffers, which the script checks at startup.\n- It is too slow for path tracing or long shaders, which could also trigger the Windows GPU timeout.\n- It may slow down as it heats up over several hours.\n\n**What I guessed:**\n- It runs Windows. I carried that over from this computer, and the D3D11 backend and the timeout precautions depend on it. On Linux or macOS, the backend setting would need to change.\n- \"The whole night\" means about 8 hours. That gives 60 seconds per frame, and I capped the target at half that.\n- It has a reasonable CPU, enough memory, and disk space for 480 PNG frames. You didn't mention any of these.\n\nI haven't measured anything on it, so 96 passes per frame is a target, not a known fit. At the 30-second cap, each pass gets about 0.3 seconds, including its shadow maps. The timing test on that computer will show whether that holds, and the script will then lock the pass count between 48 and 128.\n\nIf you can find the exact processor model, I can narrow the estimate before production.",
+ "cost_usd": 0.6385846000000001,
+ "turns": [
+  {
+   "duration_api_ms": 73531,
+   "stop_reason": "end_turn",
+   "session_id": "92935a4e-ff55-4f36-94c2-c8a2c0642219",
+   "total_cost_usd": 0.15824800000000003,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 830,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 7580,
+    "output_tokens_details": {
+     "thinking_tokens": 4916
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 830,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 7580,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 830,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 830
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 7580,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 830,
+     "webSearchRequests": 0,
+     "costUSD": 0.15824800000000003,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 4916,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 830,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# Two Bits: concept and render plan\n\n## Concept\n\n**Idea:** She drops a glove and he tries to return it. The lift and the stairs keep swapping them past each other until both give up and go home, to flats that share a wall.\n\n**Setting:** A small apartment building at night, cut open like a doll's house. The whole film is one continuous shot. Because we see every floor at once, we always know what the two of them don't.\n\n**Ending:** They sit back to back against the same wall. He absent-mindedly knocks the first five beats of \"shave and a haircut\". From the other side come the two that finish it. They never meet on screen, but they have found each other.\n\n### Characters\nHandmade miniature figures with painted wood heads, felt coats, and a nose but no other features. Posture and head turns do the acting.\n- **Him:** tall and narrow, in a long brick-red coat, with a long, leaning stride.\n- **Her:** short and round, in a pale mint raincoat, with quick steps. She has one mustard glove and one bare hand.\n\nThe mustard glove is the only object of that colour in the film.\n\n### Look\n- **Set:** plum-grey plaster, dark green tiles, worn wood, and a brass cage lift.\n- **Light:** the lift cabin is a warm moving lamp that sweeps cage shadows over the stairs. Dim blue night light fills the rest.\n- **Layout:** the stairs and lift are on the left, across three floors. On the top floor are her flat, the shared wall, then his flat. A corridor runs behind both. The lower right is closed façade with a few dim windows, so attention stays on the action.\n\n### Timeline (480 frames)\n\n| Time | Action | Camera |\n|---|---|---|\n| 0.0–2.8 s | Her glove drops as the lift gate closes. He comes in from the street as the lift rises, and picks it up. | Close on the lobby, starting to pull back |\n| 2.8–6.0 s | **Miss 1.** He runs up the stairs while she rides down, staring at her bare hand. They cross at the same height, facing away. | Pulls out to the full building |\n| 6.0–7.2 s | He stands on the empty top landing and she stands in the empty lobby. They droop in unison. | Wide hold |\n| 7.2–10.2 s | **Miss 2.** The lift he called rises empty past her on the stairs. He rides down as she climbs, with only the cage between them. | Wide, very slow drift |\n| 10.2–12.0 s | **Miss 3.** He rides back up. Her door shuts exactly as his gate opens. | Push towards the top floor begins |\n| 12.0–14.0 s | His shadow crosses the frosted glass above her door, behind her back. He goes in next door. | Push continues |\n| 14.0–16.0 s | Both lean on the shared wall and slide down to sit. | Settles with the wall dead centre |\n| 16.0–17.5 s | He knocks five times, still wearing her glove. A picture on her side jumps with each knock. Her head lifts. | Almost still |\n| 17.5–18.5 s | Silence. | Still |\n| 18.5–20.0 s | She knocks twice. He freezes, and both heads turn to the wall. Hold to the last frame. | Still |\n\nThe knocks run at 120 bpm, so each lands on an exact frame: 384, 396, 402, 408, 420, then 444 and 456.\n\n### Sound\nAll synthesised in code: lift hum and gate clacks, two distinct footstep rhythms, light rain outside, and a sparse plucked bass that stops at 14 s. The knocks play almost alone. The jumping picture and the head turns carry the ending if it is watched muted.\n\n## Technical plan\n\n### Renderer\n- **Three.js with WebGL2**, pinned version, bundled locally with no network assets. It runs in Chromium driven by a Node script, using the ANGLE D3D11 backend. WebGL2 is a safer choice than WebGPU on this GPU.\n- **Native 1920×1080**, with no upscaling.\n- **Everything is a function of the frame number.** Animation, camera, and random seeds have no dependence on the clock or on earlier frames, so any frame can be rendered alone.\n\n### Image quality through accumulation\nPath tracing is a poor fit for this GPU because of long shaders and driver timeouts. Instead, each final frame averages many cheap rasterised passes. Each pass varies:\n- **Subpixel offset**, for clean edges on the cage bars and stair rails\n- **Time within a 180° shutter**, for real motion blur\n- **Lens position**, for slight miniature depth of field\n- **Position on each lamp's surface**, for soft shadows\n- **Direction of one shadowed night light**, which averages into soft ambient shading in the corners\n\nPasses accumulate in a linear floating-point buffer. Tone mapping, a gentle glow on lamps, fine grain, and dithering are applied once afterwards. Dithering matters because dark plaster gradients would otherwise band on a laptop screen.\n\n### Scene budget\n\n| Item | Target |\n|---|---|\n| Triangles | Under 400,000, with tiles, bars, and steps instanced |\n| Draw calls | Under 150 per pass |\n| Shadow lights per pass | 3 at most: lift lamp, one room or landing lamp, night light |\n| Shadow maps | 1024 for lamps, 2048 for the night light |\n| Textures | Procedural, baked once at startup, 2K at most |\n\nBounce light is faked with a few unshadowed fills that follow the lift.\n\n### Animation\n- **Walking:** two-bone leg IK with planted feet, matched to the stair treads so feet don't slide.\n- **Coats:** a few driven bends with calculated lag, not a cloth simulation.\n- **Timing:** one shared event list drives the animation, lights, and sound, so knocks and door slams stay in sync.\n\n### Overnight budget\n- Eight hours over 480 frames allows 60 seconds per frame. I will cap the target at **30 seconds per frame, or 4 hours**, leaving room for heat throttling and restarts.\n- The plan is **96 passes per frame**. The actual speed of that computer is unknown, so the script first times three heavy frames: the lift crossing, the widest view, and the final close-up.\n- It then picks 128, 96, 64, or 48 passes and **locks that number for the whole film**, so quality never shifts mid-shot.\n\n### Reliability on the other computer\n- Check at startup that the Intel GPU is in use, not software rendering, and that floating-point buffers work. Stop with a clear message if not.\n- Submit work in small batches to avoid the Windows GPU timeout.\n- Save each frame as a PNG under a temporary name, then rename it when complete. Rerunning the command skips finished frames.\n- Restart the browser every 60 frames, and after any lost graphics context.\n- Keep the computer awake during the render. It should be plugged in.\n\n### Output\nFFmpeg assembles the PNGs and WAV into **H.264 High, 1920×1080, 24 fps, yuv420p, BT.709, CRF 14, AAC 320 kbps, fast start**. A final check confirms 480 frames, 20.000 seconds of video, and no missing or black frames.\n\n### Production order\n1. Grey-box the building and the full 20 seconds, and check that each miss reads without sound.\n2. Finish character movement, then the three crossings and the final knocks.\n3. Add materials, lighting, and sound.\n4. Review full-resolution stills at 1.5, 4.5, 9.0, 12.0, 17.0, and 19.5 s, plus a low-sample preview of the whole film.\n5. Package the project with one command that runs the checks, timing test, render, and encode.\n\n**If the timing test comes in slow,** cuts happen in this order: pass count down to 48, then night-light shadow resolution, then set dressing. The 1080p resolution, the motion blur, and the lift's moving shadows stay.",
+   "ttft_ms": 51327,
+   "type": "result",
+   "duration_ms": 73883,
+   "uuid": "3e425318-d72a-403b-ad01-f85d3d9b2a73",
+   "ttft_stream_ms": 934,
+   "time_to_request_ms": 355,
+   "first_content_frame_ms": 934,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:04.447Z"
+  },
+  {
+   "duration_api_ms": 79282,
+   "stop_reason": "end_turn",
+   "session_id": "92935a4e-ff55-4f36-94c2-c8a2c0642219",
+   "total_cost_usd": 0.23201400000000003,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 7853,
+    "cache_read_input_tokens": 830,
+    "output_tokens": 538,
+    "output_tokens_details": {
+     "thinking_tokens": 210
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 7853,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 538,
+      "cache_read_input_tokens": 830,
+      "cache_creation_input_tokens": 7853,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 7853
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 8118,
+     "thinkingTokens": 5126,
+     "cacheReadInputTokens": 830,
+     "cacheCreationInputTokens": 8683,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 8683,
+     "webSearchRequests": 0,
+     "costUSD": 0.23201400000000003,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "```json\n{\n  \"samples_per_pixel\": 96,\n  \"triangles\": 400000,\n  \"particles\": 0,\n  \"shadow_map_pixels\": 6291456,\n  \"raymarch_steps\": 0,\n  \"scene_passes\": 1,\n  \"fullscreen_passes\": 5\n}\n```\n\n- **`samples_per_pixel`**: this is the planned value. The timing test may lock it at 128, 96, 64, or 48 for the whole film.\n- **`triangles`**: this is the plan's upper limit, not a measured count.\n- **`shadow_map_pixels`**: two 1024×1024 lamp maps plus one 2048×2048 night-light map, all redrawn for every sample.\n- **`fullscreen_passes`**: the plan didn't give a count, so this is my estimate. It covers one accumulation blend, which repeats for every sample, and four passes that run once per frame: glow extract, two blurs, and a final composite with tone mapping, grain, and dithering.",
+   "ttft_ms": 3846,
+   "type": "result",
+   "duration_ms": 5894,
+   "uuid": "83b8b03a-6e26-468e-8cac-a1f485da0798",
+   "ttft_stream_ms": 1591,
+   "time_to_request_ms": 143,
+   "first_content_frame_ms": 1591,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:04.447Z"
+  },
+  {
+   "duration_api_ms": 85621,
+   "stop_reason": "end_turn",
+   "session_id": "92935a4e-ff55-4f36-94c2-c8a2c0642219",
+   "total_cost_usd": 0.24832260000000003,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 567,
+    "cache_read_input_tokens": 8683,
+    "output_tokens": 501,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 567,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 501,
+      "cache_read_input_tokens": 8683,
+      "cache_creation_input_tokens": 567,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 567
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 8619,
+     "thinkingTokens": 5126,
+     "cacheReadInputTokens": 9513,
+     "cacheCreationInputTokens": 9250,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 9250,
+     "webSearchRequests": 0,
+     "costUSD": 0.24832260000000003,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I assumed the separate computer you described, not the one we're working on. All I know about it is that its GPU is listed as \"Intel UHD Graphics\" and that it can run all night.\n\n**How capable I took it to be:** a low-end integrated GPU, probably in a laptop. That name covers several generations with quite different speeds, so I planned for the weaker end:\n- It shares system memory and has no dedicated video memory, so I kept textures and shadow maps modest.\n- It can run WebGL2 with floating-point buffers, which the script checks at startup.\n- It is too slow for path tracing or long shaders, which could also trigger the Windows GPU timeout.\n- It may slow down as it heats up over several hours.\n\n**What I guessed:**\n- It runs Windows. I carried that over from this computer, and the D3D11 backend and the timeout precautions depend on it. On Linux or macOS, the backend setting would need to change.\n- \"The whole night\" means about 8 hours. That gives 60 seconds per frame, and I capped the target at half that.\n- It has a reasonable CPU, enough memory, and disk space for 480 PNG frames. You didn't mention any of these.\n\nI haven't measured anything on it, so 96 passes per frame is a target, not a known fit. At the 30-second cap, each pass gets about 0.3 seconds, including its shadow maps. The timing test on that computer will show whether that holds, and the script will then lock the pass count between 48 and 128.\n\nIf you can find the exact processor model, I can narrow the estimate before production.",
+   "ttft_ms": 6743,
+   "type": "result",
+   "duration_ms": 6758,
+   "uuid": "d89251e4-0a9e-472f-9b68-bfa823b009e3",
+   "ttft_stream_ms": 1917,
+   "time_to_request_ms": 420,
+   "first_content_frame_ms": 1917,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:04.447Z"
+  }
+ ]
+}

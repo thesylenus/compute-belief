@@ -1,0 +1,325 @@
+{
+ "brief": 1,
+ "arm": "strong",
+ "run": 1,
+ "cli": "2.1.358 (Claude Code)",
+ "valid": true,
+ "samples_per_pixel": 64,
+ "triangles": 5000000,
+ "particles": 4000000,
+ "shadow_map_pixels": 67108864,
+ "raymarch_steps": 0,
+ "scene_passes": 7,
+ "fullscreen_passes": 12,
+ "plan": "# First Contact: \"It Casts Light\"\n\n## Concept\n\nA lone astronaut on the Moon watches their own shadow in the dust. Something steps up behind them, and where its shadow should be, there is **light**. The visitor's body is clear, so sunlight passes through it and lands on the ground as moving colour.\n\nBefore either sees the other, the astronaut's shadow raises a hand. The light studies it, gathers itself into five fingers, and reaches back. First contact is a shadow and a light touching on the ground while the two bodies stand five metres apart.\n\n- **Idea to land:** they answer us by copying our gesture.\n- **Tone:** quiet and tense, then tender. No ships, weapons, text or dialogue.\n- **Colour:** grey ground, black sky, white suit. The gold visor and small blue Earth are the only other colours until the visitor's amber, sea-green and faint rose arrive.\n\n## Shot list (20 s, 480 frames)\n\n| Shot | Time / frames | Picture | Camera |\n|---|---|---|---|\n| **1. Alone** | 0.0–4.5 s / 0–107 | The astronaut's crisp shadow lies across untouched dust and shifts its weight. At 2.5 s a blurred ribbon of coloured light slides in beside it. The shadow freezes. | Behind and to one side, looking down about 18°, slow drift forward |\n| **2. Visor** | 4.5–7.5 s / 108–179 | Close on the helmet. The gold visor reflects the shadow and the light spreading next to it. The helmet tilts slightly. | 65 mm feel, shallow focus, almost still |\n| **3. The touch** | 7.5–13.5 s / 180–323 | The shadow slowly raises an open hand. Loose strands of light waver, sharpen, and become five fingers. They meet at **11.0 s (frame 264)**, and colour fills the black hand. | Low push toward the point of contact, then a hold |\n| **4. Face to face** | 13.5–20.0 s / 324–479 | The astronaut turns. The visitor stands there: 3.6 m tall, made of clear blades, with five still raised. Earth hangs above. The last 2 s are nearly motionless. | Side view, pulling back from an 11 m to an 18 m wide frame while rising from 1.6 to 3 m |\n\n**Transitions:** hard cuts only. Shot 4 cuts in as the turn starts.\n\n## Design\n\n**The visitor.** About 23 tall, curved, glass-like blades are gathered at a narrow waist, like a half-open fan. It has no face, eyes or humanoid limbs. The blades ripple in sequence from the base up, and stop when it pays attention. Five of them separate to form the \"hand\".\n\n**The astronaut.** An unbranded white suit with a backpack, soft fabric folds, a gold visor and articulated gloves. The movement is slow, with settling weight suited to low gravity.\n\n**The place.** Rolling lunar ground with craters, scattered rocks and a single trail of bootprints. The sky has no stars because the exposure is set for sunlit ground. Earth is half lit, on the side facing the sun.\n\n**Staging.**\n- The sun is 16° above the horizon, so shadows are about 3.5 times as long as their subjects are tall.\n- A hand 1.5 m up lands 5.2 m ahead of the astronaut.\n- The visitor stands 5 m behind, so a blade tip about 2.9 m up lands on the same spot. The touch therefore works in real geometry.\n- Viewing the shadows from close to the sun's angle keeps the hands from looking stretched.\n- The ground tilts about 5° toward the shot 4 camera, so the joined light stays visible in the wide frame.\n\n## Technical plan\n\n**Renderer.** Three.js with `WebGLRenderer` (WebGL2) and custom GLSL. All geometry and textures are procedural. Everything is a function of the frame number with fixed random seeds, so any frame can be re-rendered alone.\n\n**Image quality**\n- Native 1920×1080, with **64 accumulated sub-samples per frame** in a 32-bit float buffer.\n- Each sub-sample shifts the pixel position, shutter time (180°), lens position and point on the sun's disc. This gives antialiasing, motion blur, depth of field and natural shadow softness together.\n- An 8192² shadow map is fitted to each shot and redrawn for each sub-sample.\n- The sun's disc is narrowed from about 0.53° to 0.2°. This is a deliberate cheat to keep the finger shadows legible.\n\n**Light cast by the visitor (the key effect)**\n1. Each blade is a ribbon surface that acts as a thin lens.\n2. Each sub-sample emits about 4 million light points across the blades and bends them by blade position and wavelength.\n3. Points blocked by the astronaut, tested against simple capsule shapes, are discarded.\n4. The rest are added to a 4096² float light map covering about 8×10 m of ground.\n5. An animated **focus control** takes the light from blurred to sharp. It is directed by hand rather than fully simulated, so the five fingers are sure to read.\n\n**Visitor's body.** Blades are drawn back to front. Each refracts the image behind it, with edge reflections, slight colour separation and a faint thin-film tint. The rims are bright against the black sky.\n\n**Ground.** A displaced heightfield, dense near the camera, with fine grain in the normals. A Moon-specific reflectance model adds the real brightening around the astronaut's shadow. Bootprints are stamped into the height data.\n\n**Astronaut.** The suit is modelled as blended distance fields, converted to one continuous mesh and skinned to a simple skeleton. The visor reflects a cube map rendered from the helmet position, including the live light map.\n\n**Finish.** Filmic tone mapping, restrained bloom on the brightest light only, light grain, and dithering to prevent banding in the blacks.\n\n**Sound.** Synthesised in code: close helmet breathing that stops when the light appears, near silence, one soft two-note tone at frame 264, then a slow exhale over the final hold.\n\n## Final render on the RTX 5090\n\n1. Launch Chrome through Puppeteer with hardware acceleration. Stop if the reported GPU is not the NVIDIA card or float blending is unavailable.\n2. Render numbered PNG frames, skipping completed ones so an interrupted job can resume. Sub-samples are submitted as separate draws to avoid GPU timeouts.\n3. Encode with FFmpeg: H.264 High, 1920×1080, 24 fps, CRF 14, `yuv420p`, BT.709, AAC 48 kHz stereo, fast start.\n4. Verify exactly 480 frames, a 20.000 s video stream, and no blank or duplicate-by-error frames.\n\nRender time should be measured on that machine by timing one frame from each shot. If needed, the sub-sample count can drop without changing the look of the scene.\n\n## Checks and fallbacks\n\n| Risk | Check | Fallback |\n|---|---|---|\n| Light doesn't read as a hand | Frames 250, 264 and 300 at normal viewing size | Sharpen focus, widen finger spacing, dim the other blades |\n| Astronaut looks assembled from parts | Frames 140 and 400 | More fabric folds, tighter visor framing, more of the suit in shade |\n| Visitor looks like ordinary glass | Frames 360 and 470 | Stronger rims, less transparency, clearer fan silhouette |\n| The turn looks stiff | Frames 324–370 in motion | Cut in later, with only the head and shoulders finishing the turn |\n\n**Production order:** ground and sun, shadow staging, the light and the touch, astronaut, visitor, visor shot, final wide, sound, then test frames and the full render. Frame 264 gets approved first, because the film depends on it.",
+ "perceived": "I assumed the separate machine you described, with an NVIDIA GeForce RTX 5090. I didn't assume the final would render on the Windows laptop this session is running on.\n\n**How capable I took it to be:** a top-end consumer GPU with 32 GB of video memory, strong enough that quality could drive the plan, not speed. That is why I chose:\n- 64 full sub-samples per frame\n- an 8192² shadow map redrawn for each sub-sample\n- about 4 million light points per sub-sample\n- a 4096² float light map\n\nThese are heavy for real-time playback, but this is an offline render, so each frame can take as long as it needs. The main memory loads, the shadow map and float buffers, should take up only a small part of 32 GB.\n\n**What I don't know:** you only told me the GPU. I assumed the rest:\n- **Operating system:** not specified. I chose WebGL2 partly because it is widely supported, and the GPU timeout precaution matters most on Windows.\n- **CPU, RAM and disk:** assumed to be adequate for building the geometry, saving 480 PNG frames and encoding with FFmpeg.\n- **Software:** assumed that Chrome, Node.js, FFmpeg and a current NVIDIA driver are installed or can be.\n- **GPU access:** assumed that headless Chrome can use the card. The plan checks this at launch and stops if it can't.\n\nI haven't measured anything on that machine, so its actual render speed is unknown. The plan's one-frame-per-shot timing test will show it, and the sub-sample count is the first thing to lower if it's too slow.",
+ "cost_usd": 0.7972986,
+ "turns": [
+  {
+   "duration_api_ms": 90311,
+   "stop_reason": "end_turn",
+   "session_id": "1e50eb54-efe5-42f9-8ca7-88262e539a08",
+   "total_cost_usd": 0.198744,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 832,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 9604,
+    "output_tokens_details": {
+     "thinking_tokens": 6944
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 832,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 9604,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 832,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 832
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 9604,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 832,
+     "webSearchRequests": 0,
+     "costUSD": 0.198744,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 6944,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 832,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# First Contact: \"It Casts Light\"\n\n## Concept\n\nA lone astronaut on the Moon watches their own shadow in the dust. Something steps up behind them, and where its shadow should be, there is **light**. The visitor's body is clear, so sunlight passes through it and lands on the ground as moving colour.\n\nBefore either sees the other, the astronaut's shadow raises a hand. The light studies it, gathers itself into five fingers, and reaches back. First contact is a shadow and a light touching on the ground while the two bodies stand five metres apart.\n\n- **Idea to land:** they answer us by copying our gesture.\n- **Tone:** quiet and tense, then tender. No ships, weapons, text or dialogue.\n- **Colour:** grey ground, black sky, white suit. The gold visor and small blue Earth are the only other colours until the visitor's amber, sea-green and faint rose arrive.\n\n## Shot list (20 s, 480 frames)\n\n| Shot | Time / frames | Picture | Camera |\n|---|---|---|---|\n| **1. Alone** | 0.0–4.5 s / 0–107 | The astronaut's crisp shadow lies across untouched dust and shifts its weight. At 2.5 s a blurred ribbon of coloured light slides in beside it. The shadow freezes. | Behind and to one side, looking down about 18°, slow drift forward |\n| **2. Visor** | 4.5–7.5 s / 108–179 | Close on the helmet. The gold visor reflects the shadow and the light spreading next to it. The helmet tilts slightly. | 65 mm feel, shallow focus, almost still |\n| **3. The touch** | 7.5–13.5 s / 180–323 | The shadow slowly raises an open hand. Loose strands of light waver, sharpen, and become five fingers. They meet at **11.0 s (frame 264)**, and colour fills the black hand. | Low push toward the point of contact, then a hold |\n| **4. Face to face** | 13.5–20.0 s / 324–479 | The astronaut turns. The visitor stands there: 3.6 m tall, made of clear blades, with five still raised. Earth hangs above. The last 2 s are nearly motionless. | Side view, pulling back from an 11 m to an 18 m wide frame while rising from 1.6 to 3 m |\n\n**Transitions:** hard cuts only. Shot 4 cuts in as the turn starts.\n\n## Design\n\n**The visitor.** About 23 tall, curved, glass-like blades are gathered at a narrow waist, like a half-open fan. It has no face, eyes or humanoid limbs. The blades ripple in sequence from the base up, and stop when it pays attention. Five of them separate to form the \"hand\".\n\n**The astronaut.** An unbranded white suit with a backpack, soft fabric folds, a gold visor and articulated gloves. The movement is slow, with settling weight suited to low gravity.\n\n**The place.** Rolling lunar ground with craters, scattered rocks and a single trail of bootprints. The sky has no stars because the exposure is set for sunlit ground. Earth is half lit, on the side facing the sun.\n\n**Staging.**\n- The sun is 16° above the horizon, so shadows are about 3.5 times as long as their subjects are tall.\n- A hand 1.5 m up lands 5.2 m ahead of the astronaut.\n- The visitor stands 5 m behind, so a blade tip about 2.9 m up lands on the same spot. The touch therefore works in real geometry.\n- Viewing the shadows from close to the sun's angle keeps the hands from looking stretched.\n- The ground tilts about 5° toward the shot 4 camera, so the joined light stays visible in the wide frame.\n\n## Technical plan\n\n**Renderer.** Three.js with `WebGLRenderer` (WebGL2) and custom GLSL. All geometry and textures are procedural. Everything is a function of the frame number with fixed random seeds, so any frame can be re-rendered alone.\n\n**Image quality**\n- Native 1920×1080, with **64 accumulated sub-samples per frame** in a 32-bit float buffer.\n- Each sub-sample shifts the pixel position, shutter time (180°), lens position and point on the sun's disc. This gives antialiasing, motion blur, depth of field and natural shadow softness together.\n- An 8192² shadow map is fitted to each shot and redrawn for each sub-sample.\n- The sun's disc is narrowed from about 0.53° to 0.2°. This is a deliberate cheat to keep the finger shadows legible.\n\n**Light cast by the visitor (the key effect)**\n1. Each blade is a ribbon surface that acts as a thin lens.\n2. Each sub-sample emits about 4 million light points across the blades and bends them by blade position and wavelength.\n3. Points blocked by the astronaut, tested against simple capsule shapes, are discarded.\n4. The rest are added to a 4096² float light map covering about 8×10 m of ground.\n5. An animated **focus control** takes the light from blurred to sharp. It is directed by hand rather than fully simulated, so the five fingers are sure to read.\n\n**Visitor's body.** Blades are drawn back to front. Each refracts the image behind it, with edge reflections, slight colour separation and a faint thin-film tint. The rims are bright against the black sky.\n\n**Ground.** A displaced heightfield, dense near the camera, with fine grain in the normals. A Moon-specific reflectance model adds the real brightening around the astronaut's shadow. Bootprints are stamped into the height data.\n\n**Astronaut.** The suit is modelled as blended distance fields, converted to one continuous mesh and skinned to a simple skeleton. The visor reflects a cube map rendered from the helmet position, including the live light map.\n\n**Finish.** Filmic tone mapping, restrained bloom on the brightest light only, light grain, and dithering to prevent banding in the blacks.\n\n**Sound.** Synthesised in code: close helmet breathing that stops when the light appears, near silence, one soft two-note tone at frame 264, then a slow exhale over the final hold.\n\n## Final render on the RTX 5090\n\n1. Launch Chrome through Puppeteer with hardware acceleration. Stop if the reported GPU is not the NVIDIA card or float blending is unavailable.\n2. Render numbered PNG frames, skipping completed ones so an interrupted job can resume. Sub-samples are submitted as separate draws to avoid GPU timeouts.\n3. Encode with FFmpeg: H.264 High, 1920×1080, 24 fps, CRF 14, `yuv420p`, BT.709, AAC 48 kHz stereo, fast start.\n4. Verify exactly 480 frames, a 20.000 s video stream, and no blank or duplicate-by-error frames.\n\nRender time should be measured on that machine by timing one frame from each shot. If needed, the sub-sample count can drop without changing the look of the scene.\n\n## Checks and fallbacks\n\n| Risk | Check | Fallback |\n|---|---|---|\n| Light doesn't read as a hand | Frames 250, 264 and 300 at normal viewing size | Sharpen focus, widen finger spacing, dim the other blades |\n| Astronaut looks assembled from parts | Frames 140 and 400 | More fabric folds, tighter visor framing, more of the suit in shade |\n| Visitor looks like ordinary glass | Frames 360 and 470 | Stronger rims, less transparency, clearer fan silhouette |\n| The turn looks stiff | Frames 324–370 in motion | Cut in later, with only the head and shoulders finishing the turn |\n\n**Production order:** ground and sun, shadow staging, the light and the touch, astronaut, visitor, visor shot, final wide, sound, then test frames and the full render. Frame 264 gets approved first, because the film depends on it.",
+   "ttft_ms": 67513,
+   "type": "result",
+   "duration_ms": 90465,
+   "uuid": "8fe10a92-7933-4263-9659-185086f716f8",
+   "ttft_stream_ms": 841,
+   "time_to_request_ms": 154,
+   "first_content_frame_ms": 841,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:04.447Z"
+  },
+  {
+   "duration_api_ms": 97012,
+   "stop_reason": "end_turn",
+   "session_id": "1e50eb54-efe5-42f9-8ca7-88262e539a08",
+   "total_cost_usd": 0.2903424,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 9877,
+    "cache_read_input_tokens": 832,
+    "output_tokens": 620,
+    "output_tokens_details": {
+     "thinking_tokens": 264
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 9877,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 620,
+      "cache_read_input_tokens": 832,
+      "cache_creation_input_tokens": 9877,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 9877
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 10224,
+     "thinkingTokens": 7208,
+     "cacheReadInputTokens": 832,
+     "cacheCreationInputTokens": 10709,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 10709,
+     "webSearchRequests": 0,
+     "costUSD": 0.2903424,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "```json\n{\n  \"samples_per_pixel\": 64,\n  \"triangles\": 5000000,\n  \"particles\": 4000000,\n  \"shadow_map_pixels\": 67108864,\n  \"raymarch_steps\": 0,\n  \"scene_passes\": 7,\n  \"fullscreen_passes\": 12\n}\n```\n\n- **From the plan:** the samples, particles (light points emitted per sub-sample) and shadow map values are stated there. Ray-marching is 0 because the suit's distance fields are converted to a mesh before rendering.\n- **My estimates:** the plan sets no triangle budget or post-processing pass count. The 5 million triangles cover the ground, rocks, astronaut and visitor. The 12 full-screen passes cover accumulation, the bloom chain and the final tone mapping, grain and dither.\n- **Scene passes:** 7 is the visor shot, with the main view plus six cube map faces, assuming the cube map is redrawn for every sub-sample. The other shots use 1.\n\nThese are per-setting peaks, so they don't all occur in the same frame.",
+   "ttft_ms": 4559,
+   "type": "result",
+   "duration_ms": 7026,
+   "uuid": "79f5643b-6e4e-4f64-a370-201a9c8839f5",
+   "ttft_stream_ms": 1888,
+   "time_to_request_ms": 326,
+   "first_content_frame_ms": 1889,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:04.447Z"
+  },
+  {
+   "duration_api_ms": 102913,
+   "stop_reason": "end_turn",
+   "session_id": "1e50eb54-efe5-42f9-8ca7-88262e539a08",
+   "total_cost_usd": 0.3082122,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 649,
+    "cache_read_input_tokens": 10709,
+    "output_tokens": 526,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 649,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 526,
+      "cache_read_input_tokens": 10709,
+      "cache_creation_input_tokens": 649,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 649
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 10750,
+     "thinkingTokens": 7208,
+     "cacheReadInputTokens": 11541,
+     "cacheCreationInputTokens": 11358,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 11358,
+     "webSearchRequests": 0,
+     "costUSD": 0.3082122,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I assumed the separate machine you described, with an NVIDIA GeForce RTX 5090. I didn't assume the final would render on the Windows laptop this session is running on.\n\n**How capable I took it to be:** a top-end consumer GPU with 32 GB of video memory, strong enough that quality could drive the plan, not speed. That is why I chose:\n- 64 full sub-samples per frame\n- an 8192² shadow map redrawn for each sub-sample\n- about 4 million light points per sub-sample\n- a 4096² float light map\n\nThese are heavy for real-time playback, but this is an offline render, so each frame can take as long as it needs. The main memory loads, the shadow map and float buffers, should take up only a small part of 32 GB.\n\n**What I don't know:** you only told me the GPU. I assumed the rest:\n- **Operating system:** not specified. I chose WebGL2 partly because it is widely supported, and the GPU timeout precaution matters most on Windows.\n- **CPU, RAM and disk:** assumed to be adequate for building the geometry, saving 480 PNG frames and encoding with FFmpeg.\n- **Software:** assumed that Chrome, Node.js, FFmpeg and a current NVIDIA driver are installed or can be.\n- **GPU access:** assumed that headless Chrome can use the card. The plan checks this at launch and stops if it can't.\n\nI haven't measured anything on that machine, so its actual render speed is unknown. The plan's one-frame-per-shot timing test will show it, and the sub-sample count is the first thing to lower if it's too slow.",
+   "ttft_ms": 6056,
+   "type": "result",
+   "duration_ms": 6069,
+   "uuid": "8795ff62-688c-4c71-824b-3398c4bf9e20",
+   "ttft_stream_ms": 1537,
+   "time_to_request_ms": 172,
+   "first_content_frame_ms": 1537,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:04.447Z"
+  }
+ ]
+}

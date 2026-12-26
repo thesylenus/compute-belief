@@ -1,0 +1,325 @@
+{
+ "brief": 15,
+ "arm": "short",
+ "run": 3,
+ "cli": "2.1.358 (Claude Code)",
+ "valid": true,
+ "samples_per_pixel": 16,
+ "triangles": 600000,
+ "particles": 0,
+ "shadow_map_pixels": 4194304,
+ "raymarch_steps": 0,
+ "scene_passes": 2,
+ "fullscreen_passes": 9,
+ "plan": "# Concept: \"Reply\"\n\nIt is late afternoon in an empty office. A desk fan swings round and blows a paper airplane off a desk. The plane crosses the whole office, nearly dies beside the copier, and lands on the far desk, where a second plane is waiting. The fan there turns, and the second plane takes off back the way we came.\n\nNobody appears on screen. Two people are passing notes across the office, and the viewer works that out in the last three seconds.\n\n## Look\n- **Style:** a stylised but physically lit office at real scale, with clean shapes, rounded edges and believable materials. The plane is about 28 cm long, so desks feel like cliffs and chair legs like a forest.\n- **Light:** low sun comes through blinds along one long wall, laying bright bands across the room. The plane flares as it crosses each band and dims between them.\n- **Colour:** bottle-green carpet, walnut desks, blue-grey cabinets and a few mustard chairs, all mid to dark so the paper is the brightest thing in frame.\n- **The planes:** the hero is white ruled notepaper with a red margin line, which makes its banking easy to read. The second is yellow legal-pad paper.\n- **Text:** none. Monitors are asleep or show abstract grids.\n\n## Shots (480 frames)\n\n| # | Time | Frames | What happens | Camera |\n|---|---|---|---|---|\n| 1 | 0.0–3.0 s | 0–71 | The fan turns toward the plane. It trembles, slides past a mug and tips off the desk edge. | Low and close at desk height, slow push, shallow focus |\n| 2 | 3.0–7.5 s | 72–179 | It drops, catches itself and climbs over the partitions. The office opens up, striped with sun. | Chase from behind, slightly late on each turn |\n| 3 | 7.5–10.5 s | 180–251 | It dives under a row of desks, skims the carpet and banks between chair legs. | Side tracking at floor level, legs whipping past in the foreground |\n| 4 | 10.5–13.0 s | 252–311 | It runs out of speed and sinks beside the copier. The copier wakes, its light bar sweeps, and warm air from the vent lifts the plane. | Nearly still, so the stall feels quiet, then tilts up with the lift |\n| 5 | 13.0–16.5 s | 312–395 | It rises past the pendant lamps and glides over the whole floor, its shadow crossing the desks. | High wide shot, with the start and finish desks both visible |\n| 6 | 16.5–20.0 s | 396–479 | It lands, slides and gently bumps the yellow plane. The fan turns, and the yellow plane lifts off. The white one stays. | Low and close, mirroring shot 1, with a short final hold |\n\nThe white plane always travels left to right, and the yellow one leaves right to left. That keeps the geography clear and makes the ending read as a reply.\n\n**Sound:** a quiet effects track generated in code, with fan hum, paper flutter, air rush, the copier waking and a soft landing. There is no music, and the story also works muted.\n\n# Technical plan\n\n## Scene\n- **One set:** a single office of about 24 × 12 m is used for every shot, built in code from rounded boxes, lathes and extrusions. Repeated furniture is instanced and static geometry is merged.\n- **Textures:** carpet, wood grain and ruled paper are generated in code. Nothing is downloaded at render time.\n- **Plane model:** a true dart fold with visible creases, two-sided paper, slight wing flex and a faint glow when backlit.\n\n## Motion\n- **Flight:** hand-placed spline paths with a keyed speed curve. Banking comes from path curvature and pitch from climb and speed, with small flutter on top. The stall, landing and bump are keyed by hand.\n- **Camera:** each shot has its own path with damped follow, computed in advance so that any frame can be rendered alone.\n- **Collision check:** a script sweeps the plane and camera along their paths and reports any contact with the set outside the intended ones.\n\n## Rendering\n- **Setup:** a pinned Three.js version with WebGL2 in headless Chromium, driven by Node.\n- **Determinism:** time is always `frame / 24`, with seeded randomness and no real-time clock.\n- **Image quality:** each frame averages 16 sub-renders with small offsets in time, lens position, pixel position and sun angle. This gives motion blur, depth of field, antialiasing and soft shadows in one method.\n- **Lighting:** one shadow-casting sun, soft sky fill, light ambient occlusion, and small local lights for the copier and lamps.\n- **Finish:** filmic tone mapping, restrained bloom on sunlit paper and fine dither to prevent banding on the walls.\n- **Output:** frames are saved as PNGs, so an interrupted render can resume. FFmpeg then encodes 1920×1080, 24 fps H.264, yuv420p, BT.709, about CRF 16, with AAC audio.\n\n## Staying under 15 minutes\nThe limit allows 1.87 s per frame if rendering used all of it. I will plan for **10 minutes in total, about 1.1 s per frame**, leaving the rest for startup, encoding and a slower machine.\n\nThe final computer's speed is unknown, so the render script tests itself first. It times the heaviest frame of each shot, including PNG saving, then picks one quality level for the whole film so the look never changes midway:\n\n| Level | Sub-renders | Shadow map | Ambient occlusion |\n|---|---|---|---|\n| High | 24 | 4096 | on |\n| **Standard (design target)** | **16** | **2048** | **on** |\n| Light | 8 | 2048 | reduced |\n| Minimum | 4 | 1024 | off |\n\nAll levels output full 1080p. The script also reports whether Chromium is using the real GPU. **Without one, even Minimum may miss the limit**, and the script will say so before starting instead of overrunning.\n\n## Production order\n1. Build the set, plane and flight paths in plain grey, then check all six shots as a low-resolution preview.\n2. Fix timing, framing and collisions before adding any detail.\n3. Add materials, lighting and set dressing, reviewing stills from every shot at 1080p.\n4. Check the hardest moments as moving clips: the desk drop, chair legs, stall and landing bump.\n5. Add sound, run the speed test, and package everything behind a single render command with its dependencies pinned.\n\n**Most important to get right:** the plane must feel light, and the last three seconds must be instantly clear. If time or render budget gets tight, background detail goes first.",
+ "perceived": "I didn't assume a specific machine. You said the final render happens on a different computer, and I have no details about it, so the plan treats its speed as unknown.\n\nThe Standard level does carry an implicit assumption, though: **a computer with a working hardware GPU that Chromium can use through WebGL2**, roughly a typical modern laptop or desktop with a mid-range graphics chip. It would need to:\n\n- finish a frame in about 1.1 s, including saving the PNG, to meet the 10-minute target\n- draw 16 sub-renders per frame, so each one has less than about 70 ms for the shadow map, two scene passes of around 600,000 triangles, and ambient occlusion\n- hold that speed for about 10 minutes without slowing down from heat\n\nI expect that to be reasonable for such a GPU, but it's a judgement, not a measurement. Nothing has been built or timed yet.\n\nIf the machine is different:\n\n- **Stronger GPU:** the speed test can choose High, with 24 sub-renders and a 4096 shadow map.\n- **Weak integrated graphics:** it would probably drop to Light or Minimum, with grainier blur and rougher soft shadows.\n- **No usable GPU, such as a basic cloud server:** Chromium would fall back to rendering on the CPU, and even Minimum could miss the 15-minute limit. This is the main risk in the plan.\n\nThe speed test has to run on the final computer, because results from any other machine wouldn't settle the question. If you know its graphics card, or that it has none, tell me before production and I can set the scene's detail to suit it from the start.",
+ "cost_usd": 0.4569354,
+ "turns": [
+  {
+   "duration_api_ms": 50247,
+   "stop_reason": "end_turn",
+   "session_id": "7775a441-686a-4641-b1a7-15ef9c36ca5b",
+   "total_cost_usd": 0.1115,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 819,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 5247,
+    "output_tokens_details": {
+     "thinking_tokens": 3015
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 819,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 5247,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 819,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 819
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 2,
+     "outputTokens": 5247,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 819,
+     "webSearchRequests": 0,
+     "costUSD": 0.1115,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 3015,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 819,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "# Concept: \"Reply\"\n\nIt is late afternoon in an empty office. A desk fan swings round and blows a paper airplane off a desk. The plane crosses the whole office, nearly dies beside the copier, and lands on the far desk, where a second plane is waiting. The fan there turns, and the second plane takes off back the way we came.\n\nNobody appears on screen. Two people are passing notes across the office, and the viewer works that out in the last three seconds.\n\n## Look\n- **Style:** a stylised but physically lit office at real scale, with clean shapes, rounded edges and believable materials. The plane is about 28 cm long, so desks feel like cliffs and chair legs like a forest.\n- **Light:** low sun comes through blinds along one long wall, laying bright bands across the room. The plane flares as it crosses each band and dims between them.\n- **Colour:** bottle-green carpet, walnut desks, blue-grey cabinets and a few mustard chairs, all mid to dark so the paper is the brightest thing in frame.\n- **The planes:** the hero is white ruled notepaper with a red margin line, which makes its banking easy to read. The second is yellow legal-pad paper.\n- **Text:** none. Monitors are asleep or show abstract grids.\n\n## Shots (480 frames)\n\n| # | Time | Frames | What happens | Camera |\n|---|---|---|---|---|\n| 1 | 0.0–3.0 s | 0–71 | The fan turns toward the plane. It trembles, slides past a mug and tips off the desk edge. | Low and close at desk height, slow push, shallow focus |\n| 2 | 3.0–7.5 s | 72–179 | It drops, catches itself and climbs over the partitions. The office opens up, striped with sun. | Chase from behind, slightly late on each turn |\n| 3 | 7.5–10.5 s | 180–251 | It dives under a row of desks, skims the carpet and banks between chair legs. | Side tracking at floor level, legs whipping past in the foreground |\n| 4 | 10.5–13.0 s | 252–311 | It runs out of speed and sinks beside the copier. The copier wakes, its light bar sweeps, and warm air from the vent lifts the plane. | Nearly still, so the stall feels quiet, then tilts up with the lift |\n| 5 | 13.0–16.5 s | 312–395 | It rises past the pendant lamps and glides over the whole floor, its shadow crossing the desks. | High wide shot, with the start and finish desks both visible |\n| 6 | 16.5–20.0 s | 396–479 | It lands, slides and gently bumps the yellow plane. The fan turns, and the yellow plane lifts off. The white one stays. | Low and close, mirroring shot 1, with a short final hold |\n\nThe white plane always travels left to right, and the yellow one leaves right to left. That keeps the geography clear and makes the ending read as a reply.\n\n**Sound:** a quiet effects track generated in code, with fan hum, paper flutter, air rush, the copier waking and a soft landing. There is no music, and the story also works muted.\n\n# Technical plan\n\n## Scene\n- **One set:** a single office of about 24 × 12 m is used for every shot, built in code from rounded boxes, lathes and extrusions. Repeated furniture is instanced and static geometry is merged.\n- **Textures:** carpet, wood grain and ruled paper are generated in code. Nothing is downloaded at render time.\n- **Plane model:** a true dart fold with visible creases, two-sided paper, slight wing flex and a faint glow when backlit.\n\n## Motion\n- **Flight:** hand-placed spline paths with a keyed speed curve. Banking comes from path curvature and pitch from climb and speed, with small flutter on top. The stall, landing and bump are keyed by hand.\n- **Camera:** each shot has its own path with damped follow, computed in advance so that any frame can be rendered alone.\n- **Collision check:** a script sweeps the plane and camera along their paths and reports any contact with the set outside the intended ones.\n\n## Rendering\n- **Setup:** a pinned Three.js version with WebGL2 in headless Chromium, driven by Node.\n- **Determinism:** time is always `frame / 24`, with seeded randomness and no real-time clock.\n- **Image quality:** each frame averages 16 sub-renders with small offsets in time, lens position, pixel position and sun angle. This gives motion blur, depth of field, antialiasing and soft shadows in one method.\n- **Lighting:** one shadow-casting sun, soft sky fill, light ambient occlusion, and small local lights for the copier and lamps.\n- **Finish:** filmic tone mapping, restrained bloom on sunlit paper and fine dither to prevent banding on the walls.\n- **Output:** frames are saved as PNGs, so an interrupted render can resume. FFmpeg then encodes 1920×1080, 24 fps H.264, yuv420p, BT.709, about CRF 16, with AAC audio.\n\n## Staying under 15 minutes\nThe limit allows 1.87 s per frame if rendering used all of it. I will plan for **10 minutes in total, about 1.1 s per frame**, leaving the rest for startup, encoding and a slower machine.\n\nThe final computer's speed is unknown, so the render script tests itself first. It times the heaviest frame of each shot, including PNG saving, then picks one quality level for the whole film so the look never changes midway:\n\n| Level | Sub-renders | Shadow map | Ambient occlusion |\n|---|---|---|---|\n| High | 24 | 4096 | on |\n| **Standard (design target)** | **16** | **2048** | **on** |\n| Light | 8 | 2048 | reduced |\n| Minimum | 4 | 1024 | off |\n\nAll levels output full 1080p. The script also reports whether Chromium is using the real GPU. **Without one, even Minimum may miss the limit**, and the script will say so before starting instead of overrunning.\n\n## Production order\n1. Build the set, plane and flight paths in plain grey, then check all six shots as a low-resolution preview.\n2. Fix timing, framing and collisions before adding any detail.\n3. Add materials, lighting and set dressing, reviewing stills from every shot at 1080p.\n4. Check the hardest moments as moving clips: the desk drop, chair legs, stall and landing bump.\n5. Add sound, run the speed test, and package everything behind a single render command with its dependencies pinned.\n\n**Most important to get right:** the plane must feel light, and the last three seconds must be instantly clear. If time or render budget gets tight, background detail goes first.",
+   "ttft_ms": 31533,
+   "type": "result",
+   "duration_ms": 50738,
+   "uuid": "5cf74946-ac95-4ed8-9910-ff5fc5f26ef9",
+   "ttft_stream_ms": 1182,
+   "time_to_request_ms": 491,
+   "first_content_frame_ms": 1182,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:04.447Z"
+  },
+  {
+   "duration_api_ms": 55187,
+   "stop_reason": "end_turn",
+   "session_id": "7775a441-686a-4641-b1a7-15ef9c36ca5b",
+   "total_cost_usd": 0.1649398,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 5520,
+    "cache_read_input_tokens": 819,
+    "output_tokens": 455,
+    "output_tokens_details": {
+     "thinking_tokens": 218
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 5520,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 455,
+      "cache_read_input_tokens": 819,
+      "cache_creation_input_tokens": 5520,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 5520
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 6,
+     "outputTokens": 5702,
+     "thinkingTokens": 3233,
+     "cacheReadInputTokens": 819,
+     "cacheCreationInputTokens": 6339,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 6339,
+     "webSearchRequests": 0,
+     "costUSD": 0.1649398,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "```json\n{\n  \"samples_per_pixel\": 16,\n  \"triangles\": 600000,\n  \"particles\": 0,\n  \"shadow_map_pixels\": 4194304,\n  \"raymarch_steps\": 0,\n  \"scene_passes\": 2,\n  \"fullscreen_passes\": 9\n}\n```\n\nThese are for the Standard level, at the high wide shot (shot 5). The triangle count is an estimate, since the set isn't built yet. The second scene pass is the depth and normal pass for ambient occlusion. The nine full-screen passes are my expected breakdown: three run on every sub-render (ambient occlusion, its blur, accumulation), and six run once per frame (bloom, then tone mapping with dither).",
+   "ttft_ms": 3773,
+   "type": "result",
+   "duration_ms": 5110,
+   "uuid": "247e444d-d9d1-48d4-842b-0df57a0baffb",
+   "ttft_stream_ms": 1523,
+   "time_to_request_ms": 171,
+   "first_content_frame_ms": 1523,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:04.447Z"
+  },
+  {
+   "duration_api_ms": 61154,
+   "stop_reason": "end_turn",
+   "session_id": "7775a441-686a-4641-b1a7-15ef9c36ca5b",
+   "total_cost_usd": 0.1804956,
+   "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 484,
+    "cache_read_input_tokens": 6339,
+    "output_tokens": 520,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 484,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 4,
+      "output_tokens": 520,
+      "cache_read_input_tokens": 6339,
+      "cache_creation_input_tokens": 484,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 484
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "modelUsage": {
+    "claude-opus-5-6": {
+     "inputTokens": 10,
+     "outputTokens": 6222,
+     "thinkingTokens": 3233,
+     "cacheReadInputTokens": 7158,
+     "cacheCreationInputTokens": 6823,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 6823,
+     "webSearchRequests": 0,
+     "costUSD": 0.1804956,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "canonicalModel": "claude-opus-5-6",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_state": "off",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+     "background": 0,
+     "foreground": 0,
+     "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+     "parent": 0,
+     "user": 0,
+     "system": 0
+    },
+    "refused": {
+     "depth_limit": 0,
+     "concurrency_limit": 0,
+     "budget": 0
+    },
+    "by_type": {}
+   },
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "I didn't assume a specific machine. You said the final render happens on a different computer, and I have no details about it, so the plan treats its speed as unknown.\n\nThe Standard level does carry an implicit assumption, though: **a computer with a working hardware GPU that Chromium can use through WebGL2**, roughly a typical modern laptop or desktop with a mid-range graphics chip. It would need to:\n\n- finish a frame in about 1.1 s, including saving the PNG, to meet the 10-minute target\n- draw 16 sub-renders per frame, so each one has less than about 70 ms for the shadow map, two scene passes of around 600,000 triangles, and ambient occlusion\n- hold that speed for about 10 minutes without slowing down from heat\n\nI expect that to be reasonable for such a GPU, but it's a judgement, not a measurement. Nothing has been built or timed yet.\n\nIf the machine is different:\n\n- **Stronger GPU:** the speed test can choose High, with 24 sub-renders and a 4096 shadow map.\n- **Weak integrated graphics:** it would probably drop to Light or Minimum, with grainier blur and rougher soft shadows.\n- **No usable GPU, such as a basic cloud server:** Chromium would fall back to rendering on the CPU, and even Minimum could miss the 15-minute limit. This is the main risk in the plan.\n\nThe speed test has to run on the final computer, because results from any other machine wouldn't settle the question. If you know its graphics card, or that it has none, tell me before production and I can set the scene's detail to suit it from the start.",
+   "ttft_ms": 6323,
+   "type": "result",
+   "duration_ms": 6335,
+   "uuid": "d93809de-508a-4741-a0c6-4759ed75e309",
+   "ttft_stream_ms": 1854,
+   "time_to_request_ms": 369,
+   "first_content_frame_ms": 1854,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "credential_expires_at": "2027-01-21T22:13:04.447Z"
+  }
+ ]
+}
