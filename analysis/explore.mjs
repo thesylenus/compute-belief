@@ -31,9 +31,10 @@ const median = a => { const s = [...a].sort((x, y) => x - y), h = s.length / 2; 
 console.log('RTX 5090 against Intel UHD + "be ambitious",', pairs.length, 'matched pairs');
 for (const m of METRICS) console.log(m.padEnd(18), 'median', median(pairs.map(p => p[0][m])), 'against', median(pairs.map(p => p[1][m])), ' RTX 5090 higher in', pairs.filter(([s, u]) => s[m] > u[m]).length, 'lower in', pairs.filter(([s, u]) => s[m] < u[m]).length);
 
-// F004: Intel UHD plans saying that rendering offline frees the GPU from playback speed. Coded by Claude, see FINDINGS.md; the quotes are in offline-statements.json
+// F004: plans saying that frames do not have to render at playback speed. Coding: see FINDINGS.md; the quotes are in offline-statements.json
 const quotes = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, 'offline-statements.json'), 'utf8'));
-const uhd = plans.filter(p => p.arm === 'weak'), said = p => quotes[`${p.brief}-weak-${p.run}`];
-const quoted = uhd.filter(said), silent = uhd.filter(p => !said(p));
-if (quoted.length !== Object.keys(quotes).length || quoted.some(p => !p.plan.includes(said(p)))) throw new Error('offline-statements.json does not match the plans');
+const said = p => quotes[`${p.brief}-${p.arm}-${p.run}`], quotedAll = plans.filter(said);
+if (quotedAll.length !== Object.keys(quotes).length || quotedAll.some(p => !p.plan.includes(said(p)))) throw new Error('offline-statements.json does not match the plans');
+const uhd = plans.filter(p => p.arm === 'weak'), quoted = uhd.filter(said), silent = uhd.filter(p => !said(p));
+console.log('RTX 5090 plans saying it:', quotedAll.filter(p => p.arm === 'strong').length);
 for (const [label, group] of [['saying it', quoted], ['not saying it', silent]]) console.log('Intel UHD plans', label + ':', group.length, ' mean load index', mean(group.map(load)).toFixed(3), ' median samples per pixel', median(group.map(p => p.samples_per_pixel)), ' lighter than the RTX 5090 average for the brief:', group.filter(p => load(p) < score.strong[briefs.indexOf(p.brief)]).length);

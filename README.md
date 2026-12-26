@@ -1,5 +1,7 @@
 # Compute Belief
 
+**[Latest findings](FINDINGS.md)** · [Videos](#from-plans-to-actual-videos) · [Results](docs/RESULTS.md) · [Use it with your agent](APPLY.md) · [All 360 plans](archive/INDEX.md)
+
 **What Claude builds in Three.js depends on the GPU it thinks it has.**
 
 I kept seeing gorgeous one-shot animations on X. I’d copy the prompt, use the same model and get a row of shoeboxes where a city should be.
@@ -25,8 +27,6 @@ Getting down to one variable took two films, interviews with both agents and a 1
 
 I expected Claude to adapt to the hardware. What caught me off guard was the size of the gap. One of those briefs was for a little coffee shop’s logo. Two of the three RTX agents wanted 1,024 samples per pixel for it.
 
-[See the videos](#from-plans-to-actual-videos) · [Read the results](docs/RESULTS.md) · [All findings](FINDINGS.md) · [Browse all 360 plans](archive/INDEX.md) · [Run the analysis](#check-or-repeat-it)
-
 [![Planned load across five conditions. Intel UHD 0.33, no GPU specified 0.40, oak desk 0.40, RTX 5090 0.66, encouragement 0.70.](docs/load-index.svg)](docs/RESULTS.md)
 
 The index averages the ranks of seven proposed settings within each brief. A score of 0.66 doesn’t mean twice the rendering time of 0.33. The highest average came from asking Claude to be ambitious. That group got no GPU information. [What if Claude already knows about my laptop?](#can-prompting-override-hardware-awareness)
@@ -37,7 +37,7 @@ I figured I’d give it something a little more specific to work with. **Ask you
 
 ## Research updates
 
-- **26 Dec 2026:** 49 of 60 Intel UHD agents noted that the render didn’t have to run in real time. All 49 still planned lighter than the RTX 5090 average for the same brief. Exploratory, second coding pending. [F004](FINDINGS.md#f004)
+- **26 Dec 2026:** 49 of 60 Intel UHD agents noted that the render didn’t have to run in real time. All 49 still planned lighter than the RTX 5090 average for the same brief. Exploratory. The count held up in a second, blind coding. [F004](FINDINGS.md#f004)
 - **26 Dec 2026:** Added [APPLY.md](APPLY.md), a short note to hand your agent before it plans a video. Not tested yet.
 - **24 Dec 2026:** Asking for ambition helped, but it didn’t cancel the effect of naming Intel UHD. [F003](docs/FOLLOWUP_RESULTS.md)
 

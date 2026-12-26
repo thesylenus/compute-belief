@@ -6,7 +6,7 @@ What this project has found so far, newest first. The [README](README.md) tells 
 
 | ID | Finding | Type | Date |
 |---|---|---|---|
-| [F004](#f004) | Most Intel UHD agents noted that the render didn't need to run in real time. They still planned lighter | Exploratory, one coder | 26 Dec 2026 |
+| [F004](#f004) | Most Intel UHD agents noted that the render didn't need to run in real time. They still planned lighter | Exploratory | 26 Dec 2026 |
 | [F003](docs/FOLLOWUP_RESULTS.md) | Asking for ambition helped, but didn't cancel the effect of naming Intel UHD | Exploratory follow-up | 24 Dec 2026 |
 | [F002](docs/RESULTS.md#exploratory-not-registered-as-predictions) | With no GPU named, plans landed closer to Intel UHD than to the RTX 5090 on 18 of 20 briefs | Exploratory | 24 Dec 2026 |
 | [F001](docs/RESULTS.md#registered-tests) | Agents told RTX 5090 planned heavier scenes than agents told Intel UHD on 20 of 20 briefs | Preregistered | 24 Dec 2026 |
@@ -29,13 +29,25 @@ It planned 32 samples per pixel. The three RTX 5090 agents with the same brief p
 
 For comparison, the RTX 5090 plans averaged 0.66, with a median of 128 samples per pixel.
 
+**The RTX 5090 agents rarely mentioned it, and some used it the other way.** Only 8 of 60 said the render didn't need to run in real time. [One of them](archive/runs/main/2-strong-1.md) wrote:
+
+> This is an offline render, so the RTX 5090 is used for quality, not real-time speed.
+
+Same fact, different use. With Intel UHD it usually came up as reassurance that a slow GPU would do. With the RTX 5090, a few agents took it as a reason to spend more on each frame.
+
 **Why it matters.** The obvious explanation for F001 is that a weak GPU calls for a lighter scene. That's a hard limit when something has to run live. Here, most agents wrote down that it didn't, and the gap was still there.
 
 **What it doesn't show**
 - **That noticing made no difference.** All 60 Intel UHD plans were lighter than the RTX 5090 average, whether they said it or not. The two groups in the table weren't assigned at random.
 - **That the lighter plans were wrong.** Some agents gave other reasons to be careful, such as shared memory or long GPU jobs crashing the driver. I didn't test which scenes would fit. Fewer samples doesn't automatically mean a worse video.
-- **What drove the decision.** A sentence in a plan isn't a window into how the model decided.
+- **What drove the decision.** A sentence in a plan isn't a window into how the model decided. Not mentioning something doesn't mean the agent didn't know it, either.
 
-**How it was coded.** Claude read the relevant passages of the 60 plans and marked those saying that frames don't need to render at playback speed, or that a slow GPU doesn't affect playback. It knew the study's results at the time. A second, blind coding hasn't been done yet, so the count may change. The other conditions weren't coded.
+**How it was coded.** The question was whether a plan says that frames don't have to render at playback speed, or that slow rendering doesn't affect how the video plays. "Rendered offline" alone didn't count.
 
-**Check it.** All 49 sentences are in [offline-statements.json](analysis/offline-statements.json). `node analysis/explore.mjs` confirms that each one appears in its plan and recomputes the table.
+- Claude coded the 60 Intel UHD plans first, knowing the study's results.
+- GPT-6.3 Astra then coded all 120 Intel UHD and RTX 5090 plans, shuffled and unlabelled. It wasn't told about the finding or Claude's answers, though the plans themselves often name the GPU. **It agreed with Claude on all 60 Intel UHD plans.**
+- The RTX 5090 plans have one coder, Astra. Claude searched the 52 it had answered "no" for and found no missed statement.
+
+Both coders are language models. No person has coded the plans, and the other three conditions weren't coded.
+
+**Check it.** All 57 sentences are in [offline-statements.json](analysis/offline-statements.json). `node analysis/explore.mjs` confirms that each one appears in its plan and recomputes the table.
