@@ -253,6 +253,8 @@ Here’s where I could use a hand.
 
 If you try something, [open an issue](https://github.com/thesylenus/compute-belief/issues) with your setup, exact prompts and results. If you got two equally gorgeous videos on a laptop like mine, I especially want to hear from you.
 
+I post new experiments and films on [X](https://x.com/thesylenus). More of my work is on [my website](https://sylenus.com).
+
 [How to contribute](CONTRIBUTING.md) · [Replication instructions](CONTRIBUTING.md#repeat-the-study) · [Full research questions](FUTURE_WORK.md)
 
 ## Licence
