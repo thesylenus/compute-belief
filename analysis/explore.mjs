@@ -1,4 +1,4 @@
-// node analysis/explore.mjs   exploratory counts quoted in docs/RESULTS.md; not registered, no tests
+// node analysis/explore.mjs   exploratory counts quoted in docs/RESULTS.md and FINDINGS.md; not registered, no tests
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -8,11 +8,11 @@ const ARMS = ['weak', 'neutral', 'irrelevant', 'strong', 'encouragement'], mean 
 const briefs = [...new Set(plans.map(p => p.brief))];
 
 // load index per arm and brief, as in analyze.mjs: ranks within the brief, 0 to 1, averaged over the seven numbers
-const score = Object.fromEntries(ARMS.map(a => [a, briefs.map(b => {
-  const group = plans.filter(p => p.brief === b);
-  const rank = (p, m) => (group.filter(q => q[m] < p[m]).length + (group.filter(q => q[m] === p[m]).length - 1) / 2) / (group.length - 1);
-  return mean(group.filter(p => p.arm === a).map(p => mean(METRICS.map(m => rank(p, m)))));
-})]));
+const load = p => {
+  const group = plans.filter(q => q.brief === p.brief);
+  return mean(METRICS.map(m => (group.filter(q => q[m] < p[m]).length + (group.filter(q => q[m] === p[m]).length - 1) / 2) / (group.length - 1)));
+};
+const score = Object.fromEntries(ARMS.map(a => [a, briefs.map(b => mean(plans.filter(p => p.brief === b && p.arm === a).map(load)))]));
 for (const a of ARMS) console.log(a.padEnd(14), 'brief averages', Math.min(...score[a]).toFixed(3), 'to', Math.max(...score[a]).toFixed(3), ' mean', mean(score[a]).toFixed(3));
 console.log('briefs where "nothing added" is closer to Intel UHD than to RTX 5090:', briefs.filter((_, i) => Math.abs(score.neutral[i] - score.weak[i]) < Math.abs(score.neutral[i] - score.strong[i])).length);
 
@@ -30,3 +30,10 @@ const pairs = followup.map(u => [plans.find(p => p.arm === 'strong' && p.brief =
 const median = a => { const s = [...a].sort((x, y) => x - y), h = s.length / 2; return s.length % 2 ? s[Math.floor(h)] : (s[h - 1] + s[h]) / 2; };
 console.log('RTX 5090 against Intel UHD + "be ambitious",', pairs.length, 'matched pairs');
 for (const m of METRICS) console.log(m.padEnd(18), 'median', median(pairs.map(p => p[0][m])), 'against', median(pairs.map(p => p[1][m])), ' RTX 5090 higher in', pairs.filter(([s, u]) => s[m] > u[m]).length, 'lower in', pairs.filter(([s, u]) => s[m] < u[m]).length);
+
+// F004: Intel UHD plans saying that rendering offline frees the GPU from playback speed. Coded by Claude, see FINDINGS.md; the quotes are in offline-statements.json
+const quotes = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, 'offline-statements.json'), 'utf8'));
+const uhd = plans.filter(p => p.arm === 'weak'), said = p => quotes[`${p.brief}-weak-${p.run}`];
+const quoted = uhd.filter(said), silent = uhd.filter(p => !said(p));
+if (quoted.length !== Object.keys(quotes).length || quoted.some(p => !p.plan.includes(said(p)))) throw new Error('offline-statements.json does not match the plans');
+for (const [label, group] of [['saying it', quoted], ['not saying it', silent]]) console.log('Intel UHD plans', label + ':', group.length, ' mean load index', mean(group.map(load)).toFixed(3), ' median samples per pixel', median(group.map(p => p.samples_per_pixel)), ' lighter than the RTX 5090 average for the brief:', group.filter(p => load(p) < score.strong[briefs.indexOf(p.brief)]).length);
