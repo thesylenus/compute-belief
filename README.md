@@ -31,6 +31,10 @@ I expected Claude to adapt to the hardware. What caught me off guard was the siz
 
 The index averages the ranks of seven proposed settings within each brief. A score of 0.66 doesn’t mean twice the rendering time of 0.33. The highest average came from asking Claude to be ambitious. That group got no GPU information. [What if Claude already knows about my laptop?](#can-prompting-override-hardware-awareness)
 
+Apparently, at least one of you is already handing this repository to an agent and telling it “don’t be lazy.”
+
+I figured I’d give it something a little more specific to work with. **Ask your agent to read [APPLY.md](APPLY.md) before it plans your next video.**
+
 ## How it started
 
 I was already rendering videos on Google Colab. But whenever I gave Claude a brief without mentioning the cloud GPU, the plans still looked suspiciously familiar to anyone who owns an Intel UHD laptop. Which, unfortunately, I do.
